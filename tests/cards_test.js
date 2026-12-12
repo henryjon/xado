@@ -39,8 +39,8 @@ Deno.test("reject broken snapshots before starting a database write", () => {
 });
 
 Deno.test("upgrade a v1 import, reject stale writes, keep secrets out of backups", async () => {
-  const original = fixture();
-  const { info, cards, notes, decks, states } = original;
+  const original = indexLibrary(fixture()).data;
+  const { info, cards, notes, decks, states } = fixture();
   globalThis.indexedDB = database({ info: [info], cards, notes, decks, states });
   try {
     const db = await openLibrary();

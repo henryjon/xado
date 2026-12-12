@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+import {
+  indexLibrary,
+  loadLocal,
+  openLibrary,
+  updateParameters,
+  writeLocal,
+} from "../dist/storage.js";
+import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
+import { syncOnce } from "../dist/sync.js";
+import { database } from "./indexed_db.js";
+import { server } from "./server.js";
+import { fixture } from "./fixture.js";
+
+function folders() {
+  const data = fixture();
+  const fields = ["Frog", "Capacity", "Mint", "Priority"];
+  const rating = (source) => ({ source, atExport: null });
+  data.info.fields = Object.fromEntries(fields.map((field) => [field, {}]));
+  data.decks.push({ id: 3, parentId: 2, name: "xado::Child::Inside" }, {
+    id: 4,
+    parentId: 3,
+    name: "xado::Child::Inside::Empty",
+  });
+  data.cards[1].did = 3;
+  for (const note of data.notes) {
+    note.ratings = {
+      Frog: rating(10),
+      Capacity: rating(note.id),
+      Mint: rating(note.id),
+      Priority: rating(note.id),
+    };
+  }
+  function metadata(id, tags, frog) {
+    return {
+      ...data.notes[0],
+      id,
+      tags,
+      title: "Folder " + id,
+      states: [],
+      scheduling: { ...data.cards[0], id: 1000 + id, nid: id, did: id === 10 ? 2 : 3 },
+      ratings: { Frog: frog, Capacity: rating(null), Mint: rating(null), Priority: rating(id) },
+    };
+  }
+  data.decks[1].metadata = metadata(10, ["rec::Priority"], rating(10));
+  data.decks[2].metadata = metadata(20, ["allrec::Priority"], { ...rating(10), localNA: true });
+  return indexLibrary(data);
+}
+
+function set(index, id, changes) {
+  const settings = index.decks.get(id).parameters;
+  return updateParameters(index, id, {
+    ...settings,
+    ...changes,
+    one: { ...settings.one, ...changes.one },
+  });
+}
+
+function card(index, id, field) {
+  const note = index.notes.get(id);
+  return resolveParameter(index, index.decks.get(index.cards.get(100 + id).did), field, note);
+}
+
+Deno.test("One settings use local applicability, keep descendants' choices and resolve fields separately", () => {
+  const base = folders();
+  assert.deepEqual(base.decks.get(2).parameters.one, { Frog: true, Capacity: false, Mint: false });
+  assert.equal(base.decks.get(3).parameters.one.Frog, false);
+  const inherited = resolveParameter(base, base.decks.get(3), "Frog");
+  assert.equal(inherited.source.id, 10);
+  assert.equal(inherited.localNA, true);
+  assert.equal(card(base, 2, "Frog").source.id, 10);
+  const child = set(base, 3, { one: { Frog: true, Mint: true } });
+  assert.equal(card(child, 2, "Frog").source.id, 10);
+  assert.equal(card(child, 2, "Mint").source.id, 20);
+  const parent = set(child, 2, { one: { Frog: false, Capacity: true } });
+  assert.equal(card(parent, 1, "Frog").source.id, 1);
+  assert.equal(card(parent, 2, "Frog").source.id, 20);
+  assert.equal(card(parent, 2, "Capacity").source.id, 10);
+  assert.equal(card(parent, 2, "Capacity").fit, undefined);
+  assert.equal(resolveParameter(parent, parent.decks.get(2), "Frog").source, undefined);
+  assert.equal(parent.decks.get(2).parameters.branch, "recursive");
+  assert.equal(base.decks.get(2).parameters.one.Frog, true);
+  assert.throws(() => set(base, 1, { one: { Mint: true } }), /root/);
+  assert.throws(() => set(base, 2, { branch: "bogus" }));
+  assert.throws(() => set(base, 2, { one: { Priority: true } }));
+});
+
+Deno.test("Recursive enters the parent, One shares a single source and False flattens the folder", () => {
+  const original = folders();
+  const first = resolveParameter(original, original.decks.get(2), "Priority");
+  assert.equal(first.source.id, 10);
+  assert.equal(first.tournament, 1);
+  assert.equal(card(original, 1, "Priority").tournament, 2);
+  assert.ok(card(original, 1, "Priority").fit);
+  assert.equal(resolveParameter(original, original.decks.get(3), "Priority").tournament, 2);
+  assert.equal(card(original, 2, "Priority").tournament, 3);
+  assert.ok(original.layouts.get("Priority").sharedFreshness.has(3));
+  const one = set(original, 2, { branch: "one" });
+  assert.equal(startsPriorityTournament(one, 2), false);
+  assert.equal(startsPriorityTournament(one, 3), false);
+  assert.equal(one.decks.get(3).parameters.branch, "recursive");
+  assert.equal(resolveParameter(one, one.decks.get(3), "Priority").source.id, 10);
+  for (const id of [1, 2]) {
+    assert.equal(card(one, id, "Priority").source.id, 10);
+    assert.equal(card(one, id, "Priority").tournament, 1);
+  }
+  const flat = set(one, 2, { branch: false });
+  assert.equal(card(flat, 1, "Priority").source.id, 1);
+  assert.equal(card(flat, 1, "Priority").tournament, 1);
+  assert.equal(resolveParameter(flat, flat.decks.get(3), "Priority").tournament, 1);
+  assert.equal(startsPriorityTournament(flat, 3), true);
+  const off = set(flat, 3, { branch: false });
+  assert.deepEqual(off.decks.get(3).metadata.tags, ["allrec::Priority"]);
+  assert.equal(startsPriorityTournament(off, 3), false);
+  assert.equal(card(off, 2, "Priority").tournament, 1);
+  const restored = set(set(off, 3, { branch: "recursive" }), 2, { branch: "recursive" });
+  assert.deepEqual(restored.data, original.data);
+  assert.ok(restored.layouts.get("Priority").sharedFreshness.has(3));
+});
+
+Deno.test("one folder edit survives offline restart, backup restore and encrypted device sync", async () => {
+  const secret = "6a".repeat(24);
+  using host = await server(secret);
+  const base = folders();
+  globalThis.indexedDB = database();
+  try {
+    const db = await openLibrary();
+    const initial = await writeLocal(db, await loadLocal(db), base, {
+      secret,
+      revision: 0,
+      pending: false,
+      checked: 0,
+    });
+    const changed = set(base, 4, { branch: "recursive", one: { Capacity: true } });
+    await writeLocal(db, initial, changed, { ...initial.link, pending: true });
+    await assert.rejects(writeLocal(db, initial, base, initial.link), /Library changed/);
+    const cold = await loadLocal(db);
+    assert.equal(cold.link.pending, true);
+    assert.equal(startsPriorityTournament(cold.library, 4), true);
+    assert.deepEqual(
+      indexLibrary(JSON.parse(JSON.stringify(cold.library.data))).data,
+      changed.data,
+    );
+    const sent = await syncOnce(cold.library, cold.link, undefined, host.fetch);
+    assert.equal(sent.link.pending, false);
+    const phone = await syncOnce(null, initial.link, undefined, host.fetch);
+    assert.deepEqual(phone.library.data, changed.data);
+    assert.ok(phone.library.decks.get(4).parameters.one.Capacity);
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});

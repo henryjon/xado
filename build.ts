@@ -9,6 +9,7 @@ const files = [
   "offline.ts",
   "storage.ts",
   "tree.ts",
+  "parameters.ts",
   "sync.ts",
   "manifest.webmanifest",
   "icon-180.png",
@@ -16,6 +17,7 @@ const files = [
   "icon-512.png",
   "plane.svg",
   "folder.svg",
+  "tournament.svg",
   "cards.svg",
   "sky.svg",
 ];

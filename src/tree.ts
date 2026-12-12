@@ -1,4 +1,4 @@
-import type { Card, Deck, Index } from "./storage.ts";
+import type { Card, Deck, Library } from "./storage.ts";
 
 export interface Folder {
   id: number;
@@ -10,7 +10,7 @@ export interface Folder {
 }
 
 // Keep the navigation index outside the imported data and all sync payloads.
-export function buildTree(library: Index) {
+export function buildTree(library: { data: Library }) {
   const { decks, info, cards } = library.data;
   const rootDeck = decks.find((d) => d.name === info.root);
   const root: Folder = {

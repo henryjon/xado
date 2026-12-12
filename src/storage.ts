@@ -1,3 +1,7 @@
+import { checkParameters, initialParameters, parameterLayout } from "./parameters.ts";
+import type { Parameters } from "./parameters.ts";
+import { buildTree } from "./tree.ts";
+
 export interface Card {
   id: number;
   nid: number;
@@ -13,6 +17,7 @@ export interface Deck {
   name: string;
   parentId: number | null;
   metadata?: FolderMetadata;
+  parameters?: Parameters;
 }
 export interface Rating {
   source: number | null;
@@ -52,9 +57,14 @@ export interface FolderMetadata extends Note {
   states: Fit[];
 }
 
-const currentFormat = "xado-cards-v4";
+const currentFormat = "xado-cards-v5";
 export interface Library {
-  format: "xado-cards-v1" | "xado-cards-v2" | "xado-cards-v3" | typeof currentFormat;
+  format:
+    | "xado-cards-v1"
+    | "xado-cards-v2"
+    | "xado-cards-v3"
+    | "xado-cards-v4"
+    | typeof currentFormat;
   info: {
     id: string;
     profile: string;
@@ -126,7 +136,8 @@ function homeDeck(card: Card, decks: Map<number, Deck>, root: string) {
 function validate(data: Library) {
   check(
     (data?.format === "xado-cards-v1" || data?.format === "xado-cards-v2" ||
-      data?.format === "xado-cards-v3" || data?.format === currentFormat) &&
+      data?.format === "xado-cards-v3" || data?.format === "xado-cards-v4" ||
+      data?.format === currentFormat) &&
       typeof data.info?.id === "string" &&
       data.info.id.length > 0,
   );
@@ -156,6 +167,7 @@ function validate(data: Library) {
     check(
       validId(d.id) && typeof d.name === "string" && (d.parentId === null || decks.has(d.parentId)),
     );
+    if (data.format === currentFormat) check(checkParameters(d, names, data.info.root));
     const meta = d.metadata;
     if (meta === undefined) continue;
     check(data.format !== "xado-cards-v1" && !sources.has(meta.id));
@@ -181,10 +193,10 @@ function validate(data: Library) {
     check(validId(n.id) && typeof n.title === "string" && typeof n.typeName === "string");
     check(n.body === undefined || typeof n.body === "string");
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
-    if (data.format === "xado-cards-v3" || data.format === currentFormat) {
+    if (data.format !== "xado-cards-v1" && data.format !== "xado-cards-v2") {
       check(typeof n.recurring === "boolean" && !n.tags.some(isRecTag));
     }
-    if (data.format === currentFormat) {
+    if (data.format === "xado-cards-v4" || data.format === currentFormat) {
       check(!n.tags.some((tag) => naFields.has(tag.toLowerCase())));
     }
     check(
@@ -220,29 +232,55 @@ function validate(data: Library) {
   return { cards, notes, decks, fits, sources, folderSources, data };
 }
 
-export type Index = ReturnType<typeof validate>;
+export type Index = ReturnType<typeof indexLibrary>;
 
-// Validate before moving anything. Build a new snapshot so a failed migration
-// cannot partially delete a representative or its fitted history.
-export function indexLibrary(data: Library): Index {
+export function indexLibrary(data: Library) {
   const original = validate(data);
-  if (data.format === currentFormat) return original;
+  const index = data.format === currentFormat ? original : validate(upgradeLibrary(original));
+  const tree = buildTree(index);
+  const layouts = new Map(
+    Object.keys(index.data.info.fields).map(
+      (field) => [field, parameterLayout(tree.root, index.decks, field)],
+    ),
+  );
+  return { ...index, tree, layouts };
+}
 
-  const previous = data.format === "xado-cards-v1" ? moveRepresentatives(original) : data;
-  const fields = naTags(Object.keys(previous.info.fields));
+function upgradeLibrary(original: ReturnType<typeof validate>): Library {
+  const previous = original.data.format === "xado-cards-v1"
+    ? moveRepresentatives(original)
+    : original.data;
+  const names = Object.keys(previous.info.fields);
+  const fields = naTags(names);
   const upgrade = <T extends Note>(note: T) =>
-    upgradeMetadata(note, fields, previous.format === "xado-cards-v2");
-  return validate({
+    previous.format === "xado-cards-v4"
+      ? note
+      : upgradeMetadata(note, fields, previous.format === "xado-cards-v2");
+  return {
     ...previous,
     format: currentFormat,
     notes: previous.notes.map(upgrade),
-    decks: previous.decks.map((deck) =>
-      deck.metadata ? { ...deck, metadata: upgrade(deck.metadata) } : deck
-    ),
+    decks: previous.decks.map((deck) => {
+      const next = deck.metadata ? { ...deck, metadata: upgrade(deck.metadata) } : deck;
+      return { ...next, parameters: initialParameters(next, names, previous.info.root) };
+    }),
+  };
+}
+
+export function updateParameters(library: Index, id: number, parameters: Parameters): Index {
+  const deck = library.decks.get(id);
+  if (!deck || deck.name === library.data.info.root) {
+    throw new Error("Cannot change the root tournament.");
+  }
+  return indexLibrary({
+    ...library.data,
+    decks: library.data.decks.map((d) => d.id === id ? { ...d, parameters } : d),
   });
 }
 
-function moveRepresentatives(original: Index): Library {
+// Validate before moving anything so a failed migration cannot partially
+// delete a representative or its fitted history.
+function moveRepresentatives(original: ReturnType<typeof validate>): Library {
   const { data } = original;
   const metadata = new Map<number, FolderMetadata>();
   const moved = new Set<number>();
@@ -314,7 +352,7 @@ const stores = ["sync", "info", ...tables];
 
 export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("xado-cards", 5);
+    const req = indexedDB.open("xado-cards", 6);
     req.onupgradeneeded = () => {
       // Keep existing stores. The first read validates and upgrades old data.
       // This version prevents an older tab from reopening the converted database.
@@ -391,6 +429,20 @@ export function writeLocal(
       }
       sync.put({ id: "current", stamp, link });
       if (!changed) return;
+      // Folder edits share the other immutable tables with the previous index.
+      const before = previous.library;
+      if (
+        library && before && library.data.info === before.data.info &&
+        library.data.cards === before.data.cards && library.data.notes === before.data.notes &&
+        library.data.states === before.data.states && library.decks.size === before.decks.size &&
+        library.data.decks.every((deck) => before.decks.has(deck.id))
+      ) {
+        const decks = tx.objectStore("decks");
+        for (const deck of library.data.decks) {
+          if (before.decks.get(deck.id) !== deck) decks.put(deck);
+        }
+        return;
+      }
       const info = tx.objectStore("info");
       info.clear();
       if (library) info.add({ ...library.data.info, format: library.data.format });

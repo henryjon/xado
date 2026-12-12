@@ -3,13 +3,13 @@
 Choose **Browse** or **Tree** on the home screen. Both work offline and open the same read-only card details.
 
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.
-- **Tree** starts inside `xado`. Gold folders are subdecks, sorted by name. Their counts include all cards in nested decks. Blue card icons mark cards stored directly in the open deck. **Search this deck** filters the visible folder names and card titles. Use the path above the list to jump to a parent deck or **Home**.
+- **Tree** starts inside `xado`. Purple folders with a branching symbol start their own Priority tournament. Other folders are gold. Folders are sorted by name and their counts include all cards in nested decks. Blue card icons mark cards stored directly in the open deck. **Search this deck** filters the visible folder names and card titles. Use the path above the list to jump to a parent deck or **Home**.
 
 Tap a card to see its original fields, deck, tags, IDs, review records and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
 
 ## Recurring cards and folders
 
-Open a card or expand **All folder details** in Tree to see **Recurring**. The app converts the standalone `rec` tag to a boolean `recurring` field and removes that tag. A card or folder with the tag gets **Yes**. The rest get **No**. This setting belongs to each record individually. Tags such as `rec::Priority` and `allrec::Priority` keep their separate roles in rating calculations.
+Open a card or expand **All folder details** in Tree to see **Recurring**. The app converts the standalone `rec` tag to a boolean `recurring` field and removes that tag. A card or folder with the tag gets **Yes**. The rest get **No**. This setting belongs to each record individually and is independent of Priority tournaments.
 
 Existing devices, earlier backups and older synced copies upgrade automatically. The setting survives later syncs and backup restores without needing the original tag.
 
@@ -20,6 +20,22 @@ Open **Tree** to see the current folder’s title, notes, tags and continuous sc
 When you reopen the updated app, it automatically moves each unique `REP` card’s metadata into its deck. This also happens when restoring an older backup or downloading an older synced copy. There’s no need to reimport. The REP entries disappear from Browse, Tree and the active card and note tables. The original note IDs on the folders keep inherited scores linked to the right history. The Anki collection and original export are unchanged.
 
 If sync is enabled, open the updated app on both devices. The migration syncs automatically. Older versions cannot read the new format. If two REP cards point to the same folder, xado stops the conversion before replacing any local data.
+
+### Folder parameters
+
+Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mint** to give the folder a single score for that field. All cards below it share the score. Each switch is independent. **Branch** controls Priority.
+
+| Branch | How Priority works |
+| --- | --- |
+| **False** | The contents compete directly in the parent tournament. The folder has no Priority of its own. |
+| **One** | The folder competes as one entry. All descendants share its Priority. |
+| **Recursive** | The folder competes as one entry in its parent tournament and runs a separate tournament for its contents. |
+
+The root `xado` always hosts the top tournament. Its settings are fixed. **One** takes precedence over subfolders for the same field. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **One** stays gold.
+
+On upgrade, xado uses each folder's local N/A settings to initialise the switches. A folder with its own Priority starts at **Recursive** if it had `rec::Priority` or `allrec::Priority`, otherwise **One**. A folder without its own Priority starts at **False**. Subsequent edits use the saved Branch setting. The original `rec::Priority` stays in the import history and is hidden from the tag list. The `allrec::Priority` tag remains visible and stored even when Branch changes. It marks tournaments that share freshness parameters.
+
+Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. Changing a switch reuses existing fitted scores. A newly selected source with no fitted score shows **Unrated** until a fit is available. The app preserves the imported history and does not retrain the model.
 
 ### When a rating is N/A
 
@@ -53,11 +69,11 @@ Keep the key file private and save a recovery copy in a password manager. Anyone
 
 After setup, xado checks on launch, on returning to the foreground, when reconnecting and every minute while visible. A new file import is saved locally first, then syncs automatically. The other device can be off at the time. Open it online later to catch up. A device with no cards only downloads. **Sync now** checks immediately. The database icon has an amber outline if sync needs attention.
 
-The current read-only browser syncs the entire library when it changes. Changes in Anki still require a fresh export and import into one connected app. If both devices imported different copies independently, sync pauses. Save a backup on each device, compare the counts and snapshot dates, then choose **Use synced copy** to replace this device’s data or **Keep this device’s copy** to replace the shared version. The app checks for newer changes before either choice. It will refuse to replace a different library ID.
+Xado syncs the entire library when it changes. If both devices make independent edits before syncing, sync pauses. Save a backup on each device and check your settings on both. Folder edits can leave the card count and snapshot date identical. Choose **Use synced copy** to replace this device’s data or **Keep this device’s copy** to replace the shared version. The app checks for newer changes before either choice. It will refuse to replace a different library ID.
 
 ## Local data and backups
 
-Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards and folder metadata. It excludes the sync key. Keep backups private and separate from the key. **Import cards** restores a backup. A replacement requires confirmation and syncs to other linked devices. To view a backup separately, disconnect that device first.
+Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata and switch settings. It excludes the sync key. Keep backups private and separate from the key. **Import cards** restores a backup. Importing an older backup or a new Anki export replaces your current folder settings. A replacement requires confirmation and syncs to other linked devices. To view a backup separately, disconnect that device first.
 
 **Disconnect this device** clears the saved key and stops sync here. **Remove local copy** also erases this device’s cards. Both leave the encrypted server copy and other devices alone. Disconnecting does not revoke other copies of the key. The server holds the latest snapshot, so keep independent backups.
 
@@ -83,7 +99,7 @@ Each export atomically replaces `private/xado-cards.json`. Keep `private/user_1.
 
 ## Sync design
 
-IndexedDB version 5 uses the `xado-cards-v4` backup format. It stores `recurring` on each note and each folder’s metadata. It preserves the original `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each import or download commits the library and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+IndexedDB version 6 uses the `xado-cards-v5` backup format. Each deck stores its switches in `parameters.one` and its Priority mode in `parameters.branch`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, import or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 

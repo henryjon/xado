@@ -1,8 +1,17 @@
-import { indexLibrary, loadLocal, openLibrary, RepError, score, writeLocal } from "./storage.ts";
+import {
+  indexLibrary,
+  loadLocal,
+  openLibrary,
+  RepError,
+  score,
+  updateParameters,
+  writeLocal,
+} from "./storage.ts";
 import type { Card, Deck, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
-import { buildTree } from "./tree.ts";
+import { resolveParameter, startsPriorityTournament } from "./parameters.ts";
+import type { Parameters } from "./parameters.ts";
 import type { Folder } from "./tree.ts";
 import { startOffline } from "./offline.ts";
 
@@ -31,7 +40,7 @@ const timestamp = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeSt
 let db: IDBDatabase;
 let local: Local;
 let descending = true;
-let tree: ReturnType<typeof buildTree> | null = null;
+let tree: Index["tree"] | null = null;
 let folder: Folder | undefined;
 let renderedList = "";
 const positions = new Map<string, {
@@ -42,10 +51,14 @@ const positions = new Map<string, {
   expanded: boolean;
 }>();
 
-function icon(kind: "folder" | "cards") {
+function icon(kind: "folder" | "tournament" | "cards") {
   const image = node("img");
   image.src = "./" + kind + ".svg";
-  image.alt = kind === "folder" ? "Deck" : "Card";
+  image.alt = kind === "tournament"
+    ? "Priority tournament folder"
+    : kind === "folder"
+    ? "Deck"
+    : "Card";
   image.width = 26;
   image.height = 24;
   return image;
@@ -75,11 +88,16 @@ function renderList() {
 
   const fragment = document.createDocumentFragment();
   for (const child of folders) {
-    const button = node("button", undefined, "row folder");
+    const tournament = startsPriorityTournament(library, child.id);
+    const button = node("button", undefined, tournament ? "row folder tournament" : "row folder");
     button.id = "deck-" + child.id;
     button.dataset.deck = String(child.id);
     const count = child.total.toLocaleString() + (child.total === 1 ? " card" : " cards");
-    button.append(icon("folder"), node("span", child.name), node("small", count));
+    button.append(
+      icon(tournament ? "tournament" : "folder"),
+      node("span", child.name),
+      node("small", count),
+    );
     fragment.append(button);
   }
   for (const card of cards) {
@@ -115,6 +133,11 @@ function section(title: string) {
   return block;
 }
 
+function visibleTags(note: Note, folder: boolean) {
+  // Priority recursion is now shown by the Branch selector.
+  return folder ? note.tags.filter((tag) => !/^rec::priority$/i.test(tag)) : note.tags;
+}
+
 function metadataSections(
   index: Index,
   deck: Deck,
@@ -137,8 +160,9 @@ function metadataSections(
   );
   if (card.odid) fields.append(pair("Home deck", index.decks.get(card.odid)!.name));
   const tags = node("div");
-  for (const tag of note.tags) tags.append(node("span", tag, "tag"));
-  fields.append(pair("Tags", note.tags.length ? tags : ""));
+  const shownTags = visibleTags(note, isFolder);
+  for (const tag of shownTags) tags.append(node("span", tag, "tag"));
+  fields.append(pair("Tags", shownTags.length ? tags : ""));
   for (const [key, value] of Object.entries(note.fields)) {
     if (key !== "Title") fields.append(pair(key, key === "Notes" ? note.body || value : value));
   }
@@ -147,23 +171,29 @@ function metadataSections(
   const ratings = section("Continuous parameters");
   const scores = node("dl", undefined, "folder-scores");
   const now = Date.now();
-  for (const [field, rating] of Object.entries(note.ratings)) {
-    const source = rating.source === null ? null : index.sources.get(rating.source)!;
-    const fit = index.fits.get(field + "/" + rating.source);
+  const home = !isFolder && card.odid && index.tree.byId.has(card.odid)
+    ? index.decks.get(card.odid)!
+    : deck;
+  for (const field of Object.keys(note.ratings)) {
+    const rating = resolveParameter(index, home, field, isFolder ? undefined : note);
+    const { source, fit, owner, tournament } = rating;
     const current = source && fit ? score(fit, source, now) : null;
     const entry = node("div", undefined, "rating");
-    const display = current === null ? (source ? "Unrated" : "N/A") : current.toFixed(4);
+    const display = current === null ? (source || owner ? "Unrated" : "N/A") : current.toFixed(4);
     if (isFolder) {
       const value = node("span", display);
       if (rating.localNA) value.append(node("small", "N/A locally"));
+      else if (rating.inherited) value.append(node("small", "Inherited"));
       scores.append(pair(field, value));
     }
     entry.append(node("span", field), node("strong", display));
-    if (source) {
-      const origin = source.id === note.id ? "Direct" : "Inherited from " +
-        (index.folderSources.get(source.id)?.name || source.title || source.id);
+    if (source || owner) {
+      const origin = rating.inherited ? "Inherited from " + owner!.name : "Direct";
       const label = rating.localNA ? "N/A locally · " + origin : origin;
       entry.append(node("div", label, "sub"));
+    }
+    if (field === "Priority" && tournament !== undefined) {
+      entry.append(node("div", "Tournament · " + index.decks.get(tournament)?.name, "sub"));
     }
     if (fit && source) {
       const touch = source.touches[0];
@@ -180,7 +210,9 @@ function metadataSections(
         raw("Fitted parameters", {
           sourceNoteId: source.id,
           current,
-          atExport: rating.atExport,
+          atExport: source.ratings[field].source === source.id
+            ? source.ratings[field].atExport
+            : undefined,
           ...fit.state,
         }),
       );
@@ -208,13 +240,116 @@ function renderCard(card: Card, index: Index) {
   element("metadata").replaceChildren(...blocks);
 }
 
+function parameterControls(deck: Deck, index: Index) {
+  const p = deck.parameters!;
+  const root = deck.id === index.tree.root.id;
+  const controls = node("fieldset", undefined, "parameters");
+  controls.id = "parameter-controls";
+  controls.setAttribute("aria-label", "Folder parameters");
+  controls.disabled = root || busy || !!conflict;
+
+  const switches = node("div", undefined, "one-switches");
+  for (const [field, enabled] of Object.entries(p.one)) {
+    const label = node("label");
+    const input = node("input");
+    input.type = "checkbox";
+    input.id = "one-" + field;
+    input.setAttribute("role", "switch");
+    input.checked = enabled;
+    input.onchange = () =>
+      editParameters(deck.id, {
+        ...p,
+        one: { ...p.one, [field]: input.checked },
+      }, input.id);
+    label.append(node("span", "One " + field), input);
+    switches.append(label);
+  }
+  if (Object.keys(p.one).length) controls.append(switches);
+
+  let hint = "Turn on a switch to share one score across this folder.";
+  if (index.layouts.has("Priority")) {
+    const branch = node("div", undefined, "branch");
+    branch.setAttribute("role", "radiogroup");
+    branch.setAttribute("aria-label", "Branch");
+    branch.append(node("strong", "Branch"));
+    const options = node("div", undefined, "branch-options");
+    for (
+      const [value, text] of [[false, "False"], ["one", "One"], ["recursive", "Recursive"]] as const
+    ) {
+      const label = node("label");
+      const radio = node("input");
+      radio.type = "radio";
+      radio.id = "branch-" + value;
+      radio.name = "branch";
+      radio.value = String(value);
+      radio.checked = p.branch === value;
+      radio.onchange = () => {
+        if (radio.checked) void editParameters(deck.id, { ...p, branch: value }, radio.id);
+      };
+      label.append(radio, node("span", text));
+      options.append(label);
+    }
+    branch.append(options);
+    controls.append(branch);
+    const layout = index.layouts.get("Priority")!;
+    const inherited = layout.inheritedFrom.get(deck.id);
+    if (inherited !== undefined && inherited !== deck.id) {
+      hint = "Priority is currently shared by " + index.decks.get(inherited)!.name + ".";
+    } else if (p.branch === "recursive") {
+      hint = "This folder competes in its parent tournament. Its contents compete separately.";
+      if (layout.sharedFreshness.has(deck.id)) hint += " Participants share freshness parameters.";
+    } else if (p.branch === "one") {
+      hint = "All descendants share this folder’s Priority.";
+    } else {
+      hint = "Contents compete in the parent tournament without a separate folder Priority.";
+    }
+  }
+  if (root) {
+    hint = "The root starts the top-level tournaments. Change these settings in subfolders.";
+  }
+  controls.append(node("div", hint, "sub"));
+  return controls;
+}
+
+let uploadTimer: number | undefined;
+async function editParameters(deckId: number, parameters: Parameters, control: string) {
+  if (busy || conflict || !local.library) return;
+  clearTimeout(uploadTimer);
+  busy = true;
+  updateControls();
+  try {
+    const next = updateParameters(local.library, deckId, parameters);
+    const link = local.link && { ...local.link, pending: true };
+    const saved = await writeLocal(db, local, next, link);
+    display(saved);
+    if (link) uploadTimer = setTimeout(() => void synchronize(), 1200);
+  } catch {
+    if (folder?.id === deckId) {
+      renderFolder(
+        local.library.decks.get(deckId),
+        local.library,
+        element<HTMLDetailsElement>("folder-details")?.open ?? false,
+      );
+    }
+    openData();
+    result.textContent = "Could not save the folder settings. Reopen xado and try again.";
+  } finally {
+    busy = false;
+    updateControls();
+    if (!dialog.open && folder?.id === deckId && !element("list").hidden) {
+      document.getElementById(control)?.focus({ preventScroll: true });
+    }
+  }
+}
+
 function renderFolder(deck: Deck | undefined, index: Index, expanded: boolean) {
   const panel = element("folder-metadata");
   panel.replaceChildren();
   panel.hidden = !deck;
   if (!deck) return;
+  const controls = parameterControls(deck, index);
   if (!deck.metadata) {
-    panel.append(node("p", "No metadata for this folder.", "sub"));
+    panel.append(controls);
     return;
   }
   const { scheduling, states: _states, ...note } = deck.metadata;
@@ -222,7 +357,7 @@ function renderFolder(deck: Deck | undefined, index: Index, expanded: boolean) {
   panel.append(node("h2", note.title || "Folder metadata"));
   if (note.body || note.fields.Notes) panel.append(node("p", note.body || note.fields.Notes));
   if (note.fields.ShowAfter) panel.append(node("p", "Show after " + note.fields.ShowAfter));
-  const tags = note.tags.filter((tag) => tag.toLowerCase() !== "rep");
+  const tags = visibleTags(note, true).filter((tag) => tag.toLowerCase() !== "rep");
   if (tags.length) {
     const group = node("div", undefined, "folder-tags");
     for (const tag of tags) group.append(node("span", tag, "tag"));
@@ -234,7 +369,7 @@ function renderFolder(deck: Deck | undefined, index: Index, expanded: boolean) {
   const grid = node("div", undefined, "metadata");
   grid.append(...blocks);
   details.append(node("summary", "All folder details"), grid);
-  panel.append(scores, details);
+  panel.append(controls, scores, details);
 }
 
 function folderRoute(deck: Folder) {
@@ -332,6 +467,9 @@ function navigate() {
   if (renderedList !== route || !saved) {
     renderedList = route;
     element("list-title").textContent = folder?.name ?? "All cards";
+    element("heading").dataset.tournament = String(
+      !!folder && startsPriorityTournament(library, folder.id),
+    );
     element("column-title").textContent = folder ? "Name" : "Title";
     search.placeholder = folder ? "Search this deck" : "Search titles";
     search.setAttribute("aria-label", search.placeholder);
@@ -395,6 +533,8 @@ function syncStatus() {
 
 function updateControls() {
   const { library, link } = local;
+  const controls = element<HTMLFieldSetElement>("parameter-controls");
+  if (controls) controls.disabled = busy || !!conflict || folder === tree?.root;
   for (const button of [join, connect, now, disconnect, device, cloud, cancel]) {
     button.disabled = busy;
   }
@@ -452,7 +592,7 @@ function display(next: Local) {
   element("back").textContent = "";
   renderedList = "";
   folder = undefined;
-  tree = library ? buildTree(library) : null;
+  tree = library?.tree ?? null;
   rows.replaceChildren();
   navigate();
 }
@@ -539,12 +679,12 @@ cancel.onclick = () => {
   updateControls();
 };
 device.onclick = () => {
-  if (confirm("Replace the synced copy on all connected devices with this device’s cards?")) {
+  if (confirm("Replace the synced library with this device’s cards and folder settings?")) {
     void synchronize(false, "device");
   }
 };
 cloud.onclick = () => {
-  if (confirm("Replace the cards on this device with the synced copy?")) {
+  if (confirm("Replace this device’s cards and folder settings with the synced copy?")) {
     void synchronize(false, "cloud");
   }
 };
@@ -614,7 +754,7 @@ upload.onchange = async () => {
     (library || link) && !confirm(
       "Import " + next.cards.size + " cards from " +
         date.format(Date.parse(next.data.info.created)) +
-        " and replace this library?" +
+        " and replace the current cards and folder settings?" +
         (link ? " This change will sync to your other devices." : ""),
     )
   ) return;
