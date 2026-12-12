@@ -1,0 +1,40 @@
+// Build a standalone site using only Deno and its built-in Node compatibility APIs.
+import { stripTypeScriptTypes } from "node:module";
+import { createHash } from "node:crypto";
+
+const files = [
+  "index.html",
+  "style.css",
+  "app.ts",
+  "storage.ts",
+  "manifest.webmanifest",
+  "icon-180.png",
+  "icon-192.png",
+  "icon-512.png",
+  "plane.svg",
+  "sky.svg",
+];
+const sw = await Deno.readTextFile("src/sw.js");
+const hash = createHash("sha256").update(sw);
+const paths: string[] = [];
+await Deno.mkdir("dist", { recursive: true });
+
+for (const file of files) {
+  const name = file.replace(/\.ts$/, ".js");
+  const bytes = file.endsWith(".ts")
+    ? new TextEncoder().encode(
+      stripTypeScriptTypes(await Deno.readTextFile("src/" + file), {
+        mode: "transform",
+      }).replaceAll('.ts"', '.js"'),
+    )
+    : await Deno.readFile("src/" + file);
+  await Deno.writeFile("dist/" + name, bytes);
+  paths.push(name === "index.html" ? "./" : "./" + name);
+  hash.update(name).update(bytes);
+}
+
+// Changing any app file changes sw.js, triggering the browser's update process.
+const revision = hash.digest("hex").slice(0, 16);
+const config = `const CACHE = "xado-shell-${revision}";\nconst FILES = ${JSON.stringify(paths)};\n`;
+await Deno.writeTextFile("dist/sw.js", config + sw);
+console.log(`Built xado ${revision}.`);

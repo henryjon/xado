@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200" width="240" height="200">
+  <defs>
+    <linearGradient id="wing" x1="0" y1="0" x2="0.9" y2="1">
+      <stop stop-color="#73c9ff"/>
+      <stop offset=".52" stop-color="#428aff"/>
+      <stop offset="1" stop-color="#2164ed"/>
+    </linearGradient>
+    <linearGradient id="front" x1=".28" y1=".28" x2=".78" y2="1">
+      <stop stop-color="#448fff"/>
+      <stop offset="1" stop-color="#124ade"/>
+    </linearGradient>
+    <linearGradient id="fold" x1="0" y1="1" x2=".86" y2="0">
+      <stop stop-color="#2256d9"/>
+      <stop offset="1" stop-color="#143288"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#fold)" d="M73 109 216 13 103 169Q98 174 96 168Z"/>
+  <path fill="#8dcaff" d="M98 170 108 125 142 140 103 170Q99 173 98 170Z"/>
+  <path fill="url(#wing)" d="M73 111 15 87Q8 83 17 79L219 10Q226 8 221 15Z"/>
+  <path fill="url(#front)" d="M107 126 220 11Q226 7 224 16L177 186Q175 192 170 188Z"/>
+  <path fill="#aeebff" d="M74 110 215 16 90 96Z" opacity=".48"/>
+  <path fill="#83ceff" d="M107 126 221 11 114 133Z" opacity=".75"/>
+</svg>

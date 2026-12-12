@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 340" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".54"/>
+      <stop offset="1" stop-color="white" stop-opacity=".25"/>
+    </linearGradient>
+    <linearGradient id="cloud" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="white" stop-opacity=".86"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#haze)" d="M0 21C79 12 149 68 161 137C213 95 302 116 328 180C361 161 428 165 461 222C586 198 678 239 754 308C791 245 934 187 1024 217C1046 176 1091 149 1147 154C1197 78 1268 73 1301 84C1330 33 1383 10 1440 8V340H0Z"/>
+  <path fill="url(#cloud)" d="M0 142C35 126 125 129 162 207C249 161 340 219 353 267C401 242 471 245 515 285C670 258 853 327 994 280C1019 246 1081 210 1157 237C1193 168 1274 158 1315 181C1337 138 1395 104 1440 114V340H0Z"/>
+</svg>

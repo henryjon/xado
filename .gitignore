@@ -1,0 +1,9 @@
+/dist/
+/xado.zip
+.DS_Store
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+.wrangler/
+node_modules/
