@@ -1,7 +1,7 @@
 import type { Actions } from "./actions.ts";
-import { bar, button, details, fit, message, panel, refit } from "./actions.ts";
-import { answer, applyFit, problem } from "./competitions.ts";
-import type { Result } from "./competitions.ts";
+import { bar, button, details, fit, label, message, panel, refit, select } from "./actions.ts";
+import { answer, applyFit, problem, rankTournaments, uncertaintyPower } from "./competitions.ts";
+import type { RankedTournament, Result } from "./competitions.ts";
 import { ageLabel } from "./questions.ts";
 import type { Question } from "./questions.ts";
 import { edit } from "./edit-ui.ts";
@@ -49,16 +49,163 @@ function changes(index: Index, after: Question, before: Question, lower: boolean
   );
   return lines.join("\n");
 }
+function rankedList(rows: RankedTournament[], start: (row: RankedTournament) => void) {
+  const list = node("div", undefined, "paper uncertainty-list");
+  const header = node("div", undefined, "uncertainty-row uncertainty-head");
+  for (const title of ["Field", "Tournament", "Uncertainty", "Parameters"]) {
+    header.append(node("span", title));
+  }
+  list.append(header);
+  for (const row of rows) {
+    const score = row.score.toFixed(6);
+    const choice = button("", () => start(row), "uncertainty-row");
+    choice.setAttribute(
+      "aria-label",
+      "Start " + row.field + " in " + row.tournament + ", uncertainty " + score + ", " +
+        row.parameters + " parameters",
+    );
+    choice.append(
+      node("span", row.field),
+      node("span", row.tournament),
+      node("span", score),
+      node("span", String(row.parameters)),
+    );
+    list.append(choice);
+  }
+  return list;
+}
+
+function fieldTables(index: Index, refitAll: () => Promise<void>) {
+  const info = index.data.info;
+  const fields = Object.keys(info.fields);
+  const picker = select(fields.map((field) => [field, field]), fields[0]);
+  const view = node("div");
+  const charts = details(
+    "Tournament tables and model fits",
+    bar(label("Field", picker), button("Refit all fields", refitAll)),
+    view,
+  );
+  function show() {
+    const field = picker.value;
+    const model = info.models?.[field];
+    const n = model?.count ??
+      index.data.comparisons.filter((c) => !c.archived && c.field === field).length;
+    view.replaceChildren(
+      node(
+        "p",
+        n + " comparisons" +
+          (model
+            ? " · Refit " + timestamp.format(model.at) + " · Loss " + model.loss.toFixed(5)
+            : ""),
+        "sub",
+      ),
+    );
+    try {
+      view.append(
+        node("p", "Mean and standard deviation at touch age zero."),
+        modelTables(index, field),
+      );
+    } catch (e) {
+      view.append(node("p", message(e)));
+    }
+  }
+  charts.ontoggle = () => {
+    if (charts.open) show();
+  };
+  picker.onchange = show;
+  return charts;
+}
+
 export function competitionsView(root: HTMLElement, actions: Actions) {
-  let active = "", count = 0, excluded: string[] = [];
+  let active = "", tournament = "", roundComplete = false, count = 0, excluded: string[] = [];
   let feedback = "", progress = "", error = "";
   let question: Question | null = null;
   let current: Index;
   let saving = false;
   let generation = 0;
+  let rankedIndex: Index | undefined;
+  let totals = new Map<string, Result["summaries"]>();
+  let failures: string[] = [];
+  // The joint covariance isn't part of an exported library. Recover it in
+  // the worker without writing to storage or triggering sync on a page view.
+  async function loadRankings(index: Index) {
+    const token = ++generation;
+    const status = node("p");
+    status.setAttribute("role", "status");
+    root.append(status);
+    const loaded = new Map<string, Result["summaries"]>();
+    const problems: string[] = [];
+    for (const field of Object.keys(index.data.info.fields)) {
+      status.textContent = "Calculating tournament uncertainty · " + field + "…";
+      try {
+        const result = await fit({ field, input: problem(index, field), exclude: [], ask: false });
+        loaded.set(field, result.summaries);
+      } catch (e) {
+        problems.push(field + " · " + message(e));
+      }
+      if (token !== generation || current !== index) return;
+    }
+    rankedIndex = index;
+    totals = loaded;
+    failures = problems;
+    render(index);
+  }
+  function showRankings(index: Index) {
+    if (rankedIndex !== index) {
+      void loadRankings(index);
+      return;
+    }
+    const power = uncertaintyPower();
+    const rows = rankTournaments(totals, power);
+    function start(row: RankedTournament) {
+      active = row.field;
+      tournament = row.tournament;
+      error = "";
+      scrollTo(0, 0);
+      return ask(index);
+    }
+    root.append(fieldTables(index, async () => {
+      saving = true;
+      progress = "Refitting all fields…";
+      error = "";
+      render(index);
+      try {
+        await actions.save(index, () => refit(index, Object.keys(index.data.info.fields)));
+      } catch (e) {
+        error = message(e);
+      } finally {
+        progress = "";
+        saving = false;
+        render(current);
+      }
+    }));
+    const heading = bar(node("h2", "Tournament uncertainty"));
+    heading.className = "tools uncertainty-title";
+    if (rows.length) {
+      heading.append(button("Start highest", () => start(rows[0]), "action primary"));
+    }
+    const formula = node("p", "Total parameter variance / n", "sub");
+    formula.append(
+      node("sup", power.toFixed(3)),
+      " · n is the parameter count. Higher means less certain.",
+    );
+    root.append(heading, formula);
+    if (failures.length) {
+      for (const failure of failures) root.append(node("p", failure, "notice"));
+      root.append(button("Retry", () => {
+        rankedIndex = undefined;
+        render(index);
+      }));
+    }
+    if (rows.length) root.append(rankedList(rows, start));
+    else if (!failures.length) {
+      root.append(node("p", "No tournament has two eligible participants."));
+    }
+  }
   async function ask(index: Index, skip?: Question) {
     const token = ++generation;
-    progress = "Fitting " + active + " and choosing a pair…";
+    roundComplete = false;
+    progress = "Fitting " + active + " and choosing a pair in " + tournament + "…";
     error = "";
     question = null;
     render(index);
@@ -66,6 +213,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       const ignore = skip ? [...excluded, skip.key] : excluded;
       const result = await fit({
         field: active,
+        tournament,
         input: problem(index, active),
         exclude: ignore,
         ask: true,
@@ -96,6 +244,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       const next = await actions.save(index, async () => {
         result = await fit({
           field,
+          tournament,
           input: problem(index, field, entry),
           exclude: ignore,
           ask: more,
@@ -103,6 +252,11 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
         });
         return applyFit(index, result, entry);
       });
+      if (rankedIndex === index) {
+        rankedIndex = next;
+        totals.set(field, result!.summaries);
+      }
+      roundComplete = !more;
       current = next;
       question = result!.question;
       count++;
@@ -127,6 +281,8 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     generation++;
     count = 0;
     active = "";
+    tournament = "";
+    roundComplete = false;
     excluded = [];
     feedback = "";
     progress = "";
@@ -157,67 +313,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       return;
     }
     if (!active) {
-      if (!info.settings) {
-        root.append(
-          node(
-            "p",
-            "Sync or restore a full backup with your settings before fitting historical Priority comparisons.",
-          ),
-          button("Settings", () => actions.go("#settings")),
-        );
-      }
-      const fields = Object.keys(info.fields);
-      for (const field of fields) {
-        const config = info.fields[field], model = info.models?.[field];
-        const n = model?.count ??
-          index.data.comparisons.filter((c) => !c.archived && c.field === field).length;
-        const box = panel(field);
-        box.append(
-          node("p", config.question || "Which is higher?"),
-          node(
-            "div",
-            n + " comparisons" +
-              (model
-                ? " · Refit " + timestamp.format(model.at) + " · Loss " + model.loss.toFixed(5)
-                : ""),
-            "sub",
-          ),
-        );
-        box.append(bar(button("Start " + field, () => {
-          active = field;
-          return ask(index);
-        }, "action primary")));
-        const charts = details("Tournament tables");
-        charts.ontoggle = () => {
-          if (charts.open && charts.childElementCount === 1) {
-            try {
-              charts.append(
-                node("p", "Mean and standard deviation at touch age zero."),
-                modelTables(index, field),
-              );
-            } catch (e) {
-              charts.append(node("p", message(e)));
-            }
-          }
-        };
-        box.append(charts);
-        root.append(box);
-      }
-      root.append(button("Refit all fields", async () => {
-        saving = true;
-        progress = "Refitting all fields…";
-        error = "";
-        render(index);
-        try {
-          await actions.save(index, () => refit(index, fields));
-        } catch (e) {
-          error = message(e);
-        } finally {
-          progress = "";
-          saving = false;
-          render(current);
-        }
-      }));
+      showRankings(index);
       return;
     }
     const q = question;
@@ -232,11 +328,12 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
         }),
       ),
     );
+    root.append(node("div", tournament, "sub"));
     if (feedback) {
       root.append(details("Last answer saved · model refitted", node("p", feedback, "body-text")));
     }
     if (!q) {
-      if (count && count % 5 === 0 && !error) {
+      if (roundComplete && !error) {
         root.append(
           node("p", "Round complete."),
           button("Continue", () => ask(index), "action primary"),
@@ -247,7 +344,6 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     }
     root.append(
       node("h2", config.question || "Which is higher?"),
-      node("div", q.tournament, "sub"),
     );
     if (q.first.days !== null || q.second.days !== null) {
       root.append(node("p", "Assume the touch ages shown for this comparison."));

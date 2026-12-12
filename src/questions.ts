@@ -144,7 +144,11 @@ function key(a: Candidate, b: Candidate) {
 function cross(a: Curve, b: Curve) {
   return a.vectors.map((v) => b.vectors.map((w) => dot(v, w)));
 }
-export function selectQuestion(model: Model, excluded: string[]): Question | null {
+export function selectQuestion(
+  model: Model,
+  excluded: string[],
+  tournament?: string,
+): Question | null {
   const skip = new Set(excluded);
   const sd = Math.sqrt(dot(model.drawVector, model.drawVector));
   function gain(a: Candidate, b: Candidate, ab: number[][], fine = false) {
@@ -162,7 +166,7 @@ export function selectQuestion(model: Model, excluded: string[]): Question | nul
   const pool: Pair[] = [];
   const groups = new Map<string, Curve[]>();
   for (const c of model.curves) {
-    if (!c.tournament) continue;
+    if (!c.tournament || (tournament !== undefined && c.tournament !== tournament)) continue;
     const group = groups.get(c.tournament) ?? [];
     group.push(c);
     groups.set(c.tournament, group);

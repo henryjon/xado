@@ -1,6 +1,8 @@
 // The Python freshness model in effective baseline/weight coordinates.
 // The optimiser uses one non-negative component per shared participant
 // plus five non-negative common components. Their sums are the weights.
+const deckPenalty = .01;
+const poolingPenalty = .1;
 export const scales = [1 / 24, 1, 7, 30, 365];
 export const labels = [
   "baseline",
@@ -31,6 +33,7 @@ export interface Problem {
   answers: Answer[];
   draw: number;
 }
+export type TournamentVariance = { tournament: string; variance: number; parameters: number };
 export type Vector = Float64Array;
 export function dot(a: Vector, b: Vector) {
   let sum = 0;
@@ -229,12 +232,12 @@ export function fitModel(input: Problem) {
       for (let k = 1; k <= 5; k++) {
         let sum = 0;
         for (const i of ids) sum += values[6 * i + k];
-        const target = sum / (ids.length + .1);
-        loss += .01 * target * target;
+        const target = sum / (ids.length + deckPenalty / poolingPenalty);
+        loss += deckPenalty * target * target;
         for (const i of ids) {
           const delta = values[6 * i + k] - target;
-          loss += .1 * delta * delta;
-          grad[6 * i + k] += .2 * delta;
+          loss += poolingPenalty * delta * delta;
+          grad[6 * i + k] += 2 * poolingPenalty * delta;
         }
       }
     }
@@ -320,8 +323,74 @@ export function fitModel(input: Problem) {
     const cov = vectors.map((v) => vectors.map((w) => dot(v, w)));
     return { ...p, mean: means[i], vectors, cov, last: latest[i] };
   });
+  // The selector uses the trace in Python's independent parameter basis.
+  // Card-level covariance alone omits the draw, pool targets and cross terms.
+  const summaries: TournamentVariance[] = [];
+  const drawVariance = dot(drawVector, drawVector);
+  const poolMembers = new Map(pools.map((ids) => [players[ids[0]].deck, ids]));
+  const sharedSize = new Map(shared.map((ids) => [players[ids[0]].shared, ids.length]));
+  function deckVariance(deck: string) {
+    const ids = poolMembers.get(deck)!;
+    // Undo the analytical elimination above. For each timescale add the
+    // conditional variance of the deck mean and the variance of its prediction.
+    // The latter includes covariance with former members of this deck.
+    const precision = 2 * (deckPenalty + poolingPenalty * ids.length);
+    const coefficient = 2 * poolingPenalty / precision;
+    let variance = scales.length / precision;
+    for (let k = 1; k <= scales.length; k++) {
+      const v = new Float64Array(free.length);
+      for (const i of ids) add(v, curves[i].vectors[k] ?? whiten(6 * i + k), coefficient);
+      variance += dot(v, v);
+    }
+    return variance;
+  }
+  for (const { ids, rec } of tournaments) {
+    if (ids.length < 2) continue;
+    // One global draw coordinate. For constant-only tournaments the n
+    // centred baselines have n-1 orthonormal coordinates with the same trace.
+    let parameters = 1 + ids.length - rec.length - (rec.length ? 0 : 1);
+    let variance = drawVariance;
+    const decks = new Set<string>(), shapes = new Set<string>();
+    for (const i of ids) {
+      const c = curves[i];
+      if (!c.recurring) {
+        variance += c.cov[0][0];
+        continue;
+      }
+      // Recurring baselines are derived. Only count their weight coordinates.
+      let trace = 0;
+      for (let k = 1; k <= scales.length; k++) trace += c.cov[k][k];
+      if (!c.shared) {
+        parameters += scales.length;
+        variance += trace;
+        decks.add(c.deck);
+        continue;
+      }
+      // Project onto the unit all-ones vector for this member's amplitude.
+      // The orthogonal remainder is one copy of the common shape divided
+      // by group size, including historical members still sharing the shape.
+      let amplitude = 0;
+      for (let k = 1; k <= scales.length; k++) {
+        for (let j = 1; j <= scales.length; j++) amplitude += c.cov[k][j] / scales.length;
+      }
+      variance += amplitude;
+      parameters++;
+      if (!shapes.has(c.shared)) {
+        shapes.add(c.shared);
+        parameters += scales.length - 1;
+        variance += Math.max(0, trace - amplitude) * sharedSize.get(c.shared)!;
+      }
+    }
+    for (const deck of decks) {
+      parameters += scales.length;
+      variance += deckVariance(deck);
+    }
+    if (!Number.isFinite(variance) || variance < 0) throw new Error("Invalid tournament variance.");
+    summaries.push({ tournament: players[ids[0]].tournament, parameters, variance });
+  }
   return {
     curves,
+    summaries,
     draw: x[0],
     drawVector,
     loss: fitted.loss / Math.max(1, rows.length),

@@ -1,7 +1,7 @@
 import type { Fit, Index } from "./storage.ts";
 import { indexLibrary } from "./storage.ts";
 import type { Comparison } from "./history.ts";
-import type { Answer, Player, Problem } from "./model.ts";
+import type { Answer, Player, Problem, TournamentVariance } from "./model.ts";
 import type { Question } from "./questions.ts";
 import { home } from "./editor.ts";
 import { resolveParameter } from "./parameters.ts";
@@ -114,7 +114,29 @@ export function answer(
     archived: false,
   };
 }
+// Python uses local calendar dates. UTC day numbers avoid DST changing the gap.
+export function uncertaintyPower(date = new Date()) {
+  const today = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.max(0, 1 - .005 * ((today - Date.UTC(2026, 10, 3)) / 86400000));
+}
+
+export type RankedTournament = TournamentVariance & { field: string; score: number };
+export function rankTournaments(fields: Map<string, TournamentVariance[]>, power: number) {
+  const rows: RankedTournament[] = [];
+  for (const [field, tournaments] of fields) {
+    // As in Python, exact ties keep the field order and then the deck name.
+    const ordered = [...tournaments].sort((a, b) =>
+      a.tournament < b.tournament ? -1 : a.tournament > b.tournament ? 1 : 0
+    );
+    for (const t of ordered) {
+      rows.push({ ...t, field, score: t.variance / t.parameters ** power });
+    }
+  }
+  return rows.sort((a, b) => b.score - a.score);
+}
+
 export interface Result {
+  summaries: TournamentVariance[];
   field: string;
   fits: Fit[];
   draw: number;
@@ -129,6 +151,7 @@ export interface Request {
   input: Problem;
   exclude: string[];
   ask: boolean;
+  tournament?: string;
   previous?: Question;
 }
 export function applyFit(index: Index, result: Result, entry?: Comparison) {

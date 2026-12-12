@@ -3,7 +3,7 @@
 The seven home screen views work offline after installation. Changes save on this device first.
 
 - **Contract** draws tasks from your Priority tournaments.
-- **Competitions** runs A/B comparisons and refits a model after each answer.
+- **Competitions** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
 - **Settings** opens separate screens for **Requirements** and **Contract presets**.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.
 - **Tree** starts inside `xado`. Purple folders with a branching symbol start their own Priority tournament. Other folders are gold. Folders are sorted by name and their counts include all cards in nested decks. Blue card icons mark cards stored directly in the open deck. **Search this deck** filters the visible folder names and card titles. Use the path above the list to jump to a parent deck or **Home**.
@@ -35,11 +35,15 @@ Choose a preset to draw up to two distinct cards. Each row gives the eligible co
 
 ## Competitions
 
-Choose a field and answer its question using **Choose A**, **Choose B** or **Draw**. Assume the hypothetical touch ages displayed for recurring participants. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
+Open **Competitions** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row, as in Python. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
 
-After every answer a local worker fits the field using the current comparison history. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Continue after five answers or end the session whenever you like.
+The score is total parameter variance divided by `n^power`, where `n` is the number of fitted parameters used by the tournament. The count includes the field's draw parameter, independent baseline and decay parameters, and each shared shape or deck pool once. The exponent starts at 1 on 3 November 2026 and decreases by 0.005 per local calendar day until it reaches zero. Higher scores mean more uncertainty. Opening the list computes the rankings offline without changing your library.
 
-Open **Tournament tables** under each field for ranks, means and standard deviations at touch age zero. **Refit all fields** rebuilds every model without adding comparisons. The model uses the Python tournament constraints, five decay scales, sharing rules and draw parameter. The web version estimates information gain from the joint distribution of the score difference and draw logit, then refines the touch ages on a log scale. It can choose different pairs and ages from Python's Sobol sampling and Powell search.
+Answer the field's question using **Choose A**, **Choose B** or **Draw**. Assume the hypothetical touch ages displayed for recurring participants. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
+
+After every answer a local worker refits the full field using its comparison history. End the session to see the new ranking. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Continue after five answers or end the session whenever you like.
+
+Open **Tournament tables and model fits** and select a field for ranks, means and standard deviations at touch age zero. **Refit all fields** rebuilds every model without adding comparisons. The model uses the Python tournament constraints, five decay scales, sharing rules and draw parameter. The web version estimates information gain from the joint distribution of the score difference and draw logit, then refines the touch ages on a log scale. It can choose different pairs and ages from Python's Sobol sampling and Powell search.
 
 ## Card and folder editing
 
