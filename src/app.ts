@@ -468,10 +468,14 @@ function backTo(route: string) {
   }
 }
 
+function goHome() {
+  backTo("");
+}
+
 function showPath(current?: Folder) {
   const path = element("path");
   const home = node("button", "Home");
-  home.onclick = () => backTo("");
+  home.onclick = goHome;
   path.replaceChildren(home);
   if (settingsSections.includes(location.hash)) {
     const settings = node("button", "Settings");
@@ -603,6 +607,7 @@ function navigate() {
 
 history.scrollRestoration = "manual";
 globalThis.addEventListener("popstate", navigate);
+element("brand").onclick = goHome;
 for (const route of ["#settings", ...workflows]) {
   element(route.slice(1)).onclick = () => openPage(route);
 }
