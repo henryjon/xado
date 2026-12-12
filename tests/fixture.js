@@ -1,6 +1,6 @@
 export function fixture() {
   return {
-    format: "xado-cards-v2",
+    format: "xado-cards-v3",
     info: {
       id: "sample",
       profile: "Example",
@@ -24,6 +24,7 @@ export function fixture() {
       title: "Same",
       fields: { Title: "Same", Notes: "<br>", ShowAfter: "" },
       tags: [],
+      recurring: false,
       typeName: "active",
       touches: id === 1 ? [86400000] : [],
       ratings: { Priority: { source: 1, atExport: 2 } },

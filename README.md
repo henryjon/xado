@@ -7,6 +7,12 @@ Choose **Browse** or **Tree** on the home screen. Both work offline and open the
 
 Tap a card to see its original fields, deck, tags, IDs, review records and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
 
+## Recurring cards and folders
+
+Open a card or expand **All folder details** in Tree to see **Recurring**. The app converts the standalone `rec` tag to a boolean `recurring` field and removes that tag. A card or folder with the tag gets **Yes**. The rest get **No**. This setting belongs to each record individually. Tags such as `rec::Priority` and `allrec::Priority` keep their separate roles in rating calculations.
+
+Existing devices, earlier backups and older synced copies upgrade automatically. The setting survives later syncs and backup restores without needing the original tag.
+
 ## Folder metadata
 
 Open **Tree** to see the current folder’s title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, original IDs, touches, reviews, scheduling history and fitted parameters. Folders without a representative remain accessible. Folder counts include ordinary cards in subfolders.
@@ -63,7 +69,7 @@ The initial snapshot has already been created. To take a newer one on this Mac, 
 python3 "$HOME/Documents/xado/web/tools/export_anki.py"
 ```
 
-This reads the local **User 1** collection and Xado’s model files. It does not contact AnkiWeb or run an Anki audit. The Python exporter needs the adjacent `anki_implementation` directory. It copies the SQLite collection and any write-ahead log into a temporary directory before reading them. The export includes all cards in the exact `xado` deck and descendants, retaining deck paths, empty decks and all queue states. It preserves the original fields and metadata even when the screen displays a plain-text copy of an HTML title or note. Card creation uses the Anki card ID’s millisecond timestamp. The note’s creation time is shown separately.
+This reads the local **User 1** collection and Xado’s model files. It does not contact AnkiWeb or run an Anki audit. The Python exporter needs the adjacent `anki_implementation` directory and Deno. It uses the same local conversion as the app to write the latest backup format. It copies the SQLite collection and any write-ahead log into a temporary directory before reading them. The export includes all cards in the exact `xado` deck and descendants, retaining deck paths, empty decks and all queue states. It preserves the original fields and metadata even when the screen displays a plain-text copy of an HTML title or note. Card creation uses the Anki card ID’s millisecond timestamp. The note’s creation time is shown separately.
 
 The exporter uses the existing tournament layout and format-18 per-note model states, including decay weights, covariance, original scores, source note IDs and timestamps. Touches combine linked Anki reviews and available Pythonista touch logs. Inherited scores use the representative’s touch age. An untouched note uses seven days. An inapplicable parameter is **N/A**, and a missing fit is **Unrated**. The full cross-card training matrix and media binaries are outside this card browser.
 
@@ -71,7 +77,7 @@ Each export atomically replaces `private/xado-cards.json`. Keep `private/user_1.
 
 ## Sync design
 
-IndexedDB version 3 writes folder metadata to deck records in the `xado-cards-v2` backup format. It preserves the original `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each import or download commits the library and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+IndexedDB version 4 uses the `xado-cards-v3` backup format. It stores `recurring` on each note and each folder’s metadata. It preserves the original `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each import or download commits the library and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 

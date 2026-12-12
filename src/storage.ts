@@ -21,6 +21,7 @@ export interface Note {
   typeName: string;
   fields: Record<string, string>;
   tags: string[];
+  recurring: boolean;
   touches: number[];
   ratings: Record<string, { source: number | null; atExport: number | null }>;
 }
@@ -45,7 +46,7 @@ export interface FolderMetadata extends Note {
 }
 
 export interface Library {
-  format: "xado-cards-v1" | "xado-cards-v2";
+  format: "xado-cards-v1" | "xado-cards-v2" | "xado-cards-v3";
   info: {
     id: string;
     profile: string;
@@ -76,6 +77,16 @@ function isRep(note: Note) {
   return note.tags.some((tag) => tag.toLowerCase() === "rep");
 }
 
+// Tags such as rec::Priority and allrec::Priority configure ratings separately.
+function isRecTag(tag: string) {
+  return tag.toLowerCase() === "rec";
+}
+
+function withRecurrence<T extends Note>(note: T): T {
+  const tags = note.tags.filter((tag) => !isRecTag(tag));
+  return { ...note, tags, recurring: tags.length !== note.tags.length };
+}
+
 function homeDeck(card: Card, decks: Map<number, Deck>, root: string) {
   const original = decks.get(card.odid);
   return original && (original.name === root || original.name.startsWith(root + "::"))
@@ -85,7 +96,8 @@ function homeDeck(card: Card, decks: Map<number, Deck>, root: string) {
 
 function validate(data: Library) {
   check(
-    (data?.format === "xado-cards-v1" || data?.format === "xado-cards-v2") &&
+    (data?.format === "xado-cards-v1" || data?.format === "xado-cards-v2" ||
+      data?.format === "xado-cards-v3") &&
       typeof data.info?.id === "string" &&
       data.info.id.length > 0,
   );
@@ -116,7 +128,7 @@ function validate(data: Library) {
     );
     const meta = d.metadata;
     if (meta === undefined) continue;
-    check(data.format === "xado-cards-v2" && !sources.has(meta.id));
+    check(data.format !== "xado-cards-v1" && !sources.has(meta.id));
     checkCard(meta.scheduling);
     check(meta.scheduling.nid === meta.id && !cardIds.has(meta.scheduling.id));
     check(homeDeck(meta.scheduling, decks, data.info.root) === d.id);
@@ -139,6 +151,9 @@ function validate(data: Library) {
     check(validId(n.id) && typeof n.title === "string" && typeof n.typeName === "string");
     check(n.body === undefined || typeof n.body === "string");
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
+    if (data.format === "xado-cards-v3") {
+      check(typeof n.recurring === "boolean" && !n.tags.some(isRecTag));
+    }
     check(
       Object.values(n.fields).every((v) => typeof v === "string") &&
         typeof n.fields.Title === "string",
@@ -177,8 +192,21 @@ export type Index = ReturnType<typeof validate>;
 // cannot partially delete a representative or its fitted history.
 export function indexLibrary(data: Library): Index {
   const original = validate(data);
-  if (data.format === "xado-cards-v2") return original;
+  if (data.format === "xado-cards-v3") return original;
 
+  const previous = data.format === "xado-cards-v1" ? moveRepresentatives(original) : data;
+  return validate({
+    ...previous,
+    format: "xado-cards-v3",
+    notes: previous.notes.map(withRecurrence),
+    decks: previous.decks.map((deck) =>
+      deck.metadata ? { ...deck, metadata: withRecurrence(deck.metadata) } : deck
+    ),
+  });
+}
+
+function moveRepresentatives(original: Index): Library {
+  const { data } = original;
   const metadata = new Map<number, FolderMetadata>();
   const moved = new Set<number>();
   const byNote = new Map<number, Fit[]>();
@@ -205,7 +233,7 @@ export function indexLibrary(data: Library): Index {
     metadata.set(deck, { ...note, scheduling: card, states });
     moved.add(note.id);
   }
-  return validate({
+  return {
     ...data,
     format: "xado-cards-v2",
     info: { ...data.info, count: cards.length },
@@ -215,7 +243,7 @@ export function indexLibrary(data: Library): Index {
     cards,
     notes: data.notes.filter((note) => !moved.has(note.id)),
     states: data.states.filter((state) => !moved.has(state.nid)),
-  });
+  };
 }
 
 // Port of get_continuous_field.state_mean. Use the source note's touches
@@ -249,10 +277,10 @@ const stores = ["sync", "info", ...tables];
 
 export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("xado-cards", 3);
+    const req = indexedDB.open("xado-cards", 4);
     req.onupgradeneeded = () => {
       // Keep existing stores. The first read validates and upgrades old data.
-      // Version 3 prevents an older tab from reopening the converted database.
+      // Version 4 prevents an older tab from reopening the converted database.
       for (const name of stores) {
         if (!req.result.objectStoreNames.contains(name)) {
           req.result.createObjectStore(name, { keyPath: "id" });

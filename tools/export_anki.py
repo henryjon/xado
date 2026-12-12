@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import uuid
@@ -172,6 +173,23 @@ def add_ratings(decks, notes, cards, now):
     return states, config["fields"]
 
 
+def write_snapshot(snapshot, dest):
+    # Preserve Anki's tags through rating calculations, then use xado's own
+    # conversion before publishing the private file. A failure leaves it intact.
+    converter = Path(__file__).with_name("convert_snapshot.ts")
+    tmp = tempfile.NamedTemporaryFile(dir=dest.parent, delete=False)
+    try:
+        with tmp:
+            subprocess.run(
+                ["deno", "run", "--no-config", "--no-prompt", converter],
+                input=json.dumps(snapshot, ensure_ascii=False, allow_nan=False).encode("utf-8"),
+                stdout=tmp, check=True,
+            )
+        os.replace(tmp.name, dest)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
 def main():
     profiles.select_user(PROFILE)
     with snapshot(ANKI) as db:
@@ -191,14 +209,8 @@ def main():
         "decks": decks, "notes": list(notes.values()), "cards": cards, "states": states,
     }
     dest = PRIVATE / "xado-cards.json"
-    tmp = tempfile.NamedTemporaryFile("w", dir=PRIVATE, encoding="utf-8", delete=False)
-    try:
-        with tmp:
-            json.dump(result, tmp, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-        os.replace(tmp.name, dest)
-    finally:
-        Path(tmp.name).unlink(missing_ok=True)
-    print(f"{len(cards)} cards, {len(notes)} notes, {len(decks)} decks, {len(states)} fitted states")
+    write_snapshot(result, dest)
+    print(f"Converted {len(cards)} Anki cards, {len(notes)} notes, {len(decks)} decks, {len(states)} fitted states")
     for field in fields:
         ratings = [n["ratings"][field] for n in notes.values()]
         missing = sum(r["source"] is not None and r["atExport"] is None for r in ratings)

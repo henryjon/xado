@@ -132,6 +132,7 @@ function metadataSections(
     pair("Note ID", String(note.id)),
     pair("Note created", timestamp.format(note.id)),
     pair("Note type", note.typeName),
+    pair("Recurring", note.recurring ? "Yes" : "No"),
     pair("Last touch", note.touches.length ? timestamp.format(note.touches[0]) : ""),
   );
   if (card.odid) fields.append(pair("Home deck", index.decks.get(card.odid)!.name));
@@ -382,7 +383,7 @@ function syncStatus() {
       : "Enter the same private key you used on your other device to download your cards.";
   }
   if (link.pending) return "Changes saved here. Waiting to upload.";
-  if (link.upgrade) return "Folder data saved here. The next sync will update the shared copy.";
+  if (link.upgrade) return "Library upgraded. The next sync will update the shared copy.";
   if (!link.revision) return "Connected. Waiting for cards from your other device.";
   return "Last synced · " + timestamp.format(link.checked);
 }

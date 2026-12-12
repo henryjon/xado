@@ -9,6 +9,7 @@ import { server } from "./server.js";
 function legacy() {
   const data = fixture();
   data.format = "xado-cards-v1";
+  for (const note of data.notes) delete note.recurring;
   data.notes[0].tags = ["Work", "rEp"];
   data.notes[0].fields.ShowAfter = "2026-12-01";
   data.cards[0].reviews = [{ id: 123, ease: 2 }];
@@ -24,10 +25,10 @@ Deno.test("REP metadata moves once and inherited scores use the folder's fits an
   const index = indexLibrary(old);
   const { root } = buildTree(index);
   const deck = index.decks.get(2);
-  assert.equal(index.data.format, "xado-cards-v2");
+  assert.equal(index.data.format, "xado-cards-v3");
   assert.equal(index.data.info.count, 1);
   assert.deepEqual(index.data.cards, [old.cards[1]]);
-  assert.deepEqual(index.data.notes, [old.notes[1]]);
+  assert.deepEqual(index.data.notes, [{ ...old.notes[1], recurring: false }]);
   assert.deepEqual(index.data.states, []);
   assert.equal(index.notes.has(1), false);
   assert.equal(index.cards.has(101), false);
@@ -36,6 +37,7 @@ Deno.test("REP metadata moves once and inherited scores use the folder's fits an
   assert.equal(index.decks.get(1).metadata, undefined);
   assert.deepEqual(deck.metadata, {
     ...old.notes[0],
+    recurring: false,
     scheduling: old.cards[0],
     states: old.states,
   });
@@ -104,7 +106,7 @@ Deno.test("existing local records, checkpoint and folder metadata migrate togeth
     assert.deepEqual(migrated.link, { ...existing, upgrade: true });
     const tx = db.transaction(["cards", "notes", "decks", "states"]);
     assert.deepEqual(tx.objectStore("cards").getAll().result, [cards[1]]);
-    assert.deepEqual(tx.objectStore("notes").getAll().result, [notes[1]]);
+    assert.deepEqual(tx.objectStore("notes").getAll().result, [{ ...notes[1], recurring: false }]);
     assert.deepEqual(tx.objectStore("states").getAll().result, []);
     assert.deepEqual(tx.objectStore("decks").get(2).result.metadata.scheduling, cards[0]);
     await new Promise((resolve) => tx.oncomplete = resolve);
@@ -119,6 +121,8 @@ Deno.test("existing local records, checkpoint and folder metadata migrate togeth
 Deno.test("a legacy encrypted snapshot upgrades safely across devices and yields to new edits", async () => {
   using host = await server(link.secret);
   const old = legacy();
+  old.notes[0].tags.push("rec");
+  old.notes[1].tags.push("REC");
   const mac = await syncOnce({ data: old }, { ...link, pending: true }, undefined, host.fetch);
   const phone = await syncOnce(null, link, undefined, host.fetch);
   assert.equal(phone.link.revision, 1);
@@ -129,6 +133,10 @@ Deno.test("a legacy encrypted snapshot upgrades safely across devices and yields
   assert.equal(migrated.link.upgrade, false);
   const remote = await syncOnce(null, link, undefined, host.fetch);
   assert.equal(remote.link.upgrade, false);
+  assert.equal(remote.library.notes.get(2).recurring, true);
+  assert.equal(remote.library.decks.get(2).metadata.recurring, true);
+  assert.deepEqual(remote.library.notes.get(2).tags, ["rep::other", "prepare"]);
+  assert.deepEqual(remote.library.decks.get(2).metadata.tags, ["Work", "rEp"]);
   assert.deepEqual(remote.library.data, phone.library.data);
   const changed = structuredClone(remote.library.data);
   changed.decks[1].metadata.title = "Newer folder";
@@ -149,4 +157,61 @@ Deno.test("a legacy encrypted snapshot upgrades safely across devices and yields
     host.fetch,
   );
   assert.equal(pending.conflict.revision, newer.link.revision);
+});
+
+Deno.test("v2 card and folder tags migrate independently and persist after reopening", async () => {
+  const { info, cards, notes, decks, states } = indexLibrary(legacy()).data;
+  const meta = decks[1].metadata;
+  delete meta.recurring;
+  delete notes[0].recurring;
+  meta.tags.push("rec::Priority", "allrec::Priority");
+  notes[0].tags.push("Rec", "rec", "recreation", "other::rec");
+  const existing = { ...link, revision: 3 };
+  globalThis.indexedDB = database({
+    info: [{ ...info, format: "xado-cards-v2" }],
+    cards,
+    notes,
+    decks,
+    states,
+    sync: [{ id: "current", stamp: "old", link: existing }],
+  });
+  try {
+    const db = await openLibrary();
+    const first = await loadLocal(db);
+    const second = await loadLocal(db);
+    assert.equal(first.stamp, second.stamp);
+    assert.deepEqual(second.link, { ...existing, upgrade: true });
+    const index = second.library;
+    assert.equal(index.data.format, "xado-cards-v3");
+    assert.equal(index.notes.get(2).recurring, true);
+    assert.deepEqual(index.notes.get(2).tags, [
+      "rep::other",
+      "prepare",
+      "recreation",
+      "other::rec",
+    ]);
+    assert.equal(index.decks.get(2).metadata.recurring, false);
+    assert.deepEqual(index.decks.get(2).metadata.tags, meta.tags);
+    assert.deepEqual(indexLibrary(JSON.parse(JSON.stringify(index.data))).data, index.data);
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});
+
+Deno.test("current snapshots require boolean recurrence and no standalone rec tag", () => {
+  const data = indexLibrary(legacy()).data;
+  data.decks[1].metadata.recurring = true;
+  assert.equal(indexLibrary(data).notes.get(2).recurring, false);
+  assert.equal(indexLibrary(data).decks.get(2).metadata.recurring, true);
+  for (const item of [data.notes[0], data.decks[1].metadata]) {
+    const initial = item.recurring;
+    for (const value of [null, undefined, 0, "true"]) {
+      item.recurring = value;
+      assert.throws(() => indexLibrary(data));
+    }
+    item.recurring = initial;
+    item.tags.push("Rec");
+    assert.throws(() => indexLibrary(data));
+    item.tags.pop();
+  }
 });
