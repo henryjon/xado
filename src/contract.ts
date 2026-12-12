@@ -183,7 +183,7 @@ export function distribution(
     const deck = index.decks.get(folder.id)!;
     const rep = folders.get(folder.id);
     if (parent && rep && !allows(rep)) return;
-    // One still has a local, uniform draw. Everyone below it has the same
+    // Uniform keeps a local draw. Descendants share the same Priority
     // score, even through another branch.
     const group = !!parent && !!rep && !!deck.parameters?.branch;
     const t: Table = !parent || group ? { deck, entries: [] } : parent;

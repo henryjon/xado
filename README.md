@@ -78,12 +78,12 @@ Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mi
 | Branch | How Priority works |
 | --- | --- |
 | **False** | The contents compete directly in the parent tournament. The folder has no Priority of its own. |
-| **One** | The folder competes as one entry. All descendants share its Priority. |
+| **Uniform** | The folder competes as one entry. All descendants share its Priority. |
 | **Recursive** | The folder competes as one entry in its parent tournament and runs a separate tournament for its contents. |
 
-The root `xado` always hosts the top tournament. Its settings are fixed. **One** takes precedence over subfolders for the same field. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **One** stays gold.
+The root `xado` always hosts the top tournament. Its settings are fixed. **Uniform** overrides nested Priority settings. The One switches do the same for their respective fields. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
 
-On upgrade, xado uses each folder's local N/A settings to initialise the switches. A folder with its own Priority starts at **Recursive** if it had `rec::Priority` or `allrec::Priority`, otherwise **One**. A folder without its own Priority starts at **False**. Subsequent edits use the saved Branch setting. The original `rec::Priority` stays in the folder metadata and is hidden from the tag list. The app converts `allrec::Priority` to two independent switches and removes that folder tag. Both start on for previously tagged folders. Existing Branch and One choices survive the upgrade.
+On upgrade, xado uses each folder's local N/A settings to initialise the switches. A folder with its own Priority starts at **Recursive** if it had `rec::Priority` or `allrec::Priority`, otherwise **Uniform**. A folder without its own Priority starts at **False**. Subsequent edits use the saved Branch setting. The original `rec::Priority` stays in the folder metadata and is hidden from the tag list. The app converts `allrec::Priority` to two independent switches and removes that folder tag. Both start on for previously tagged folders. Existing Branch and One switch choices survive the upgrade.
 
 **Recursive** folders offer two extra switches. Switching away from Recursive hides them and suspends their effect. Their settings return when the tournament runs again.
 

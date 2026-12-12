@@ -125,7 +125,7 @@ Deno.test("Contract reaches target entropy, recalibrates after a draw and keeps 
   );
 });
 
-Deno.test("recursive probabilities multiply down the tree and One draws uniformly inside a folder", () => {
+Deno.test("recursive probabilities multiply down the tree and Uniform gives siblings equal probability", () => {
   let i = editCard(configured(), undefined, edit);
   i = ensureFolder(i, i.decks.get(2));
   const set = (branch) => updateParameters(i, 2, { ...i.decks.get(2).parameters, branch });

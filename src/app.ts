@@ -280,7 +280,10 @@ function parameterControls(deck: Deck, index: Index) {
     branch.append(node("strong", "Branch"));
     const options = node("div", undefined, "branch-options");
     for (
-      const [value, text] of [[false, "False"], ["one", "One"], ["recursive", "Recursive"]] as const
+      const [value, text] of [[false, "False"], ["one", "Uniform"], [
+        "recursive",
+        "Recursive",
+      ]] as const
     ) {
       const label = node("label");
       const radio = node("input");
@@ -321,7 +324,7 @@ function parameterControls(deck: Deck, index: Index) {
         hint += " Recurring participants share a decay shape and keep individual totals.";
       }
     } else if (p.branch === "one") {
-      hint = "All descendants share this folder’s Priority.";
+      hint = "All cards in this folder and its subfolders share this folder’s Priority score.";
     } else {
       hint = "Contents compete in the parent tournament without a separate folder Priority.";
     }

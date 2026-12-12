@@ -55,7 +55,7 @@ export function modeFor(deck: Deck, field: string): Branch {
   return settings.one[field] ? "one" : false;
 }
 
-// Port of tournaments.py's tournament_decks. A One ancestor takes precedence
+// Port of tournaments.py's tournament_decks. A sharing ancestor takes precedence
 // throughout its subtree without changing any nested folder's own settings.
 export function parameterLayout(root: Folder, decks: Map<number, Deck>, field: string) {
   const tournamentForDeck = new Map<number, number>([[root.id, root.id]]);

@@ -85,7 +85,7 @@ Deno.test("One settings use local applicability, keep descendants' choices and r
   assert.throws(() => set(base, 2, { one: { Priority: true } }));
 });
 
-Deno.test("Recursive enters the parent, One shares a single source and False flattens the folder", () => {
+Deno.test("Recursive enters the parent, Uniform shares a single source and False flattens the folder", () => {
   const original = folders();
   const first = resolveParameter(original, original.decks.get(2), "Priority");
   assert.equal(first.source.id, 10);
