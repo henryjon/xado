@@ -14,6 +14,13 @@ export interface Deck {
   parentId: number | null;
   metadata?: FolderMetadata;
 }
+export interface Rating {
+  source: number | null;
+  atExport: number | null;
+  // No source already means N/A. An inherited value can also be N/A locally.
+  localNA?: true;
+}
+
 export interface Note {
   id: number;
   title: string;
@@ -23,7 +30,7 @@ export interface Note {
   tags: string[];
   recurring: boolean;
   touches: number[];
-  ratings: Record<string, { source: number | null; atExport: number | null }>;
+  ratings: Record<string, Rating>;
 }
 export interface Fit {
   id: string;
@@ -45,8 +52,9 @@ export interface FolderMetadata extends Note {
   states: Fit[];
 }
 
+const currentFormat = "xado-cards-v4";
 export interface Library {
-  format: "xado-cards-v1" | "xado-cards-v2" | "xado-cards-v3";
+  format: "xado-cards-v1" | "xado-cards-v2" | "xado-cards-v3" | typeof currentFormat;
   info: {
     id: string;
     profile: string;
@@ -82,9 +90,30 @@ function isRecTag(tag: string) {
   return tag.toLowerCase() === "rec";
 }
 
-function withRecurrence<T extends Note>(note: T): T {
-  const tags = note.tags.filter((tag) => !isRecTag(tag));
-  return { ...note, tags, recurring: tags.length !== note.tags.length };
+function naTags(fields: string[]) {
+  return new Map(fields.map((field) => ["na::" + field.toLowerCase(), field]));
+}
+
+// Only consume exact tags for configured fields. An ancestor can supply a
+// score even when this folder does not participate in that field itself.
+function upgradeMetadata<T extends Note>(
+  note: T,
+  fields: Map<string, string>,
+  readRecurringTag: boolean,
+): T {
+  const recurring = readRecurringTag ? note.tags.some(isRecTag) : note.recurring;
+  const ratings = { ...note.ratings };
+  const tags: string[] = [];
+  for (const tag of note.tags) {
+    if (isRecTag(tag)) continue;
+    const field = fields.get(tag.toLowerCase());
+    if (field === undefined) {
+      tags.push(tag);
+    } else if (ratings[field].source !== null) {
+      ratings[field] = { ...ratings[field], localNA: true };
+    }
+  }
+  return { ...note, tags, recurring, ratings };
 }
 
 function homeDeck(card: Card, decks: Map<number, Deck>, root: string) {
@@ -97,7 +126,7 @@ function homeDeck(card: Card, decks: Map<number, Deck>, root: string) {
 function validate(data: Library) {
   check(
     (data?.format === "xado-cards-v1" || data?.format === "xado-cards-v2" ||
-      data?.format === "xado-cards-v3") &&
+      data?.format === "xado-cards-v3" || data?.format === currentFormat) &&
       typeof data.info?.id === "string" &&
       data.info.id.length > 0,
   );
@@ -113,6 +142,7 @@ function validate(data: Library) {
       decks.size === data.decks.length && fits.size === data.states.length,
   );
   const names = Object.keys(data.info.fields);
+  const naFields = naTags(names);
   check(names.length > 0);
   const sources = new Map(notes);
   const folderSources = new Map<number, Deck>();
@@ -151,8 +181,11 @@ function validate(data: Library) {
     check(validId(n.id) && typeof n.title === "string" && typeof n.typeName === "string");
     check(n.body === undefined || typeof n.body === "string");
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
-    if (data.format === "xado-cards-v3") {
+    if (data.format === "xado-cards-v3" || data.format === currentFormat) {
       check(typeof n.recurring === "boolean" && !n.tags.some(isRecTag));
+    }
+    if (data.format === currentFormat) {
+      check(!n.tags.some((tag) => naFields.has(tag.toLowerCase())));
     }
     check(
       Object.values(n.fields).every((v) => typeof v === "string") &&
@@ -163,6 +196,7 @@ function validate(data: Library) {
     for (const field of names) {
       const rating = n.ratings[field];
       check(rating.source === null || sources.has(rating.source));
+      check(rating.localNA === undefined || (rating.localNA === true && rating.source !== null));
       check(
         rating.atExport === null ||
           (Number.isFinite(rating.atExport) && fits.has(field + "/" + rating.source)),
@@ -192,15 +226,18 @@ export type Index = ReturnType<typeof validate>;
 // cannot partially delete a representative or its fitted history.
 export function indexLibrary(data: Library): Index {
   const original = validate(data);
-  if (data.format === "xado-cards-v3") return original;
+  if (data.format === currentFormat) return original;
 
   const previous = data.format === "xado-cards-v1" ? moveRepresentatives(original) : data;
+  const fields = naTags(Object.keys(previous.info.fields));
+  const upgrade = <T extends Note>(note: T) =>
+    upgradeMetadata(note, fields, previous.format === "xado-cards-v2");
   return validate({
     ...previous,
-    format: "xado-cards-v3",
-    notes: previous.notes.map(withRecurrence),
+    format: currentFormat,
+    notes: previous.notes.map(upgrade),
     decks: previous.decks.map((deck) =>
-      deck.metadata ? { ...deck, metadata: withRecurrence(deck.metadata) } : deck
+      deck.metadata ? { ...deck, metadata: upgrade(deck.metadata) } : deck
     ),
   });
 }
@@ -277,10 +314,10 @@ const stores = ["sync", "info", ...tables];
 
 export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("xado-cards", 4);
+    const req = indexedDB.open("xado-cards", 5);
     req.onupgradeneeded = () => {
       // Keep existing stores. The first read validates and upgrades old data.
-      // Version 4 prevents an older tab from reopening the converted database.
+      // This version prevents an older tab from reopening the converted database.
       for (const name of stores) {
         if (!req.result.objectStoreNames.contains(name)) {
           req.result.createObjectStore(name, { keyPath: "id" });

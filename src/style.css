@@ -207,6 +207,7 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 .folder-scores > div { display: block; padding: .6rem .8rem; background: #f4f7fc; border: 0; border-radius: .65rem; }
 .folder-scores dt { font-size: .8rem; }
 .folder-scores dd { font-weight: 650; color: #2053bf; font-variant-numeric: tabular-nums; margin-top: .1rem; }
+.folder-scores small { display: block; color: var(--muted); font-weight: 400; }
 #folder-details > summary { padding-block: .9rem; font-weight: 550; }
 #folder-details .metadata { margin: 0 0 .65rem; }
 .metadata { margin-top: 1.5rem; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1rem; align-items: start; }

@@ -21,6 +21,12 @@ When you reopen the updated app, it automatically moves each unique `REP` card�
 
 If sync is enabled, open the updated app on both devices. The migration syncs automatically. Older versions cannot read the new format. If two REP cards point to the same folder, xado stops the conversion before replacing any local data.
 
+### When a rating is N/A
+
+A field with no rating source shows **N/A**. A field with a source and no fitted score shows **Unrated**. For a folder marked **N/A locally**, the displayed score comes from a parent. Open **All folder details** to see which one.
+
+Xado removes `na::<field>` tags for configured fields during import and upgrade. The rating’s empty source already records N/A. If the rating has a source, `localNA: true` preserves the folder’s own setting alongside that source. Other tags remain unchanged. The Anki exporter reads the original tags to calculate inheritance before converting the result.
+
 ## Connect the Mac and iPhone
 
 Use the installed apps for [xado.hjgiles001.workers.dev](https://xado.hjgiles001.workers.dev/). Start with the Mac app that already shows your cards. Leave that app installed and keep the original backup. A Safari tab or a localhost preview can have separate storage.
@@ -77,7 +83,7 @@ Each export atomically replaces `private/xado-cards.json`. Keep `private/user_1.
 
 ## Sync design
 
-IndexedDB version 4 uses the `xado-cards-v3` backup format. It stores `recurring` on each note and each folder’s metadata. It preserves the original `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each import or download commits the library and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+IndexedDB version 5 uses the `xado-cards-v4` backup format. It stores `recurring` on each note and each folder’s metadata. It preserves the original `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each import or download commits the library and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 

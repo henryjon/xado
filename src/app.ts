@@ -153,12 +153,17 @@ function metadataSections(
     const current = source && fit ? score(fit, source, now) : null;
     const entry = node("div", undefined, "rating");
     const display = current === null ? (source ? "Unrated" : "N/A") : current.toFixed(4);
-    if (isFolder) scores.append(pair(field, display));
+    if (isFolder) {
+      const value = node("span", display);
+      if (rating.localNA) value.append(node("small", "N/A locally"));
+      scores.append(pair(field, value));
+    }
     entry.append(node("span", field), node("strong", display));
     if (source) {
       const origin = source.id === note.id ? "Direct" : "Inherited from " +
         (index.folderSources.get(source.id)?.name || source.title || source.id);
-      entry.append(node("div", origin, "sub"));
+      const label = rating.localNA ? "N/A locally · " + origin : origin;
+      entry.append(node("div", label, "sub"));
     }
     if (fit && source) {
       const touch = source.touches[0];

@@ -48,7 +48,7 @@ export function database(initial = {}) {
   };
   return {
     open(name, version) {
-      if (name !== "xado-cards" || version !== 4) throw new Error("Wrong database version");
+      if (name !== "xado-cards" || version !== 5) throw new Error("Wrong database version");
       const req = { result: db };
       queueMicrotask(() => {
         if (!stores.has("sync")) req.onupgradeneeded();

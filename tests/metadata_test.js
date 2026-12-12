@@ -25,7 +25,7 @@ Deno.test("REP metadata moves once and inherited scores use the folder's fits an
   const index = indexLibrary(old);
   const { root } = buildTree(index);
   const deck = index.decks.get(2);
-  assert.equal(index.data.format, "xado-cards-v3");
+  assert.equal(index.data.format, "xado-cards-v4");
   assert.equal(index.data.info.count, 1);
   assert.deepEqual(index.data.cards, [old.cards[1]]);
   assert.deepEqual(index.data.notes, [{ ...old.notes[1], recurring: false }]);
@@ -182,7 +182,7 @@ Deno.test("v2 card and folder tags migrate independently and persist after reope
     assert.equal(first.stamp, second.stamp);
     assert.deepEqual(second.link, { ...existing, upgrade: true });
     const index = second.library;
-    assert.equal(index.data.format, "xado-cards-v3");
+    assert.equal(index.data.format, "xado-cards-v4");
     assert.equal(index.notes.get(2).recurring, true);
     assert.deepEqual(index.notes.get(2).tags, [
       "rep::other",
@@ -213,5 +213,71 @@ Deno.test("current snapshots require boolean recurrence and no standalone rec ta
     item.tags.push("Rec");
     assert.throws(() => indexLibrary(data));
     item.tags.pop();
+  }
+});
+
+Deno.test("remove exact N/A tags for configured fields without changing scores or unrelated tags", () => {
+  const old = legacy();
+  old.info.fields.Capacity = {};
+  old.notes[0].tags.push("NA::capACIty", "na::Unknown", "na::Capacity::child", "rec::Capacity");
+  old.notes[0].ratings.Capacity = { source: null, atExport: null };
+  old.notes[1].ratings.Capacity = { source: 2, atExport: null };
+  const original = structuredClone(old);
+  const current = indexLibrary(old);
+  const meta = current.decks.get(2).metadata;
+  assert.deepEqual(meta.tags, [
+    "Work",
+    "rEp",
+    "na::Unknown",
+    "na::Capacity::child",
+    "rec::Capacity",
+  ]);
+  assert.deepEqual(meta.ratings, original.notes[0].ratings);
+  assert.deepEqual(current.notes.get(2).ratings, original.notes[1].ratings);
+  assert.deepEqual(old, original);
+  assert.deepEqual(indexLibrary(JSON.parse(JSON.stringify(current.data))).data, current.data);
+  meta.tags.push("na::Capacity");
+  assert.throws(() => indexLibrary(current.data));
+});
+
+Deno.test("v3 upgrade preserves a folder's local N/A separately from its inherited score", async () => {
+  const old = legacy();
+  old.cards[0].did = 1;
+  old.notes[1].tags = ["REP", "rec", "na::Priority"];
+  const data = indexLibrary(old).data;
+  data.format = "xado-cards-v3";
+  const folder = data.decks[1].metadata;
+  delete folder.ratings.Priority.localNA;
+  folder.tags.push("na::Priority");
+  const { info, format, cards, notes, decks, states } = data;
+  globalThis.indexedDB = database({
+    info: [{ ...info, format }],
+    cards,
+    notes,
+    decks,
+    states,
+    sync: [{ id: "current", stamp: "v3", link }],
+  });
+  try {
+    const db = await openLibrary();
+    const first = await loadLocal(db);
+    const restored = await loadLocal(db);
+    assert.equal(first.stamp, restored.stamp);
+    assert.equal(restored.link.upgrade, true);
+    const migrated = restored.library.decks.get(2).metadata;
+    assert.equal(migrated.recurring, true);
+    assert.deepEqual(migrated.tags, ["REP"]);
+    assert.deepEqual(migrated.ratings.Priority, { source: 1, atExport: 2, localNA: true });
+    assert.deepEqual(restored.library.decks.get(1).metadata.ratings.Priority, {
+      source: 1,
+      atExport: 2,
+    });
+    using host = await server(link.secret);
+    await syncOnce(restored.library, restored.link, undefined, host.fetch);
+    const phone = await syncOnce(null, link, undefined, host.fetch);
+    assert.deepEqual(phone.library.data, restored.library.data);
+    assert.equal(phone.link.upgrade, false);
+  } finally {
+    delete globalThis.indexedDB;
   }
 });
