@@ -10,7 +10,17 @@ import {
   lock,
   touch,
 } from "./editor.ts";
-import { area, bar, button, input, label, modal, select, toggle } from "./actions.ts";
+import {
+  area,
+  bar,
+  button,
+  input,
+  label,
+  modal,
+  select,
+  switchControl,
+  toggle,
+} from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { element, node } from "./ui.ts";
 
@@ -27,7 +37,7 @@ export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, fo
   const tags = input(
     note?.tags.filter((t) => !folder || !/^rep$|^rec::priority$/i.test(t)).join(" "),
   );
-  const recurring = toggle("Recurring", !!note?.recurring),
+  const recurring = switchControl("Recurring", !!note?.recurring),
     suspended = toggle("Suspend in Contract", card?.queue === -1);
   const decks = index.data.decks.filter((d) => index.tree.byId.has(d.id)).sort((a, b) =>
     a.name.localeCompare(b.name)

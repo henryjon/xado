@@ -17,10 +17,10 @@ import { startOffline } from "./offline.ts";
 import { element, node, pair, raw, timestamp } from "./ui.ts";
 import { activityName, prepareActivity, renderActivity } from "./activity.ts";
 
-import { button, message, refit } from "./actions.ts";
+import { button, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardActions, edit, newFolder } from "./edit-ui.ts";
-import { ensureFolder } from "./editor.ts";
+import { ensureFolder, setRecurring } from "./editor.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView } from "./contract-ui.ts";
 import { competitionsView } from "./competitions-ui.ts";
@@ -125,6 +125,49 @@ function visibleTags(note: Note, folder: boolean) {
   return folder ? note.tags.filter((tag) => !/^rec::priority$/i.test(tag)) : note.tags;
 }
 
+function recurringControl(index: Index, deck: Deck, cardNote?: Note) {
+  const saved = (cardNote ?? deck.metadata)?.recurring ?? false;
+  const { control, el } = switchControl("Recurring", saved);
+  el.id = cardNote ? "card-recurring" : "folder-recurring";
+  el.disabled = busy || !!conflict;
+  const priority = index.layouts.has("Priority")
+    ? resolveParameter(index, deck, "Priority", cardNote)
+    : undefined;
+  const overridden = priority?.allRecurring && !priority.inherited;
+  const fields = priority?.tournament !== undefined && !priority.inherited && !overridden
+    ? ["Priority"]
+    : [];
+  el.onchange = async () => {
+    const route = location.hash;
+    const y = scrollY;
+    const checked = el.checked;
+    try {
+      await saveEdit(index, () => setRecurring(index, cardNote ?? deck, checked), fields);
+      if (location.hash === route) {
+        if (cardNote) scrollTo(0, y);
+        document.getElementById(el.id)?.focus({ preventScroll: true });
+      }
+    } catch (error) {
+      el.checked = saved;
+      openData();
+      result.textContent = "Could not save Recurring. " + message(error);
+    }
+  };
+  const group = node("div", undefined, "recurrence");
+  group.append(control);
+  if (overridden) {
+    const hint = node(
+      "div",
+      "All recurring is on for this tournament. Your individual setting takes effect when it’s off.",
+      "sub",
+    );
+    hint.id = el.id + "-hint";
+    el.setAttribute("aria-describedby", hint.id);
+    group.append(hint);
+  }
+  return group;
+}
+
 function metadataSections(
   index: Index,
   deck: Deck,
@@ -135,21 +178,14 @@ function metadataSections(
   const home = !isFolder && card.odid && index.tree.byId.has(card.odid)
     ? index.decks.get(card.odid)!
     : deck;
-  const priority = index.layouts.has("Priority")
-    ? resolveParameter(index, home, "Priority", isFolder ? undefined : note)
-    : undefined;
-  const forced = priority?.allRecurring && !priority.inherited && !note.recurring;
   const overview = section(isFolder ? "Folder details" : "Card details");
   const fields = node("dl");
   if (isFolder) fields.append(pair("Title", note.title), pair("Deck ID", String(deck.id)));
+  fields.append(pair("Created", timestamp.format(card.id)), pair("Deck", deck.name));
+  if (!isFolder) fields.append(pair("Card ID", String(card.id)));
   fields.append(
-    pair("Created", timestamp.format(card.id)),
-    pair("Deck", deck.name),
-    pair(isFolder ? "Anki card ID" : "Card ID", String(card.id)),
     pair("Note ID", String(note.id)),
     pair("Note created", timestamp.format(note.id)),
-    pair("Note type", note.typeName),
-    pair("Recurring", forced ? "Yes · All recurring" : note.recurring ? "Yes" : "No"),
     pair("Last touch", note.touches.length ? timestamp.format(note.touches[0]) : ""),
   );
   if (card.odid) fields.append(pair("Home deck", index.decks.get(card.odid)!.name));
@@ -160,15 +196,14 @@ function metadataSections(
   for (const [key, value] of Object.entries(note.fields)) {
     if (key !== "Title") fields.append(pair(key, key === "Notes" ? note.body || value : value));
   }
+  if (!isFolder) overview.append(recurringControl(index, home, note));
   overview.append(fields);
 
   const ratings = section("Continuous parameters");
   const scores = node("dl", undefined, "folder-scores");
   const now = Date.now();
   for (const field of Object.keys(note.ratings)) {
-    const rating = field === "Priority"
-      ? priority!
-      : resolveParameter(index, home, field, isFolder ? undefined : note);
+    const rating = resolveParameter(index, home, field, isFolder ? undefined : note);
     const { source, fit, owner, tournament } = rating;
     const current = source && fit ? score(fit, source, now) : null;
     const entry = node("div", undefined, "rating");
@@ -220,15 +255,7 @@ function metadataSections(
     if (own && own !== fit) entry.append(raw("Previous direct fit", own.state));
     ratings.append(entry);
   }
-  const extra = section("Anki metadata");
-  const { metadata, ...deckInfo } = deck;
-  extra.append(
-    raw("Card, scheduling and reviews", card),
-    raw("Note and original fields", note),
-    raw("Deck", deckInfo),
-  );
-  if (isFolder && metadata) extra.append(raw("All fitted states", metadata.states));
-  return { blocks: [overview, ratings, extra], scores };
+  return { blocks: [overview, ratings], scores };
 }
 
 function renderCard(card: Card, index: Index) {
@@ -249,15 +276,10 @@ function parameterControls(deck: Deck, index: Index) {
   controls.disabled = root || busy || !!conflict;
 
   function toggle(text: string, id: string, enabled: boolean, change: (on: boolean) => Parameters) {
-    const label = node("label");
-    const input = node("input");
-    input.type = "checkbox";
-    input.id = id;
-    input.setAttribute("role", "switch");
-    input.checked = enabled;
-    input.onchange = () => editParameters(deck.id, change(input.checked), id);
-    label.append(node("span", text), input);
-    return label;
+    const { control, el } = switchControl(text, enabled);
+    el.id = id;
+    el.onchange = () => editParameters(deck.id, change(el.checked), id);
+    return control;
   }
   const switches = node("div", undefined, "one-switches");
   for (const [field, enabled] of Object.entries(p.one)) {
@@ -403,13 +425,16 @@ function renderFolder(deck: Deck | undefined, index: Index, expanded: boolean) {
   panel.hidden = !deck;
   if (!deck) return;
   const controls = parameterControls(deck, index);
+  const heading = node("div", undefined, "folder-heading");
+  if (deck.metadata) heading.append(node("h2", deck.metadata.title || "Folder metadata"));
+  heading.append(recurringControl(index, deck));
+  panel.append(heading);
   if (!deck.metadata) {
     panel.append(controls);
     return;
   }
-  const { scheduling, states: _states, ...note } = deck.metadata;
-  const { scores, blocks } = metadataSections(index, deck, note, scheduling, true);
-  panel.append(node("h2", note.title || "Folder metadata"));
+  const note = deck.metadata;
+  const { scores, blocks } = metadataSections(index, deck, note, note.scheduling, true);
   if (note.body || note.fields.Notes) panel.append(node("p", note.body || note.fields.Notes));
   if (note.fields.ShowAfter) panel.append(node("p", "Show after " + note.fields.ShowAfter));
   const tags = visibleTags(note, true).filter((tag) => tag.toLowerCase() !== "rep");
@@ -668,6 +693,10 @@ function updateControls() {
   const { library, link } = local;
   const controls = element<HTMLFieldSetElement>("parameter-controls");
   if (controls) controls.disabled = busy || !!conflict || folder === tree?.root;
+  for (const id of ["card-recurring", "folder-recurring"]) {
+    const recurring = element<HTMLInputElement>(id);
+    if (recurring) recurring.disabled = busy || !!conflict;
+  }
   for (const button of [join, connect, now, disconnect, device, cloud, cancel]) {
     button.disabled = busy;
   }

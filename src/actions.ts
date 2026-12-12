@@ -91,6 +91,15 @@ export function toggle(text: string, value: boolean) {
   control.append(el, text);
   return { el, control };
 }
+export function switchControl(text: string, checked: boolean) {
+  const control = node("label", undefined, "switch");
+  const el = node("input");
+  el.type = "checkbox";
+  el.setAttribute("role", "switch");
+  el.checked = checked;
+  control.append(node("span", text), el);
+  return { el, control };
+}
 export function select(options: [string | number, string][], value?: string | number) {
   const el = node("select");
   for (const [v, text] of options) {

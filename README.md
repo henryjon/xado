@@ -12,7 +12,7 @@ The seven home screen views work offline after installation. Changes save on thi
 
 Both histories start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 
-Tap a card to see its original fields, deck, tags, IDs, review records and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
+Tap a card to see its fields, deck, tags, IDs and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
 
 ## Settings
 
@@ -59,13 +59,15 @@ The original migration combined Anki reviews with the profile’s Pythonista tou
 
 ## Recurring cards and folders
 
-Open a card or expand **All folder details** in Tree to see **Recurring**. The app converts the standalone `rec` tag to a boolean `recurring` field and removes that tag. A card or folder with the tag gets **Yes**. The rest get **No**. The individual setting is preserved when a Priority tournament temporarily makes everyone recurring.
+Use the **Recurring** switch in card details or beside the folder title in **Tree**. It saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
+
+The switch shows the individual preference, originally set from the standalone `rec` tag. If **All recurring** is active for the tournament, everyone in it stays recurring until that option is turned off. You can still change each participant’s saved preference. A folder’s own **Recurring** switch applies to its entry in the parent tournament. **All recurring** controls the participants inside the folder.
 
 Existing devices and older synced copies upgrade automatically. The setting survives later syncs and backup restores without needing the original tag.
 
 ## Folder metadata
 
-Open **Tree** to see the current folder’s title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, original IDs, touches, reviews, scheduling history and fitted parameters. Folders without a representative remain accessible. Folder counts include ordinary cards in subfolders.
+Open **Tree** to see the current folder’s title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. Legacy note types and raw Anki records remain in backups and are hidden from the detail screens. Folders without a representative remain accessible. Folder counts include ordinary cards in subfolders.
 
 When you reopen the updated app, it automatically moves each unique `REP` card’s metadata into its deck. This also happens when downloading an older synced copy. The REP entries disappear from Browse, Tree and the active card and note tables. The original note IDs on the folders keep inherited scores linked to the right history. The Anki collection and original export are unchanged.
 

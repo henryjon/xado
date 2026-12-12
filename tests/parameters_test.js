@@ -7,6 +7,7 @@ import {
   writeLocal,
 } from "../dist/storage.js";
 import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
+import { setRecurring } from "../dist/editor.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
@@ -213,4 +214,27 @@ Deno.test("sharing decay only pools recurring shapes while preserving individual
   assert.deepEqual(weights(own, 1), [1, 0, 0, 0, 0]);
   assert.deepEqual(weights(own, 2), [1, 2, 1, 1, 1]);
   assert.deepEqual(shared.data.states, own.data.states);
+});
+
+Deno.test("Recurring switches preserve individual choices and original metadata under All recurring", () => {
+  const base = folders();
+  const forced = set(base, 2, { allRecurring: true });
+  const cardOn = setRecurring(forced, forced.notes.get(1), true);
+  const both = setRecurring(cardOn, cardOn.decks.get(3), true);
+  assert.deepEqual(both.notes.get(1), { ...base.notes.get(1), recurring: true });
+  assert.deepEqual(both.decks.get(3).metadata, { ...base.decks.get(3).metadata, recurring: true });
+  assert.equal(base.notes.get(1).recurring, false);
+  assert.equal(base.decks.get(3).metadata.recurring, false);
+  assert.deepEqual(both.data.cards, base.data.cards);
+  const cardOff = setRecurring(both, both.notes.get(1), false);
+  assert.equal(cardOff.notes.get(1).recurring, false);
+  assert.equal(card(cardOff, 1, "Priority").recurring, true);
+  const independent = set(cardOff, 2, { allRecurring: false });
+  assert.equal(card(independent, 1, "Priority").recurring, false);
+  assert.equal(resolveParameter(independent, independent.decks.get(3), "Priority").recurring, true);
+  const withMetadata = setRecurring(independent, independent.decks.get(4), true);
+  assert.equal(withMetadata.decks.get(4).metadata.recurring, true);
+  assert.deepEqual(withMetadata.decks.get(4).parameters, independent.decks.get(4).parameters);
+  assert.deepEqual(withMetadata.data.touches, base.data.touches);
+  assert.deepEqual(withMetadata.data.comparisons, base.data.comparisons);
 });

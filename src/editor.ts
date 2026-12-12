@@ -108,6 +108,25 @@ function editNote<T extends Note>(note: T, edit: Edit): T {
     recurring: edit.recurring,
   };
 }
+// Change just the saved preference. All recurring and inherited Priority
+// are resolved separately and never overwrite the individual choice.
+export function setRecurring(index: Index, target: Note | Deck, recurring: boolean) {
+  if ("recurring" in target) {
+    const notes = index.data.notes.map((n) => n.id === target.id ? { ...n, recurring } : n);
+    return indexLibrary({ ...index.data, notes });
+  }
+  const { data } = ensureFolder(index, target);
+  const decks = data.decks.map((d) =>
+    d.id === target.id
+      ? {
+        ...d,
+        metadata: { ...d.metadata!, recurring },
+      }
+      : d
+  );
+  return indexLibrary({ ...data, decks });
+}
+
 export function editFolder(index: Index, deck: Deck, edit: Edit) {
   if (!edit.title.trim() || !Number.isFinite(parseAfter(edit.after))) {
     throw new Error("Provide a title and a valid ShowAfter date.");
