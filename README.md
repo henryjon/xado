@@ -7,6 +7,14 @@ Choose **Browse** or **Tree** on the home screen. Both work offline and open the
 
 Tap a card to see its original fields, deck, tags, IDs, review records and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
 
+## Folder metadata
+
+Open **Tree** to see the current folder’s title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, original IDs, touches, reviews, scheduling history and fitted parameters. Folders without a representative remain accessible. Folder counts include ordinary cards in subfolders.
+
+When you reopen the updated app, it automatically moves each unique `REP` card’s metadata into its deck. This also happens when restoring an older backup or downloading an older synced copy. There’s no need to reimport. The REP entries disappear from Browse, Tree and the active card and note tables. The original note IDs on the folders keep inherited scores linked to the right history. The Anki collection and original export are unchanged.
+
+If sync is enabled, open the updated app on both devices. The migration syncs automatically. Older versions cannot read the new format. If two REP cards point to the same folder, xado stops the conversion before replacing any local data.
+
 ## Connect the Mac and iPhone
 
 Use the installed apps for [xado.hjgiles001.workers.dev](https://xado.hjgiles001.workers.dev/). Start with the Mac app that already shows your cards. Leave that app installed and keep the original backup. A Safari tab or a localhost preview can have separate storage.
@@ -37,7 +45,7 @@ The current read-only browser syncs the entire library when it changes. Changes 
 
 ## Local data and backups
 
-Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with all the cards and no sync key. Keep backups private and separate from the key. **Import cards** restores a backup. A replacement requires confirmation and syncs to other linked devices. To view a backup separately, disconnect that device first.
+Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards and folder metadata. It excludes the sync key. Keep backups private and separate from the key. **Import cards** restores a backup. A replacement requires confirmation and syncs to other linked devices. To view a backup separately, disconnect that device first.
 
 **Disconnect this device** clears the saved key and stops sync here. **Remove local copy** also erases this device’s cards. Both leave the encrypted server copy and other devices alone. Disconnecting does not revoke other copies of the key. The server holds the latest snapshot, so keep independent backups.
 
@@ -63,7 +71,7 @@ Each export atomically replaces `private/xado-cards.json`. Keep `private/user_1.
 
 ## Sync design
 
-IndexedDB version 2 preserves the original `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each import or download commits the library and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+IndexedDB version 3 writes folder metadata to deck records in the `xado-cards-v2` backup format. It preserves the original `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each import or download commits the library and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 

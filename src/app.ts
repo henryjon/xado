@@ -1,5 +1,5 @@
-import { indexLibrary, loadLocal, openLibrary, score, writeLocal } from "./storage.ts";
-import type { Card, Index, Link, Local } from "./storage.ts";
+import { indexLibrary, loadLocal, openLibrary, RepError, score, writeLocal } from "./storage.ts";
+import type { Card, Deck, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
 import { buildTree } from "./tree.ts";
@@ -39,6 +39,7 @@ const positions = new Map<string, {
   row?: string;
   query: string;
   descending: boolean;
+  expanded: boolean;
 }>();
 
 function icon(kind: "folder" | "cards") {
@@ -114,17 +115,20 @@ function section(title: string) {
   return block;
 }
 
-function renderCard(card: Card, index: Index) {
-  const note = index.notes.get(card.nid)!;
-  const deck = index.decks.get(card.did)!;
-  const title = element("title");
-  title.textContent = note.title || "Untitled";
-  const overview = section("Card details");
+function metadataSections(
+  index: Index,
+  deck: Deck,
+  note: Note,
+  card: Card,
+  isFolder = false,
+) {
+  const overview = section(isFolder ? "Folder details" : "Card details");
   const fields = node("dl");
+  if (isFolder) fields.append(pair("Title", note.title), pair("Deck ID", String(deck.id)));
   fields.append(
     pair("Created", timestamp.format(card.id)),
     pair("Deck", deck.name),
-    pair("Card ID", String(card.id)),
+    pair(isFolder ? "Anki card ID" : "Card ID", String(card.id)),
     pair("Note ID", String(note.id)),
     pair("Note created", timestamp.format(note.id)),
     pair("Note type", note.typeName),
@@ -140,18 +144,19 @@ function renderCard(card: Card, index: Index) {
   overview.append(fields);
 
   const ratings = section("Continuous parameters");
+  const scores = node("dl", undefined, "folder-scores");
   const now = Date.now();
   for (const [field, rating] of Object.entries(note.ratings)) {
-    const source = rating.source === null ? null : index.notes.get(rating.source)!;
+    const source = rating.source === null ? null : index.sources.get(rating.source)!;
     const fit = index.fits.get(field + "/" + rating.source);
     const current = source && fit ? score(fit, source, now) : null;
     const entry = node("div", undefined, "rating");
     const display = current === null ? (source ? "Unrated" : "N/A") : current.toFixed(4);
+    if (isFolder) scores.append(pair(field, display));
     entry.append(node("span", field), node("strong", display));
     if (source) {
-      const origin = source.id === note.id
-        ? "Direct"
-        : "Inherited from " + (source.title || source.id);
+      const origin = source.id === note.id ? "Direct" : "Inherited from " +
+        (index.folderSources.get(source.id)?.name || source.title || source.id);
       entry.append(node("div", origin, "sub"));
     }
     if (fit && source) {
@@ -179,12 +184,51 @@ function renderCard(card: Card, index: Index) {
     ratings.append(entry);
   }
   const extra = section("Anki metadata");
+  const { metadata, ...deckInfo } = deck;
   extra.append(
     raw("Card, scheduling and reviews", card),
     raw("Note and original fields", note),
-    raw("Deck", deck),
+    raw("Deck", deckInfo),
   );
-  element("metadata").replaceChildren(overview, ratings, extra);
+  if (isFolder && metadata) extra.append(raw("All fitted states", metadata.states));
+  return { blocks: [overview, ratings, extra], scores };
+}
+
+function renderCard(card: Card, index: Index) {
+  const note = index.notes.get(card.nid)!;
+  const deck = index.decks.get(card.did)!;
+  element("title").textContent = note.title || "Untitled";
+  const { blocks } = metadataSections(index, deck, note, card);
+  element("metadata").replaceChildren(...blocks);
+}
+
+function renderFolder(deck: Deck | undefined, index: Index, expanded: boolean) {
+  const panel = element("folder-metadata");
+  panel.replaceChildren();
+  panel.hidden = !deck;
+  if (!deck) return;
+  if (!deck.metadata) {
+    panel.append(node("p", "No metadata for this folder.", "sub"));
+    return;
+  }
+  const { scheduling, states: _states, ...note } = deck.metadata;
+  const { scores, blocks } = metadataSections(index, deck, note, scheduling, true);
+  panel.append(node("h2", note.title || "Folder metadata"));
+  if (note.body || note.fields.Notes) panel.append(node("p", note.body || note.fields.Notes));
+  if (note.fields.ShowAfter) panel.append(node("p", "Show after " + note.fields.ShowAfter));
+  const tags = note.tags.filter((tag) => tag.toLowerCase() !== "rep");
+  if (tags.length) {
+    const group = node("div", undefined, "folder-tags");
+    for (const tag of tags) group.append(node("span", tag, "tag"));
+    panel.append(group);
+  }
+  const details = node("details");
+  details.id = "folder-details";
+  details.open = expanded;
+  const grid = node("div", undefined, "metadata");
+  grid.append(...blocks);
+  details.append(node("summary", "All folder details"), grid);
+  panel.append(scores, details);
 }
 
 function folderRoute(deck: Folder) {
@@ -204,7 +248,13 @@ function trail(): string[] {
 
 function rememberList(row?: string) {
   if (element("list").hidden) return;
-  positions.set(renderedList, { y: scrollY, row, query: search.value, descending });
+  positions.set(renderedList, {
+    y: scrollY,
+    row,
+    query: search.value,
+    descending,
+    expanded: element<HTMLDetailsElement>("folder-details")?.open ?? false,
+  });
 }
 
 function openPage(route: string, row?: string) {
@@ -281,6 +331,7 @@ function navigate() {
     search.setAttribute("aria-label", search.placeholder);
     search.value = saved?.query ?? "";
     descending = saved?.descending ?? true;
+    renderFolder(folder && library.decks.get(folder.id), library, saved?.expanded ?? false);
     renderList();
   }
   scrollTo(0, saved?.y ?? 0);
@@ -331,6 +382,7 @@ function syncStatus() {
       : "Enter the same private key you used on your other device to download your cards.";
   }
   if (link.pending) return "Changes saved here. Waiting to upload.";
+  if (link.upgrade) return "Folder data saved here. The next sync will update the shared copy.";
   if (!link.revision) return "Connected. Waiting for cards from your other device.";
   return "Last synced · " + timestamp.format(link.checked);
 }
@@ -361,7 +413,7 @@ function updateControls() {
   manage.setAttribute("aria-label", manage.title);
   element("sync").dataset.state = warning
     ? "warning"
-    : link?.revision && !link.pending
+    : link?.revision && !link.pending && !link.upgrade
     ? "synced"
     : "";
   element("sync-state").textContent = syncStatus();
@@ -389,6 +441,7 @@ function display(next: Local) {
     element("list-title").textContent = "";
   }
   element("path").replaceChildren();
+  element("folder-metadata").replaceChildren();
   element("back").onclick = null;
   element("back").textContent = "";
   renderedList = "";
@@ -452,7 +505,7 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
     }
     conflict = null;
     const unchanged = local.link?.revision === outcome.link.revision && !local.link.pending &&
-      local.library === outcome.library;
+      !local.link.upgrade && local.library === outcome.library;
     // Avoid writing to disk every minute when nothing changed.
     if (unchanged) local.link = outcome.link;
     else display(await writeLocal(db, local, outcome.library, outcome.link));
@@ -538,9 +591,11 @@ upload.onchange = async () => {
   let next: Index;
   try {
     next = indexLibrary(JSON.parse(await file.text()));
-  } catch {
+  } catch (error) {
     openData();
-    result.textContent = "Choose a valid xado-cards.json file. Your local data is unchanged.";
+    result.textContent = error instanceof RepError
+      ? error.message
+      : "Choose a valid xado backup. Your local data is unchanged.";
     return;
   }
   const { library, link } = local;
@@ -586,9 +641,10 @@ async function main() {
   try {
     db = await openLibrary();
     display(await loadLocal(db));
-  } catch {
-    element("loading").textContent =
-      "Could not open your local database. Check website storage and reopen xado.";
+  } catch (error) {
+    element("loading").textContent = error instanceof RepError
+      ? error.message
+      : "Could not open your local database. Check website storage and reopen xado.";
     return;
   }
   function refresh() {

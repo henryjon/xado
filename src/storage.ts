@@ -12,6 +12,7 @@ export interface Deck {
   id: number;
   name: string;
   parentId: number | null;
+  metadata?: FolderMetadata;
 }
 export interface Note {
   id: number;
@@ -36,8 +37,15 @@ export interface Fit {
   };
 }
 
+// The original note ID remains the source for inherited scores. Scheduling
+// history belongs to the folder and is never indexed as a selectable card.
+export interface FolderMetadata extends Note {
+  scheduling: Card;
+  states: Fit[];
+}
+
 export interface Library {
-  format: "xado-cards-v1";
+  format: "xado-cards-v1" | "xado-cards-v2";
   info: {
     id: string;
     profile: string;
@@ -62,14 +70,28 @@ function validId(value: number) {
   return Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000;
 }
 
-export function indexLibrary(data: Library) {
+export class RepError extends Error {}
+
+function isRep(note: Note) {
+  return note.tags.some((tag) => tag.toLowerCase() === "rep");
+}
+
+function homeDeck(card: Card, decks: Map<number, Deck>, root: string) {
+  const original = decks.get(card.odid);
+  return original && (original.name === root || original.name.startsWith(root + "::"))
+    ? original.id
+    : card.did;
+}
+
+function validate(data: Library) {
   check(
-    data?.format === "xado-cards-v1" && typeof data.info?.id === "string" &&
+    (data?.format === "xado-cards-v1" || data?.format === "xado-cards-v2") &&
+      typeof data.info?.id === "string" &&
       data.info.id.length > 0,
   );
   check(typeof data.info.profile === "string" && Number.isFinite(Date.parse(data.info.created)));
   check(tables.every((name) => Array.isArray(data[name])));
-  check(data.cards.length > 0 && data.cards.length === data.info.count);
+  check(data.cards.length === data.info.count);
   const cards = new Map(data.cards.map((c) => [c.id, c]));
   const notes = new Map(data.notes.map((n) => [n.id, n]));
   const decks = new Map(data.decks.map((d) => [d.id, d]));
@@ -80,18 +102,40 @@ export function indexLibrary(data: Library) {
   );
   const names = Object.keys(data.info.fields);
   check(names.length > 0);
+  const sources = new Map(notes);
+  const folderSources = new Map<number, Deck>();
+  const cardIds = new Set(cards.keys());
+  function checkCard(c: Card) {
+    check(validId(c.id) && decks.has(c.did) && (c.odid === 0 || decks.has(c.odid)));
+    check(typeof c.template === "string" && Number.isFinite(c.mod) && Array.isArray(c.reviews));
+  }
+  for (const state of fits.values()) check(notes.has(state.nid));
   for (const d of decks.values()) {
     check(
       validId(d.id) && typeof d.name === "string" && (d.parentId === null || decks.has(d.parentId)),
     );
+    const meta = d.metadata;
+    if (meta === undefined) continue;
+    check(data.format === "xado-cards-v2" && !sources.has(meta.id));
+    checkCard(meta.scheduling);
+    check(meta.scheduling.nid === meta.id && !cardIds.has(meta.scheduling.id));
+    check(homeDeck(meta.scheduling, decks, data.info.root) === d.id);
+    cardIds.add(meta.scheduling.id);
+    sources.set(meta.id, meta);
+    folderSources.set(meta.id, d);
+    check(Array.isArray(meta.states));
+    for (const state of meta.states) {
+      check(state.nid === meta.id && !fits.has(state.id));
+      fits.set(state.id, state);
+    }
   }
+  check(cardIds.size > 0);
   for (const c of cards.values()) {
-    check(
-      validId(c.id) && notes.has(c.nid) && decks.has(c.did) && (c.odid === 0 || decks.has(c.odid)),
-    );
-    check(typeof c.template === "string" && Number.isFinite(c.mod) && Array.isArray(c.reviews));
+    checkCard(c);
+    check(notes.has(c.nid));
+    check(data.format === "xado-cards-v1" || !isRep(notes.get(c.nid)!));
   }
-  for (const n of notes.values()) {
+  for (const n of sources.values()) {
     check(validId(n.id) && typeof n.title === "string" && typeof n.typeName === "string");
     check(n.body === undefined || typeof n.body === "string");
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
@@ -103,7 +147,7 @@ export function indexLibrary(data: Library) {
     check(names.length === Object.keys(n.ratings).length);
     for (const field of names) {
       const rating = n.ratings[field];
-      check(rating.source === null || notes.has(rating.source));
+      check(rating.source === null || sources.has(rating.source));
       check(
         rating.atExport === null ||
           (Number.isFinite(rating.atExport) && fits.has(field + "/" + rating.source)),
@@ -112,7 +156,9 @@ export function indexLibrary(data: Library) {
   }
   for (const fit of fits.values()) {
     const s = fit.state;
-    check(notes.has(fit.nid) && names.includes(fit.field) && fit.id === fit.field + "/" + fit.nid);
+    check(
+      sources.has(fit.nid) && names.includes(fit.field) && fit.id === fit.field + "/" + fit.nid,
+    );
     check(Number.isFinite(s.baseline_mean) && typeof s.freshness_independent === "boolean");
     if (!s.freshness_independent) {
       check(s.decay_weights_mean?.length === 5 && s.decay_weights_mean.every(Number.isFinite));
@@ -122,10 +168,55 @@ export function indexLibrary(data: Library) {
       );
     }
   }
-  return { cards, notes, decks, fits, data };
+  return { cards, notes, decks, fits, sources, folderSources, data };
 }
 
-export type Index = ReturnType<typeof indexLibrary>;
+export type Index = ReturnType<typeof validate>;
+
+// Validate before moving anything. Build a new snapshot so a failed migration
+// cannot partially delete a representative or its fitted history.
+export function indexLibrary(data: Library): Index {
+  const original = validate(data);
+  if (data.format === "xado-cards-v2") return original;
+
+  const metadata = new Map<number, FolderMetadata>();
+  const moved = new Set<number>();
+  const byNote = new Map<number, Fit[]>();
+  for (const fit of data.states) {
+    const group = byNote.get(fit.nid) ?? [];
+    group.push(fit);
+    byNote.set(fit.nid, group);
+  }
+  const cards: Card[] = [];
+  for (const card of data.cards) {
+    const note = original.notes.get(card.nid)!;
+    if (!isRep(note)) {
+      cards.push(card);
+      continue;
+    }
+    const deck = homeDeck(card, original.decks, data.info.root);
+    if (metadata.has(deck) || moved.has(note.id)) {
+      throw new RepError(
+        "Ambiguous REP cards. Check that each folder has at most one REP and that no REP is shared across folders. Your data is unchanged.",
+      );
+    }
+    const states = byNote.get(note.id) ?? [];
+    states.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    metadata.set(deck, { ...note, scheduling: card, states });
+    moved.add(note.id);
+  }
+  return validate({
+    ...data,
+    format: "xado-cards-v2",
+    info: { ...data.info, count: cards.length },
+    decks: data.decks.map((deck) =>
+      metadata.has(deck.id) ? { ...deck, metadata: metadata.get(deck.id)! } : deck
+    ),
+    cards,
+    notes: data.notes.filter((note) => !moved.has(note.id)),
+    states: data.states.filter((state) => !moved.has(state.nid)),
+  });
+}
 
 // Port of get_continuous_field.state_mean. Use the source note's touches
 // for inherited scores. Untouched notes always use the seven-day estimate.
@@ -143,6 +234,8 @@ export interface Link {
   secret: string;
   revision: number;
   pending: boolean;
+  // A format upgrade must yield to newer remote data, unlike an offline edit.
+  upgrade?: boolean;
   checked: number;
 }
 
@@ -156,9 +249,10 @@ const stores = ["sync", "info", ...tables];
 
 export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("xado-cards", 2);
+    const req = indexedDB.open("xado-cards", 3);
     req.onupgradeneeded = () => {
-      // v1 already contains the user's imports. Only add the missing store.
+      // Keep existing stores. The first read validates and upgrades old data.
+      // Version 3 prevents an older tab from reopening the converted database.
       for (const name of stores) {
         if (!req.result.objectStoreNames.contains(name)) {
           req.result.createObjectStore(name, { keyPath: "id" });
@@ -191,10 +285,14 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
         if (!info.result.length) return resolve(local);
         try {
           const data = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
-          local.library = indexLibrary(
-            { ...data, format: "xado-cards-v1", info: info.result[0] } as Library,
-          );
-          resolve(local);
+          const { format = "xado-cards-v1", ...details } = info.result[0];
+          const library = indexLibrary({ ...data, format, info: details } as Library);
+          if (format !== library.data.format) {
+            const link = local.link && { ...local.link, upgrade: true };
+            resolve(writeLocal(db, local, library, link));
+          } else {
+            resolve({ ...local, library });
+          }
         } catch (error) {
           reject(error);
         }
@@ -230,7 +328,7 @@ export function writeLocal(
       if (!changed) return;
       const info = tx.objectStore("info");
       info.clear();
-      if (library) info.add(library.data.info);
+      if (library) info.add({ ...library.data.info, format: library.data.format });
       for (const name of tables) {
         const table = tx.objectStore(name);
         table.clear();

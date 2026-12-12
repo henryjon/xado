@@ -1,6 +1,6 @@
 export function fixture() {
   return {
-    format: "xado-cards-v1",
+    format: "xado-cards-v2",
     info: {
       id: "sample",
       profile: "Example",

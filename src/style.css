@@ -199,9 +199,19 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 }
 #back { margin: 1.1rem 0 .65rem; color: var(--blue); }
 #title { overflow-wrap: anywhere; outline: none; }
-#metadata { margin-top: 1.5rem; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
-#metadata section { padding: 1.35rem; min-width: 0; }
-#metadata section:last-child { grid-column: 1/-1; }
+#folder-metadata { margin-bottom: 1.1rem; padding: 1.1rem 1.4rem .45rem; overflow-wrap: anywhere; }
+#folder-metadata > h2 { margin: 0; }
+#folder-metadata > p { white-space: pre-wrap; margin: .35rem 0 .6rem; }
+.folder-tags { margin-top: .5rem; }
+.folder-scores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; margin-top: .8rem; }
+.folder-scores > div { display: block; padding: .6rem .8rem; background: #f4f7fc; border: 0; border-radius: .65rem; }
+.folder-scores dt { font-size: .8rem; }
+.folder-scores dd { font-weight: 650; color: #2053bf; font-variant-numeric: tabular-nums; margin-top: .1rem; }
+#folder-details > summary { padding-block: .9rem; font-weight: 550; }
+#folder-details .metadata { margin: 0 0 .65rem; }
+.metadata { margin-top: 1.5rem; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.metadata section { padding: 1.35rem; min-width: 0; }
+.metadata section:last-child { grid-column: 1/-1; }
 h2 { font-size: 1.16rem; letter-spacing: -.025em; margin-bottom: .7rem; }
 dl > div, .rating { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: .5rem; padding: .72rem 0; }
 dl > div + div, .rating + .rating { border-top: 1px solid var(--line); }
@@ -256,7 +266,10 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .search { width: 100%; }
   .row, .columns { padding-inline: .9rem; gap: .65rem; }
   time, .row small { font-size: .79rem; }
-  #metadata { grid-template-columns: minmax(0, 1fr); }
-  #metadata section { padding: 1rem; }
+  #folder-metadata { padding: 1rem .9rem .15rem; }
+  .folder-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .folder-scores > div { padding: .5rem .65rem; }
+  .metadata { grid-template-columns: minmax(0, 1fr); }
+  .metadata section { padding: 1rem; }
   dl > div { grid-template-columns: 5.6rem minmax(0, 1fr); font-size: .94rem; }
 }
