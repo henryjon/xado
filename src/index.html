@@ -34,6 +34,15 @@
       <p id="loading" role="status">Opening your cards…</p>
       <noscript>Turn on JavaScript to open your cards.</noscript>
       <nav id="home" aria-label="Home" hidden>
+        <button id="contract" class="paper">
+          <img src="./plane.svg" width="80" height="72" alt="">Contract
+        </button>
+        <button id="competitions" class="paper">
+          <img src="./competitions.svg" width="80" height="72" alt="">Competitions
+        </button>
+        <button id="requirements" class="paper">
+          <img src="./requirements.svg" width="80" height="72" alt="">Requirements
+        </button>
         <button id="browse" class="paper">
           <img src="./cards.svg" width="80" height="72" alt="">Browse
         </button>
@@ -54,6 +63,7 @@
         <p id="intro">Keep a copy of your cards on this device<br>for access even when you’re offline.</p>
         <button id="join" class="primary" aria-haspopup="dialog">Sync from another device</button>
       </section>
+      <section id="workspace" hidden></section>
       <section id="list" hidden>
         <div class="heading">
           <h1 id="heading" tabindex="-1"><span id="list-title">All cards</span> <span id="count"></span></h1>
@@ -64,6 +74,7 @@
             <input type="search" id="search" placeholder="Search titles" aria-label="Search titles" autocomplete="off" spellcheck="false">
           </label>
         </div>
+        <div id="library-tools" class="tools"></div>
         <div id="history-filters" hidden>
           <select id="history-field" aria-label="Comparison field"></select>
           <select id="history-scope" aria-label="Comparison history">
@@ -86,6 +97,7 @@
       <article id="detail" hidden>
         <button id="back">‹ &nbsp; All cards</button>
         <h1 id="title" tabindex="-1"></h1>
+        <div id="card-actions"></div>
         <div id="metadata" class="metadata"></div>
       </article>
     </main>
@@ -127,6 +139,7 @@
       <p id="result" role="status"></p>
       <form method="dialog"><button>Done</button></form>
     </dialog>
+    <dialog id="edit-dialog" aria-labelledby="edit-heading"></dialog>
     <input type="file" id="backup-file" accept="application/json,.json" hidden>
   </body>
 </html>

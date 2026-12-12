@@ -25,7 +25,7 @@ Deno.test("REP metadata moves once and inherited scores use the folder's fits an
   const index = indexLibrary(old);
   const { root } = buildTree(index);
   const deck = index.decks.get(2);
-  assert.equal(index.data.format, "xado-cards-v6");
+  assert.equal(index.data.format, "xado-cards-v7");
   assert.equal(index.data.info.count, 1);
   assert.deepEqual(index.data.cards, [old.cards[1]]);
   assert.deepEqual(index.data.notes, [{ ...old.notes[1], recurring: false }]);
@@ -182,7 +182,7 @@ Deno.test("v2 card and folder tags migrate independently and persist after reope
     assert.equal(first.stamp, second.stamp);
     assert.deepEqual(second.link, { ...existing, upgrade: true });
     const index = second.library;
-    assert.equal(index.data.format, "xado-cards-v6");
+    assert.equal(index.data.format, "xado-cards-v7");
     assert.equal(index.notes.get(2).recurring, true);
     assert.deepEqual(index.notes.get(2).tags, [
       "rep::other",

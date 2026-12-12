@@ -1,0 +1,316 @@
+import { bar, button, details, label, message, modal, panel, select, toggle } from "./actions.ts";
+import type { Actions } from "./actions.ts";
+import type { Index } from "./storage.ts";
+import { defaultPresets, distribution, offer, prepare } from "./contract.ts";
+import type { Distribution, Item, Session } from "./contract.ts";
+import { atHome, context } from "./rules.ts";
+import { edit, timing } from "./edit-ui.ts";
+import { lock, touch } from "./editor.ts";
+import { samplingTables } from "./tables.ts";
+import { node, timestamp } from "./ui.ts";
+
+function session(): Session {
+  const laptop = /Macintosh|Windows|Linux x86/i.test(navigator.userAgent) &&
+    !(navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent));
+  return { laptop, overrides: new Map(), limits: new Map() };
+}
+function excuses(items: Item[], filters: Session, draw: () => void) {
+  const names = [...new Set(items.flatMap((i) => i.needs))];
+  const needs = names.map((name) => ({ name, ...toggle(name, false) }));
+  const limits = Object.keys(items[0].values).map((field) => {
+    const value = Math.min(...items.map((i) => i.values[field]));
+    return { field, value, ...toggle(field + " ≥ " + value.toFixed(4), false) };
+  });
+  modal("Excuses", [
+    node("p", "Exclude any matches for the rest of this session."),
+    ...needs.map((n) => n.control),
+    node("p", "Exclude this value and higher"),
+    ...limits.map((l) => l.control),
+  ], () => {
+    for (const n of needs) if (n.el.checked) filters.overrides.set(n.name, false);
+    for (const l of limits) {
+      if (l.el.checked) {
+        filters.limits.set(l.field, Math.min(l.value, filters.limits.get(l.field) ?? Infinity));
+      }
+    }
+    draw();
+  }, "Apply and resample");
+}
+export function contractView(root: HTMLElement, actions: Actions) {
+  let filters = session();
+  let selected = "", keep: number[] = [];
+  let locationStatus = "";
+  let completed: { title: string; url: string; copied: boolean } | undefined;
+  let current: Index;
+  return function render(index: Index) {
+    current = index;
+    root.replaceChildren(node("h1", "Contract"));
+    const { settings } = index.data.info;
+    if (!settings) {
+      root.append(
+        node("p", "Load your private settings to use your own requirements and presets."),
+        button("Requirements", () => actions.go("#requirements")),
+      );
+    }
+    if (completed) {
+      const result = panel("Touch saved");
+      result.append(node("p", completed.title));
+      if (completed.url) result.append(node("p", completed.copied ? "URL copied" : completed.url));
+      result.append(button("New contract", () => {
+        completed = undefined;
+        reset();
+      }, "action primary"));
+      root.append(result);
+      return;
+    }
+    const s = prepare(index);
+    const presets = settings?.presets.length ? settings.presets : defaultPresets;
+    const preset = presets.find((p) => p.label === selected);
+    const states = context(
+      s.rules,
+      preset,
+      filters.overrides,
+      new Date(s.now),
+      filters.laptop,
+      filters.nearHome,
+    );
+    function reset() {
+      keep = [];
+      selected = "";
+      locationStatus = "";
+      filters = session();
+      render(index);
+    }
+    function refresh() {
+      render(index);
+      scrollTo(0, 0);
+    }
+    const metrics = new Map<string, Distribution>();
+    const errors = new Map<string, string>();
+    for (const p of presets) {
+      try {
+        metrics.set(p.label, distribution(s, p, filters));
+      } catch (error) {
+        errors.set(p.label, message(error));
+      }
+    }
+    const toolbar = bar();
+    if (selected) {
+      toolbar.append(button("Change preset", () => {
+        selected = "";
+        keep = [];
+        refresh();
+      }));
+    }
+    if (settings?.homes.length && s.rules.some((r) => r.detector === "location")) {
+      toolbar.append(button("Check location", async () => {
+        const status = node("span", "Checking…", "sub");
+        toolbar.append(status);
+        try {
+          const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              maximumAge: 60000,
+              timeout: 12000,
+            });
+          });
+          if (index !== current) return;
+          const { latitude, longitude } = position.coords;
+          const near = atHome(settings.homes, latitude, longitude);
+          filters.nearHome = near;
+          locationStatus = near ? "Within 1 km of home" : "Away from home";
+        } catch {
+          if (index !== current) return;
+          filters.nearHome = undefined;
+          locationStatus = "Location unavailable. Set availability manually.";
+        }
+        if (index === current) refresh();
+      }));
+    }
+    toolbar.append(button("Reset session", reset));
+    root.append(toolbar);
+    if (locationStatus) root.append(node("p", locationStatus, "sub"));
+    const filtersBox = details(
+      "Availability · " + [...states.values()].filter(Boolean).length + " available · " +
+        [...states.values()].filter((v) => !v).length + " unavailable",
+    );
+    const fields = node("div", undefined, "criteria");
+    const inputs = s.rules.map((r) => {
+      const automatic = states.has(r.name)
+        ? states.get(r.name) ? "Available" : "Unavailable"
+        : "Unknown";
+      const input = select(
+        [["", "Auto"], ["yes", "Available"], ["no", "Unavailable"]],
+        filters.overrides.has(r.name) ? filters.overrides.get(r.name) ? "yes" : "no" : "",
+      );
+      fields.append(label(r.name + " · " + automatic, input));
+      return { name: r.name, input };
+    });
+    filtersBox.append(
+      node(
+        "p",
+        "Unknown requirements allow a card to appear. Set a requirement to unavailable to exclude matches.",
+      ),
+      fields,
+    );
+    for (const [field, limit] of filters.limits) {
+      filtersBox.append(node("p", field + " < " + limit.toFixed(4)));
+    }
+    filtersBox.append(bar(
+      button("Apply", () => {
+        for (const { name, input } of inputs) {
+          if (input.value) filters.overrides.set(name, input.value === "yes");
+          else filters.overrides.delete(name);
+        }
+        refresh();
+      }),
+      button("Clear filters", () => {
+        filters = session();
+        locationStatus = "";
+        refresh();
+      }),
+    ));
+    if (s.rules.length || filters.limits.size) root.append(filtersBox);
+    const stats = (d: Distribution) =>
+      d.leaves.length + " eligible · β " + d.beta.toFixed(3) + " · " + d.entropy.toFixed(3) +
+      " bits";
+    if (!preset || errors.has(selected)) {
+      selected = "";
+      keep = [];
+      const pick = panel("Choose a preset");
+      for (const p of presets) {
+        const d = metrics.get(p.label);
+        const b = button(p.label, () => {
+          selected = p.label;
+          refresh();
+        }, "match");
+        b.append(node("small", d ? stats(d) : errors.get(p.label), "sub"));
+        b.disabled = !d;
+        pick.append(b);
+      }
+      root.append(pick);
+      if (errors.size) {
+        root.append(button("Edit presets in Requirements", () => actions.go("#requirements")));
+      }
+    } else {
+      const result = offer(s, preset, filters, keep);
+      const { items, base } = result;
+      keep = items.map((i) => i.note.id);
+      root.append(node("h2", selected), node("p", stats(base), "sub"));
+      for (const b of base.bounds) {
+        root.append(
+          node("div", b.field + " " + b.op + " " + b.title + " · " + b.value.toFixed(4), "sub"),
+        );
+      }
+      const pair = node("div", undefined, "choices");
+      for (const [k, item] of items.entries()) {
+        const { deck, card, note, needs } = item;
+        const box = panel();
+        const letter = k === 0 ? "A" : "B";
+        box.append(node("div", deck.name, "sub"), node("h2", note.title || "Untitled"));
+        const body = note.body || note.fields.Notes;
+        if (body) box.append(node("p", body, "body-text"));
+        box.append(node("p", needs.join(" · ") || "No discrete requirements", "sub"));
+        const choose = button("Choose " + letter, async () => {
+          const url = note.fields.Url?.trim() || "";
+          const copying = url && navigator.clipboard
+            ? navigator.clipboard.writeText(url).then(() => true, () => false)
+            : false;
+          const next = await actions.save(index, () => touch(index, note.id));
+          completed = { title: note.title, url, copied: await copying };
+          render(next);
+          scrollTo(0, 0);
+        }, "action primary");
+        box.append(
+          bar(choose, button("Excuses", () => excuses([item], filters, refresh))),
+          bar(
+            button("Backdate or lock", () =>
+              timing(index, actions, note, deck, (next) => {
+                keep = [];
+                render(next);
+              })),
+            button("Edit", () => edit(index, actions, deck, card)),
+          ),
+          details(
+            "Scores",
+            ...Object.entries(item.values).map(([field, v]) =>
+              node("p", field + " · " + v.toFixed(4))
+            ),
+          ),
+        );
+        pair.append(box);
+      }
+      if (!items.length) {
+        root.append(
+          node("p", "No eligible cards. Check availability, lockouts and preset limits."),
+        );
+      }
+      root.append(pair);
+      const tools = bar(button("Resample", () => {
+        keep = [];
+        refresh();
+      }));
+      if (items.length === 2) {
+        tools.append(button("Excuses for both", () => excuses(items, filters, refresh)));
+      }
+      root.append(tools);
+      if (result.betas.length) {
+        root.append(
+          node("div", "Draw β · " + result.betas.map((b) => b.toFixed(4)).join(" → "), "sub"),
+        );
+      }
+    }
+    const unrestricted = distribution(s, defaultPresets[0], filters);
+    const charts = details("Tournament tables");
+    charts.ontoggle = () => {
+      if (charts.open && charts.childElementCount === 1) {
+        charts.append(
+          node(
+            "p",
+            "Natural log of the overall probability per preset. Folder rows include all eligible descendants. −∞ means excluded.",
+          ),
+          samplingTables(index, metrics, selected || presets[0].label, unrestricted),
+        );
+      }
+    };
+    root.append(charts);
+    const locked = (index.data.info.lockouts ?? []).filter((l) => l.until > s.now);
+    if (locked.length) {
+      const section = details("Temporary lockouts · " + locked.length);
+      for (const l of locked) {
+        const title = l.kind === "deck"
+          ? index.decks.get(l.id)?.name
+          : index.notes.get(l.id)?.title;
+        section.append(
+          bar(
+            node("span", title + " · " + timestamp.format(l.until)),
+            button("Unlock", () => actions.save(index, () => lock(index, { ...l, until: 0 }))),
+          ),
+        );
+      }
+      root.append(section);
+    }
+    const history = index.data.touches.filter((t) =>
+      t.at <= s.now && t.at >= s.now - 48 * 3600000 && s.items.get(t.nid)?.card
+    ).sort((a, b) => b.at - a.at);
+    root.append(
+      details(
+        "Touched in the last 48 hours · " + history.length,
+        ...history.map((t) =>
+          node(
+            "p",
+            t.title + " · " + s.items.get(t.nid)!.deck.name + " · " + timestamp.format(t.at),
+          )
+        ),
+      ),
+    );
+    const live = unrestricted.leaves.map((e) => e.item).filter((i) =>
+      i.note.tags.some((t) => t.toLowerCase() === "live")
+    );
+    root.append(
+      details(
+        "Live cards · " + live.length,
+        ...live.map((i) => button(i.note.title, () => actions.go("#card/" + i.card!.id), "match")),
+      ),
+    );
+  };
+}

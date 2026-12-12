@@ -30,6 +30,7 @@ export function database(initial = {}) {
             getAll: () => request([...table.values()]),
             get: (id) => request(table.get(id)),
             clear: () => table.clear(),
+            delete: (id) => table.delete(id),
             put: (row) => table.set(row.id, structuredClone(row)),
             add(row) {
               if (table.has(row.id)) throw new Error("Duplicate row");
@@ -48,7 +49,7 @@ export function database(initial = {}) {
   };
   return {
     open(name, version) {
-      if (name !== "xado-cards" || version !== 7) throw new Error("Wrong database version");
+      if (name !== "xado-cards" || version !== 8) throw new Error("Wrong database version");
       const req = { result: db };
       queueMicrotask(() => {
         if (!stores.has("comparisons")) req.onupgradeneeded();

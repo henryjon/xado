@@ -1,6 +1,6 @@
 {
   "tasks": {
-    "build": "deno check src/app.ts && deno run --allow-read=src --allow-write=dist build.ts",
+    "build": "deno check src/app.ts src/fit-worker.ts && deno run --allow-read=src --allow-write=dist build.ts",
     "start": "deno task build && python3 -m http.server 8787 --bind 127.0.0.1 --directory dist",
     "package": "deno task build && cd dist && zip -X -FS ../xado.zip *",
     "test": "deno task build && deno test --allow-read=dist tests"

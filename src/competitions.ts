@@ -1,0 +1,163 @@
+import type { Fit, Index } from "./storage.ts";
+import { indexLibrary } from "./storage.ts";
+import type { Comparison } from "./history.ts";
+import type { Answer, Player, Problem } from "./model.ts";
+import type { Question } from "./questions.ts";
+import { home } from "./editor.ts";
+import { resolveParameter } from "./parameters.ts";
+
+export function problem(index: Index, field: string, extra?: Comparison): Problem {
+  const info = index.data.info;
+  const layout = index.layouts.get(field)!;
+  const players = new Map<number, Player>();
+  const time = field === "Priority" && info.fields[field].time_dependent !== false;
+  // Keep earlier participants for historical observations. Only current
+  // tournament members are centred together or offered in new pairs.
+  for (const old of [...info.settings?.historical ?? [], ...info.retired ?? []]) {
+    if (old.field === field) players.set(old.nid, { ...old, initial: [], tournament: "" });
+  }
+  for (const { nid, state, field: name } of index.fits.values()) {
+    if (name !== field) continue;
+    players.set(nid, {
+      nid,
+      tournament: "",
+      deck: state.deck ?? "",
+      shared: state.shared_freshness_tournament ?? "",
+      recurring: time && !state.freshness_independent,
+      initial: [state.baseline_mean, ...state.decay_weights_mean ?? []],
+    });
+  }
+  function active(nid: number, did: number, folder: boolean) {
+    const deck = index.decks.get(did)!;
+    const r = resolveParameter(index, deck, field, folder ? undefined : index.notes.get(nid));
+    if (r.inherited || r.tournament === undefined) return;
+    const tournament = index.decks.get(r.tournament)?.name ?? info.root;
+    players.set(nid, {
+      nid,
+      deck: deck.name,
+      tournament,
+      shared: r.shareDecay ? tournament : "",
+      recurring: time && r.recurring,
+      initial: players.get(nid)?.initial ?? [],
+    });
+  }
+  for (const card of index.data.cards) {
+    const deck = home(index, card);
+    if (layout.tournamentForDeck.has(deck.id)) active(card.nid, deck.id, false);
+  }
+  for (const did of layout.tournamentForFolder.keys()) {
+    const meta = index.decks.get(did)?.metadata;
+    if (meta) active(meta.id, did, true);
+  }
+  const answers: Answer[] = [];
+  for (const c of extra ? [...index.data.comparisons, extra] : index.data.comparisons) {
+    if (c.archived || c.field !== field) continue;
+    for (const side of [c.first, c.second]) {
+      if (!players.has(side.nid)) {
+        if (time && !info.settings) {
+          throw new Error(
+            "Load your private settings in Requirements to recover historical Priority participants.",
+          );
+        }
+        players.set(side.nid, {
+          nid: side.nid,
+          initial: [],
+          tournament: "",
+          shared: "",
+          deck: "",
+          recurring: time && side.days !== null,
+        });
+      }
+    }
+    answers.push({
+      a: c.first.nid,
+      b: c.second.nid,
+      ageA: c.first.days,
+      ageB: c.second.days,
+      outcome: c.outcome,
+      date: c.timestamp.slice(0, 10),
+    });
+  }
+  return {
+    players: [...players.values()].sort((a, b) => a.nid - b.nid),
+    answers,
+    draw: info.models?.[field]?.draw ?? 0,
+  };
+}
+export function answer(
+  index: Index,
+  field: string,
+  q: Question,
+  choice: "first" | "second" | "draw",
+  at = Date.now(),
+): Comparison {
+  const outcome = choice === "draw" || !index.data.info.fields[field].selected_is_lower
+    ? choice
+    : choice === "first"
+    ? "second"
+    : "first";
+  function side(v: Question["first"]) {
+    const note = index.sources.get(v.nid)!;
+    return { nid: v.nid, title: note.title, days: v.days };
+  }
+  const first = side(q.first), second = side(q.second);
+  const id = () => [field, at, first.nid, second.nid].join("/");
+  while (index.comparisons.has(id())) at++;
+  return {
+    id: id(),
+    at,
+    timestamp: new Date(at).toISOString(),
+    field,
+    first,
+    second,
+    outcome,
+    archived: false,
+  };
+}
+export interface Result {
+  field: string;
+  fits: Fit[];
+  draw: number;
+  count: number;
+  loss: number;
+  gradient: number;
+  question: Question | null;
+  updated?: Question;
+}
+export interface Request {
+  field: string;
+  input: Problem;
+  exclude: string[];
+  ask: boolean;
+  previous?: Question;
+}
+export function applyFit(index: Index, result: Result, entry?: Comparison) {
+  const { data } = index;
+  const { field, draw, count, loss } = result;
+  const models = { ...data.info.models, [field]: { draw, count, loss, at: Date.now() } };
+  const states = new Map(data.states.map((f) => [f.id, f]));
+  const folders = new Map<number, Fit>();
+  for (const fit of result.fits) {
+    const folder = index.folderSources.get(fit.nid);
+    if (folder) folders.set(folder.id, fit);
+    else if (index.notes.has(fit.nid)) states.set(fit.id, fit);
+  }
+  const decks = data.decks.map((d) => {
+    const fit = folders.get(d.id);
+    if (!fit || !d.metadata) return d;
+    return {
+      ...d,
+      metadata: {
+        ...d.metadata,
+        states: [...d.metadata.states.filter((f) => f.field !== field), fit],
+      },
+    };
+  });
+  return indexLibrary({
+    ...data,
+    info: { ...data.info, models },
+    states: [...states.values()],
+    decks,
+    comparisons: entry ? [...data.comparisons, entry] : data.comparisons,
+  });
+}

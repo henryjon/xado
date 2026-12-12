@@ -1,0 +1,146 @@
+import type { Card, Deck, Index, Note } from "./storage.ts";
+import {
+  addFolder,
+  deleteCard,
+  duration,
+  editCard,
+  editFolder,
+  ensureFolder,
+  home,
+  lock,
+  touch,
+} from "./editor.ts";
+import { area, bar, button, input, label, modal, select, toggle } from "./actions.ts";
+import type { Actions } from "./actions.ts";
+import { element, node } from "./ui.ts";
+
+export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, folder = false) {
+  const note = folder ? deck.metadata : card && index.notes.get(card.nid);
+  const title = input(note?.title ?? (folder ? deck.name.split("::").at(-1) : ""));
+  title.required = true;
+  const notes = area(note?.body || note?.fields.Notes || "");
+  const url = input(note?.fields.Url);
+  const domain = input(note?.fields.Domain);
+  const references =
+    index.data.info.settings?.presets.filter((p) => p.bounds.some((b) => b.nid === note?.id)) ?? [];
+  const after = input(note?.fields.ShowAfter, "YYYY-MM-DD or YYYY-MM-DD HH:MM");
+  const tags = input(
+    note?.tags.filter((t) => !folder || !/^rep$|^rec::priority$/i.test(t)).join(" "),
+  );
+  const recurring = toggle("Recurring", !!note?.recurring),
+    suspended = toggle("Suspend in Contract", card?.queue === -1);
+  const decks = index.data.decks.filter((d) => index.tree.byId.has(d.id)).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const destination = select(decks.map((d) => [d.id, d.name]), deck.id);
+  const controls = [
+    label("Title", title),
+    label("Notes", notes),
+    label("URL", url),
+    label("Domain", domain),
+    label("Show after", after),
+    label("Tags · separate with spaces", tags),
+    recurring.control,
+  ];
+  if (!folder) controls.push(label("Folder", destination), suspended.control);
+  const remove = card
+    ? button("Delete card", async () => {
+      const warning = references.length
+        ? " This is a reference for " + references.map((p) => p.label).join(", ") +
+          ". Update those presets in Requirements to sample from them again."
+        : "";
+      if (
+        !confirm(
+          "Delete “" + note!.title +
+            "” from this library? Its touches and comparisons will remain." + warning,
+        )
+      ) return;
+      await actions.save(index, () =>
+        deleteCard(index, card.id), Object.keys(index.data.info.fields));
+      element<HTMLDialogElement>("edit-dialog").close();
+    }, "action danger")
+    : undefined;
+  modal(
+    folder ? "Edit folder details" : card ? "Edit card" : "New card",
+    controls,
+    () => {
+      const data = {
+        title: title.value,
+        notes: notes.value,
+        after: after.value,
+        url: url.value,
+        domain: domain.value,
+        tags: tags.value.trim().split(/\s+/).filter(Boolean),
+        recurring: recurring.el.checked,
+        suspended: suspended.el.checked,
+        deck: Number(destination.value),
+      };
+      const fields = !note || data.deck !== deck.id
+        ? Object.keys(index.data.info.fields)
+        : data.recurring !== note.recurring
+        ? ["Priority"]
+        : [];
+      return actions.save(index, () => {
+        if (!folder) return editCard(index, card?.id, data);
+        const ready = ensureFolder(index, deck);
+        return editFolder(ready, ready.decks.get(deck.id)!, data);
+      }, fields);
+    },
+    "Save",
+    remove,
+  );
+}
+export function newFolder(index: Index, actions: Actions, parent: Deck) {
+  const name = input();
+  name.required = true;
+  modal(
+    "New folder",
+    [node("p", parent.name), label("Name", name)],
+    () => actions.save(index, () => addFolder(index, parent, name.value)),
+    "Create folder",
+  );
+}
+
+export function timing(
+  index: Index,
+  actions: Actions,
+  note: Note,
+  deck: Deck,
+  afterSave?: (i: Index) => void,
+) {
+  const when = input("1h", "30m, 2h, 1d, 1w");
+  const scopes: [string, string][] = [["back", "Record a past touch"], ["note", "Lock this card"]];
+  for (let f = index.tree.byId.get(deck.id); f; f = f.parent ?? undefined) {
+    scopes.push([String(f.id), "Lock " + index.decks.get(f.id)!.name]);
+  }
+  const kind = select(scopes, "note");
+  modal("Touch or lock temporarily", [
+    node("p", note.title),
+    label("Action", kind),
+    label("Duration", when),
+    node(
+      "p",
+      "Backdate a touch or keep this card or a whole folder out of Contract for this long.",
+    ),
+  ], async () => {
+    const ms = duration(when.value);
+    const next = await actions.save(
+      index,
+      () =>
+        kind.value === "back" ? touch(index, note.id, Date.now() - ms) : lock(index, {
+          kind: kind.value === "note" ? "note" : "deck",
+          id: kind.value === "note" ? note.id : Number(kind.value),
+          until: Date.now() + ms,
+        }),
+    );
+    afterSave?.(next);
+  });
+}
+export function cardActions(index: Index, actions: Actions, card: Card) {
+  const deck = home(index, card), note = index.notes.get(card.nid)!;
+  return bar(
+    button("Edit card", () => edit(index, actions, deck, card), "action primary"),
+    button("Touch now", () => actions.save(index, () => touch(index, card.nid))),
+    button("Backdate or lock", () => timing(index, actions, note, deck)),
+  );
+}

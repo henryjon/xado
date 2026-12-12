@@ -8,6 +8,8 @@ import {
 import type { Parameters } from "./parameters.ts";
 import { checkHistory, initialTouches } from "./history.ts";
 import type { HistoryData } from "./history.ts";
+import { checkSettings } from "./rules.ts";
+import type { Historical, Lockout, Settings } from "./rules.ts";
 import { buildTree } from "./tree.ts";
 
 export interface Card {
@@ -50,6 +52,9 @@ export interface Fit {
   nid: number;
   field: string;
   state: {
+    deck?: string;
+    shared_freshness_tournament?: string;
+    covariance_by_parameter?: Record<string, Record<string, number>>;
     baseline_mean: number;
     freshness_independent: boolean;
     decay_weights_mean?: number[];
@@ -65,7 +70,7 @@ export interface FolderMetadata extends Note {
   states: Fit[];
 }
 
-const currentFormat = "xado-cards-v6";
+const currentFormat = "xado-cards-v7";
 export interface Library extends HistoryData {
   format:
     | "xado-cards-v1"
@@ -73,6 +78,7 @@ export interface Library extends HistoryData {
     | "xado-cards-v3"
     | "xado-cards-v4"
     | "xado-cards-v5"
+    | "xado-cards-v6"
     | typeof currentFormat;
   info: {
     id: string;
@@ -80,7 +86,14 @@ export interface Library extends HistoryData {
     created: string;
     count: number;
     root: string;
-    fields: Record<string, unknown>;
+    fields: Record<
+      string,
+      { question?: string; selected_is_lower?: boolean; time_dependent?: boolean }
+    >;
+    settings?: Settings;
+    lockouts?: Lockout[];
+    retired?: Historical[];
+    models?: Record<string, { draw: number; loss: number; count: number; at: number }>;
   };
   cards: Card[];
   notes: Note[];
@@ -144,10 +157,11 @@ function homeDeck(card: Card, decks: Map<number, Deck>, root: string) {
 }
 
 function validate(data: Library) {
+  const full = data?.format === "xado-cards-v6" || data?.format === currentFormat;
   check(
     (data?.format === "xado-cards-v1" || data?.format === "xado-cards-v2" ||
       data?.format === "xado-cards-v3" || data?.format === "xado-cards-v4" ||
-      data?.format === "xado-cards-v5" || data?.format === currentFormat) &&
+      data?.format === "xado-cards-v5" || full) &&
       typeof data.info?.id === "string" &&
       data.info.id.length > 0,
   );
@@ -155,7 +169,7 @@ function validate(data: Library) {
   check(baseTables.every((name) => Array.isArray(data[name])));
   check(data.cards.length === data.info.count);
   const history = checkHistory(
-    data.format === currentFormat ? data : { touches: [], comparisons: [] },
+    full ? data : { touches: [], comparisons: [] },
   );
   const cards = new Map(data.cards.map((c) => [c.id, c]));
   const notes = new Map(data.notes.map((n) => [n.id, n]));
@@ -168,6 +182,29 @@ function validate(data: Library) {
   const names = Object.keys(data.info.fields);
   const naFields = naTags(names);
   check(names.length > 0);
+  if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
+  if (data.info.models !== undefined) {
+    check(
+      data.info.models && typeof data.info.models === "object" && !Array.isArray(data.info.models),
+    );
+    for (const [field, model] of Object.entries(data.info.models)) {
+      check(
+        names.includes(field) && validId(model.at) && Number.isFinite(model.draw) &&
+          Number.isFinite(model.loss) && Number.isSafeInteger(model.count) && model.count >= 0,
+      );
+    }
+  }
+  if (data.info.lockouts !== undefined) {
+    check(
+      Array.isArray(data.info.lockouts) &&
+        data.info.lockouts.every((x) =>
+          ["note", "deck"].includes(x.kind) && validId(x.id) && validId(x.until)
+        ),
+    );
+  }
+  if (data.info.retired !== undefined) {
+    checkSettings({ rules: [], presets: [], homes: [], historical: data.info.retired }, names);
+  }
   const sources = new Map(notes);
   const folderSources = new Map<number, Deck>();
   const cardIds = new Set(cards.keys());
@@ -180,12 +217,12 @@ function validate(data: Library) {
     check(
       validId(d.id) && typeof d.name === "string" && (d.parentId === null || decks.has(d.parentId)),
     );
-    if (data.format === currentFormat || data.format === "xado-cards-v5") {
+    if (full || data.format === "xado-cards-v5") {
       check(checkParameters(d, names, data.info.root, data.format === "xado-cards-v5"));
     }
     const meta = d.metadata;
     if (meta === undefined) continue;
-    if (data.format === currentFormat) check(!meta.tags.some(isAllRec));
+    if (full) check(!meta.tags.some(isAllRec));
     check(data.format !== "xado-cards-v1" && !sources.has(meta.id));
     checkCard(meta.scheduling);
     check(meta.scheduling.nid === meta.id && !cardIds.has(meta.scheduling.id));
@@ -199,7 +236,7 @@ function validate(data: Library) {
       fits.set(state.id, state);
     }
   }
-  check(cardIds.size > 0);
+  check(cardIds.size > 0 || (full && data.decks.some((d) => d.name === data.info.root)));
   for (const c of cards.values()) {
     checkCard(c);
     check(notes.has(c.nid));
@@ -213,8 +250,7 @@ function validate(data: Library) {
       check(typeof n.recurring === "boolean" && !n.tags.some(isRecTag));
     }
     if (
-      data.format === "xado-cards-v4" || data.format === "xado-cards-v5" ||
-      data.format === currentFormat
+      data.format === "xado-cards-v4" || data.format === "xado-cards-v5" || full
     ) {
       check(!n.tags.some((tag) => naFields.has(tag.toLowerCase())));
     }
@@ -274,11 +310,14 @@ export function indexLibrary(data: Library) {
 // restore must include both history tables so a card-only file cannot erase them.
 export function readBackup(text: string): Index {
   const data = JSON.parse(text);
-  if (data?.format !== currentFormat) throw new Error("Expected a complete xado backup.");
+  if (data?.format !== currentFormat && data?.format !== "xado-cards-v6") {
+    throw new Error("Expected a complete xado backup.");
+  }
   return indexLibrary(data);
 }
 
 function upgradeLibrary(original: ReturnType<typeof validate>): Library {
+  if (original.data.format === "xado-cards-v6") return { ...original.data, format: currentFormat };
   const previous = original.data.format === "xado-cards-v1"
     ? moveRepresentatives(original)
     : original.data;
@@ -399,7 +438,7 @@ const stores = ["sync", "info", ...tables];
 
 export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("xado-cards", 7);
+    const req = indexedDB.open("xado-cards", 8);
     req.onupgradeneeded = () => {
       // Keep existing stores. The first read validates and upgrades old data.
       // This version prevents an older tab from reopening the converted database.
@@ -476,30 +515,32 @@ export function writeLocal(
       }
       sync.put({ id: "current", stamp, link });
       if (!changed) return;
-      // Folder edits share the other immutable tables with the previous index.
-      const before = previous.library;
-      if (
-        library && before && library.data.info === before.data.info &&
-        library.data.cards === before.data.cards && library.data.notes === before.data.notes &&
-        library.data.touches === before.data.touches &&
-        library.data.comparisons === before.data.comparisons &&
-        library.data.states === before.data.states && library.decks.size === before.decks.size &&
-        library.data.decks.every((deck) => before.decks.has(deck.id))
-      ) {
-        const decks = tx.objectStore("decks");
-        for (const deck of library.data.decks) {
-          if (before.decks.get(deck.id) !== deck) decks.put(deck);
-        }
-        return;
-      }
+      // All editor operations replace immutable records. Diff by ID to avoid
+      // rewriting thousands of history rows for a single touch or answer.
+      const before = previous.library?.data;
       const info = tx.objectStore("info");
-      info.clear();
-      if (library) info.add({ ...library.data.info, format: library.data.format });
+      if (
+        !library || library.data.info !== before?.info || library.data.format !== before?.format
+      ) {
+        info.clear();
+        if (library) info.add({ ...library.data.info, format: library.data.format });
+      }
       for (const name of tables) {
+        if (library && before && library.data[name] === before[name]) continue;
         const table = tx.objectStore(name);
-        table.clear();
-        if (!library) continue;
-        for (const row of library.data[name]) table.add(row);
+        if (!library || !before) {
+          table.clear();
+          if (library) { for (const row of library.data[name]) table.add(row); }
+          continue;
+        }
+        const previousRows = new Map<string | number, unknown>(
+          before[name].map((row) => [row.id, row]),
+        );
+        for (const row of library.data[name]) {
+          if (previousRows.get(row.id) !== row) table.put(row);
+          previousRows.delete(row.id);
+        }
+        for (const id of previousRows.keys()) table.delete(id);
       }
     };
     tx.onabort = () => reject(tx.error ?? new Error("Library changed. Reopen xado and retry."));

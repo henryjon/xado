@@ -1,0 +1,143 @@
+import type { Index } from "./storage.ts";
+import type { Request, Result } from "./competitions.ts";
+import { applyFit, problem } from "./competitions.ts";
+import { element, node } from "./ui.ts";
+
+export interface Actions {
+  go: (route: string) => void;
+  save: (from: Index, change: () => Index | Promise<Index>, refit?: string[]) => Promise<Index>;
+}
+
+export function fit(request: Request): Promise<Result> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./fit-worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }) => {
+      worker.terminate();
+      if (data.error) reject(new Error(data.error));
+      else resolve(data.result);
+    };
+    worker.onerror = worker.onmessageerror = () => {
+      worker.terminate();
+      reject(new Error("The fitting worker could not run. Check Ready offline and reopen xado."));
+    };
+    worker.postMessage(request);
+  });
+}
+export async function refit(index: Index, fields: string[]) {
+  for (const field of fields) {
+    const result = await fit({ field, input: problem(index, field), exclude: [], ask: false });
+    index = applyFit(index, result);
+  }
+  return index;
+}
+
+export function message(error: unknown) {
+  return error instanceof Error ? error.message : "Could not save changes. Try again.";
+}
+export function button(label: string, action: () => unknown, style = "action") {
+  const b = node("button", label, style);
+  b.type = "button";
+  b.onclick = async () => {
+    if (b.disabled) return;
+    b.disabled = true;
+    try {
+      await action();
+    } catch (error) {
+      alert(message(error));
+    } finally {
+      b.disabled = false;
+    }
+  };
+  return b;
+}
+export function bar(...items: HTMLElement[]) {
+  const row = node("div", undefined, "tools");
+  row.append(...items);
+  return row;
+}
+export function panel(title?: string) {
+  const block = node("section", undefined, "paper panel");
+  if (title) block.append(node("h2", title));
+  return block;
+}
+export function details(label: string, ...content: HTMLElement[]) {
+  const el = node("details");
+  el.append(node("summary", label), ...content);
+  return el;
+}
+export function label(text: string, input: HTMLElement) {
+  const el = node("label", text, "control");
+  el.append(input);
+  return el;
+}
+export function input(value = "", placeholder = "") {
+  const el = node("input");
+  el.value = value;
+  el.placeholder = placeholder;
+  el.autocomplete = "off";
+  return el;
+}
+export function area(value: string, rows = 4) {
+  const el = node("textarea");
+  el.value = value;
+  el.rows = rows;
+  return el;
+}
+export function toggle(text: string, value: boolean) {
+  const el = input();
+  el.type = "checkbox";
+  el.checked = value;
+  const control = node("label", undefined, "check");
+  control.append(el, text);
+  return { el, control };
+}
+export function select(options: [string | number, string][], value?: string | number) {
+  const el = node("select");
+  for (const [v, text] of options) {
+    const o = node("option", text);
+    o.value = String(v);
+    el.append(o);
+  }
+  if (value !== undefined) el.value = String(value);
+  return el;
+}
+export function modal(
+  title: string,
+  controls: HTMLElement[],
+  submit: () => unknown,
+  caption = "Save",
+  extra?: HTMLButtonElement,
+) {
+  const dialog = element<HTMLDialogElement>("edit-dialog");
+  const form = node("form"), fields = node("fieldset");
+  const status = node("p", undefined, "notice");
+  status.setAttribute("role", "status");
+  const submitButton = node("button", caption, "action primary");
+  submitButton.type = "submit";
+  const buttons = bar(submitButton, button("Cancel", () => dialog.close()));
+  if (extra) buttons.append(extra);
+  fields.append(...controls, status, buttons);
+  form.append(fields);
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (fields.disabled) return;
+    fields.disabled = true;
+    status.textContent = "Saving…";
+    try {
+      await submit();
+      dialog.close();
+    } catch (error) {
+      status.textContent = message(error);
+    } finally {
+      fields.disabled = false;
+    }
+  };
+  dialog.oncancel = (e) => {
+    if (fields.disabled) e.preventDefault();
+  };
+  dialog.onclose = () => dialog.replaceChildren();
+  const heading = node("h2", title);
+  heading.id = "edit-heading";
+  dialog.replaceChildren(heading, form);
+  dialog.showModal();
+}

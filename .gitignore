@@ -18,3 +18,6 @@ xado-sync-key*.txt
 xado-history*.json
 touch_times.csv
 *_competitions*.csv
+xado-settings*.json
+*xado*backup*.json
+xado-tournaments*.csv

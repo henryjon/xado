@@ -1,0 +1,237 @@
+import { score } from "./storage.ts";
+import type { Card, Deck, Index, Note } from "./storage.ts";
+import { modeFor, resolveParameter } from "./parameters.ts";
+import { context, matches } from "./rules.ts";
+import type { Context, Preset, Rule } from "./rules.ts";
+import { parseAfter } from "./editor.ts";
+
+export type Item = {
+  note: Note;
+  deck: Deck;
+  card?: Card;
+  values: Record<string, number>;
+  needs: string[];
+};
+type Entry = { item: Item; child?: Table; log: number };
+export type Table = { deck: Deck; entries: Entry[] };
+export interface Session {
+  overrides: Context;
+  limits: Map<string, number>;
+  laptop: boolean;
+  nearHome?: boolean;
+}
+export const defaultPresets: Preset[] = [1.3, 4].map((entropy, i) => ({
+  label: i ? "Weak priority" : "Strong priority",
+  entropy,
+  available: [],
+  unavailable: [],
+  bounds: [],
+}));
+
+export function requirements(rules: Rule[], deck: Deck, note: Note) {
+  return rules.filter((r) => matches(r, deck.name, note.tags)).map((r) => r.name);
+}
+
+export function prepare(index: Index, now = Date.now()) {
+  const rules = index.data.info.settings?.rules ?? [];
+  const fields = Object.keys(index.data.info.fields);
+  const items = new Map<number, Item>();
+  const folders = new Map<number, Item>();
+  const blocked = new Set<number>(), snoozed = new Set<number>();
+  for (const l of index.data.info.lockouts ?? []) {
+    if (l.until > now) (l.kind === "note" ? snoozed : blocked).add(l.id);
+  }
+  const available = new Set<number>();
+  function add(deck: Deck, note: Note, card?: Card) {
+    const values: Record<string, number> = {};
+    for (const field of fields) {
+      const { fit, source } = resolveParameter(index, deck, field, card ? note : undefined);
+      values[field] = fit && source ? score(fit, source, now) : 0;
+    }
+    const item = { deck, note, card, values, needs: requirements(rules, deck, note) };
+    items.set(note.id, item);
+    if (!card) folders.set(deck.id, item);
+    else if (
+      card.queue !== -1 && !snoozed.has(note.id) && parseAfter(note.fields.ShowAfter ?? "") <= now
+    ) available.add(note.id);
+  }
+  for (const folder of index.tree.byId.values()) {
+    const deck = index.decks.get(folder.id);
+    if (!deck) continue;
+    if (deck.metadata) add(deck, deck.metadata);
+    for (const card of folder.cards) add(deck, index.notes.get(card.nid)!, card);
+  }
+  return { index, items, folders, rules, blocked, available, now };
+}
+export type Selection = ReturnType<typeof prepare>;
+
+function evaluate(root: Table, beta: number) {
+  // Accumulating conditional log probabilities avoids underflow in deep trees.
+  let entropy = 0;
+  function visit(table: Table, base: number) {
+    const entries = table.entries;
+    let max = -Infinity;
+    for (const e of entries) max = Math.max(max, e.item.values.Priority ?? 0);
+    let total = 0;
+    for (const e of entries) {
+      e.log = beta * ((e.item.values.Priority ?? 0) - max);
+      total += Math.exp(e.log);
+    }
+    const normalizer = Math.log(total);
+    for (const e of entries) {
+      e.log = base + (e.log - normalizer);
+      if (e.child) visit(e.child, e.log);
+      else if (Number.isFinite(e.log)) entropy -= Math.exp(e.log) * e.log;
+    }
+  }
+  visit(root, 0);
+  return Math.max(0, entropy / Math.LN2);
+}
+
+export function fitBeta(root: Table, tables: Table[], target: number) {
+  // Leaf entropy can increase if the most likely branch has many descendants.
+  const test = (beta: number) => ({ beta, entropy: evaluate(root, beta) });
+  const error = (p: ReturnType<typeof test>) => Math.abs(p.entropy - target);
+  let best = test(0);
+  let min = Infinity, max = 0;
+  for (const t of tables) {
+    let top = -Infinity;
+    for (const { item } of t.entries) top = Math.max(top, item.values.Priority ?? 0);
+    for (const { item } of t.entries) {
+      const gap = top - (item.values.Priority ?? 0);
+      if (gap > 0) {
+        min = Math.min(min, gap);
+        max = Math.max(max, gap);
+      }
+    }
+  }
+  if (!max || error(best) <= 0.001) return best;
+  const points = [best];
+  const bound = Math.min(50 / min, Number.MAX_VALUE);
+  for (let b = 0.0625 / max;; b *= Math.SQRT2) {
+    let high = test(Math.min(b, bound));
+    if (error(high) < error(best)) best = high;
+    if (error(best) <= 0.001) return test(best.beta);
+    let low = points[points.length - 1];
+    if ((low.entropy - target) * (high.entropy - target) < 0) {
+      for (let i = 0; i < 50; i++) {
+        const middle = test((low.beta + high.beta) / 2);
+        if (error(middle) < error(best)) best = middle;
+        if (error(best) <= 0.001) break;
+        if ((low.entropy - target) * (middle.entropy - target) <= 0) high = middle;
+        else low = middle;
+      }
+      return test(best.beta);
+    }
+    points.push(high);
+    if (b >= bound) break;
+  }
+  const i = points.indexOf(best);
+  let a = points[Math.max(0, i - 1)].beta, b = points[Math.min(i + 1, points.length - 1)].beta;
+  for (let n = 0; n < 50; n++) {
+    const l = test(a + (b - a) / 3), r = test(b - (b - a) / 3);
+    if (error(l) < error(best)) best = l;
+    if (error(r) < error(best)) best = r;
+    if (error(best) <= 0.001) break;
+    if (error(l) <= error(r)) b = r.beta;
+    else a = l.beta;
+  }
+  return test(best.beta);
+}
+
+export function distribution(
+  s: Selection,
+  preset: Preset,
+  session: Session,
+  excluded = new Set<number>(),
+) {
+  const { index, rules, items, folders, available } = s;
+  const states = context(
+    rules,
+    preset,
+    session.overrides,
+    new Date(s.now),
+    session.laptop,
+    session.nearHome,
+  );
+  const bounds = preset.bounds.map((b) => {
+    const ref = items.get(b.nid);
+    if (!ref) {
+      throw new Error(
+        "Missing " + b.field + " reference note " + b.nid + ". Update this preset in Requirements.",
+      );
+    }
+    return { ...b, value: ref.values[b.field], title: ref.note.title };
+  });
+  function allows(item: Item) {
+    if (item.needs.some((n) => states.get(n) === false)) return false;
+    const applies = (f: string) => item.card || modeFor(item.deck, f);
+    for (const [field, limit] of session.limits) {
+      if (applies(field) && item.values[field] >= limit) return false;
+    }
+    for (const b of bounds) {
+      if (!applies(b.field)) continue;
+      const v = item.values[b.field];
+      if (b.op === "<=" ? v > b.value : v < b.value) return false;
+    }
+    return true;
+  }
+  const tables: Table[] = [], leaves: Entry[] = [];
+  function walk(folder: typeof index.tree.root, parent?: Table) {
+    if (s.blocked.has(folder.id)) return;
+    const deck = index.decks.get(folder.id)!;
+    const rep = folders.get(folder.id);
+    if (parent && rep && !allows(rep)) return;
+    // One still has a local, uniform draw. Everyone below it has the same
+    // score, even through another branch.
+    const group = !!parent && !!rep && !!deck.parameters?.branch;
+    const t: Table = !parent || group ? { deck, entries: [] } : parent;
+    if (t !== parent) tables.push(t);
+    for (const card of folder.cards) {
+      if (card.queue === -1 || !available.has(card.nid) || excluded.has(card.nid)) continue;
+      const item = items.get(card.nid)!;
+      if (!allows(item)) continue;
+      const entry = { item, log: 0 };
+      t.entries.push(entry);
+      leaves.push(entry);
+    }
+    for (const child of folder.children) walk(child, t);
+    if (group && t.entries.length) parent!.entries.push({ item: rep!, child: t, log: 0 });
+  }
+  walk(index.tree.root);
+  const result = tables.length
+    ? fitBeta(tables[0], tables, preset.entropy)
+    : { beta: 0, entropy: 0 };
+  return { ...result, states, bounds, leaves, tables };
+}
+export type Distribution = ReturnType<typeof distribution>;
+export function offer(
+  s: Selection,
+  preset: Preset,
+  session: Session,
+  keep: number[] = [],
+  random = Math.random,
+) {
+  const base = distribution(s, preset, session);
+  const chosen = new Set(
+    keep.filter((n) => base.leaves.some((e) => e.item.note.id === n)).slice(0, 2),
+  );
+  const betas: number[] = [];
+  while (chosen.size < 2 && chosen.size < base.leaves.length) {
+    const draw = chosen.size ? distribution(s, preset, session, chosen) : base;
+    if (!draw.leaves.length) break;
+    betas.push(draw.beta);
+    let u = random();
+    const entry = draw.leaves.find((e) => (u -= Math.exp(e.log)) < 0) ??
+      draw.leaves[draw.leaves.length - 1];
+    chosen.add(entry.item.note.id);
+  }
+  // A filtered-out candidate is replaced in its own slot.
+  const spare = [...chosen].filter((n) => !keep.includes(n));
+  const ordered = keep.slice(0, 2).map((n) => chosen.has(n) ? n : spare.shift()).concat(spare);
+  return {
+    base,
+    betas,
+    items: ordered.flatMap((nid) => nid === undefined ? [] : [s.items.get(nid)!]),
+  };
+}

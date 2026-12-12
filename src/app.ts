@@ -17,6 +17,14 @@ import { startOffline } from "./offline.ts";
 import { element, node, pair, raw, timestamp } from "./ui.ts";
 import { activityName, prepareActivity, renderActivity } from "./activity.ts";
 
+import { button, message, refit } from "./actions.ts";
+import type { Actions } from "./actions.ts";
+import { cardActions, edit, newFolder } from "./edit-ui.ts";
+import { ensureFolder } from "./editor.ts";
+import { requirementsPage } from "./requirements-ui.ts";
+import { contractView } from "./contract-ui.ts";
+import { competitionsView } from "./competitions-ui.ts";
+
 const dialog = document.querySelector("dialog")!;
 const search = element<HTMLInputElement>("search");
 const backupFile = element<HTMLInputElement>("backup-file");
@@ -229,6 +237,7 @@ function renderCard(card: Card, index: Index) {
   element("title").textContent = note.title || "Untitled";
   const { blocks } = metadataSections(index, deck, note, card);
   element("metadata").replaceChildren(...blocks);
+  element("card-actions").replaceChildren(cardActions(index, actions, card));
 }
 
 function parameterControls(deck: Deck, index: Index) {
@@ -325,18 +334,50 @@ function parameterControls(deck: Deck, index: Index) {
 }
 
 let uploadTimer: number | undefined;
-async function editParameters(deckId: number, parameters: Parameters, control: string) {
-  if (busy || conflict || !local.library) return;
+const actions: Actions = { go: openPage, save: saveEdit };
+let syncFinished: Promise<void> | undefined;
+async function saveEdit(
+  from: Index,
+  change: () => Index | Promise<Index>,
+  fields: string[] = [],
+): Promise<Index> {
+  if (syncFinished) await syncFinished;
+  if (conflict) throw new Error("Resolve the conflict in Data & sync before editing.");
+  if (busy) throw new Error("Another change is in progress. Retry in a moment.");
+  if (from !== local.library) {
+    throw new Error("This library changed. Reopen the item to edit the current version.");
+  }
   clearTimeout(uploadTimer);
   busy = true;
   updateControls();
   try {
-    const next = updateParameters(local.library, deckId, parameters);
+    let next = await change();
+    if (next.data.info.settings && fields.length) next = await refit(next, fields);
     const link = local.link && { ...local.link, pending: true };
     const saved = await writeLocal(db, local, next, link);
+    if (location.hash.startsWith("#card/") && !next.cards.has(Number(location.hash.slice(6)))) {
+      history.replaceState(history.state, "", trail().at(-1) || "#browse");
+    }
     display(saved);
     if (link) uploadTimer = setTimeout(() => void synchronize(), 1200);
-  } catch {
+    return next;
+  } finally {
+    busy = false;
+    updateControls();
+  }
+}
+
+async function editParameters(deckId: number, parameters: Parameters, control: string) {
+  if (busy || conflict || !local.library) return;
+  const index = local.library;
+  try {
+    const field = control.startsWith("one-") ? control.slice(4) : "Priority";
+    await saveEdit(
+      index,
+      () => updateParameters(ensureFolder(index, index.decks.get(deckId)!), deckId, parameters),
+      [field],
+    );
+  } catch (error) {
     if (folder?.id === deckId) {
       renderFolder(
         local.library.decks.get(deckId),
@@ -345,10 +386,8 @@ async function editParameters(deckId: number, parameters: Parameters, control: s
       );
     }
     openData();
-    result.textContent = "Could not save the folder settings. Reopen xado and try again.";
+    result.textContent = "Could not save the folder settings. " + message(error);
   } finally {
-    busy = false;
-    updateControls();
     if (!dialog.open && folder?.id === deckId && !element("list").hidden) {
       document.getElementById(control)?.focus({ preventScroll: true });
     }
@@ -443,16 +482,41 @@ function showPath(current?: Folder) {
   }
 }
 
+const work = element("workspace");
+const workflows = ["#contract", "#competitions", "#requirements"];
+let view: { route: string; id: string; render: (index: Index) => void } | undefined;
+function showWorkspace(route: string, index: Index) {
+  if (view?.route !== route || view.id !== index.data.info.id) {
+    const root = node("div");
+    work.replaceChildren(root);
+    const render = route === "#contract"
+      ? contractView(root, actions)
+      : route === "#competitions"
+      ? competitionsView(root, actions)
+      : (i: Index) => requirementsPage(root, i, actions);
+    view = { route, id: index.data.info.id, render };
+  }
+  view.render(index);
+}
 function navigate() {
   if (!local) return;
   const { library } = local;
   const route = location.hash;
   const card = library?.cards.get(Number(route.match(/^#card\/(\d+)$/)?.[1]));
   const activity = activityName(route);
-  const browsing = !card && (!!activity || route === "#browse" || /^#tree(?:\/\d+)?$/.test(route));
+  const workflow = workflows.includes(route);
+  const browsing = !card &&
+    (workflow || !!activity || route === "#browse" || /^#tree(?:\/\d+)?$/.test(route));
   element("home").hidden = browsing || !!card;
   element("empty").hidden = !browsing || !!library;
-  element("list").hidden = !browsing || !library;
+  element("list").hidden = workflow || !browsing || !library;
+  work.hidden = !workflow || !library;
+  if (work.hidden) {
+    work.replaceChildren();
+    view = undefined;
+  }
+  element("library-tools").replaceChildren();
+  element("card-actions").replaceChildren();
   element("path").hidden = !browsing;
   element("detail").hidden = !card;
   element("metadata").replaceChildren();
@@ -461,8 +525,13 @@ function navigate() {
   if (card && library) {
     const origin = folderAt(trail().at(-1) ?? "");
     const back = element("back");
-    back.textContent = "‹  " + (origin?.name ?? "All cards");
-    back.onclick = () => backTo(origin ? folderRoute(origin) : "#browse");
+    const previous = trail().at(-1) ?? "";
+    const title = workflows.includes(previous)
+      ? previous[1].toUpperCase() + previous.slice(2)
+      : "All cards";
+    back.textContent = "‹  " + (origin?.name ?? title);
+    back.onclick = () =>
+      backTo(origin ? folderRoute(origin) : workflows.includes(previous) ? previous : "#browse");
     renderCard(card, library);
     scrollTo(0, 0);
     element("title").focus({ preventScroll: true });
@@ -475,8 +544,26 @@ function navigate() {
     return;
   }
 
+  if (workflow) {
+    showPath();
+    showWorkspace(route, library);
+    scrollTo(0, 0);
+    return;
+  }
+
   folder = folderAt(route) ?? (route.startsWith("#tree") ? tree?.root : undefined);
   showPath(folder);
+  const deck = library.decks.get(folder?.id ?? library.tree.root.id);
+  if (!activity && deck) {
+    const tools = element("library-tools");
+    tools.append(button("New card", () => edit(library, actions, deck)));
+    if (folder) {
+      tools.append(
+        button("New folder", () => newFolder(library, actions, deck)),
+        button("Edit folder", () => edit(library, actions, deck, undefined, true)),
+      );
+    }
+  }
   const saved = positions.get(route);
   if (renderedList !== route || !saved) {
     renderedList = route;
@@ -508,6 +595,7 @@ function navigate() {
 
 history.scrollRestoration = "manual";
 globalThis.addEventListener("popstate", navigate);
+for (const route of workflows) element(route.slice(1)).onclick = () => openPage(route);
 element("browse").onclick = () => openPage("#browse");
 element("tree").onclick = () => openPage("#tree");
 element("touches").onclick = () => openPage("#touches");
@@ -654,6 +742,8 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
     return;
   }
   busy = true;
+  let finish!: () => void;
+  syncFinished = new Promise<void>((resolve) => finish = resolve);
   problem = "";
   updateControls();
   try {
@@ -696,6 +786,8 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
         (local.link && !conflict ? "Will retry when online." : "Check your connection and retry.");
   } finally {
     busy = false;
+    syncFinished = undefined;
+    finish();
     updateControls();
   }
 }

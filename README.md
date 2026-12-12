@@ -1,7 +1,10 @@
-# xado card browser
+# xado
 
-All four home screen views work offline. Browse and Tree open the same read-only card details.
+The seven home screen views work offline after installation. Changes save on this device first.
 
+- **Contract** draws tasks from your Priority tournaments.
+- **Competitions** runs A/B comparisons and refits a model after each answer.
+- **Requirements** manages private matching rules and sampling presets.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.
 - **Tree** starts inside `xado`. Purple folders with a branching symbol start their own Priority tournament. Other folders are gold. Folders are sorted by name and their counts include all cards in nested decks. Blue card icons mark cards stored directly in the open deck. **Search this deck** filters the visible folder names and card titles. Use the path above the list to jump to a parent deck or **Home**.
 - **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source and exact time.
@@ -10,6 +13,38 @@ All four home screen views work offline. Browse and Tree open the same read-only
 Both histories start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 
 Tap a card to see its original fields, deck, tags, IDs, review records and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
+
+## First use after the workflow update
+
+1. Open the installed Mac app online. Use the database icon to save a local backup. If the app is linked, check **Last synced**. Update both devices before editing so they can both read the new library format.
+2. On the Mac choose **Requirements → Load private settings**. Press **Command-Shift-G** in the file picker, enter `~/Documents/xado/private/xado-settings.json`, press Return and open the file. This step adds the private configuration to this library once. The existing cards, history and folder settings stay in place.
+3. Check the 17 requirements and four presets. Open a requirement's match count to inspect the cards and folders. Use **Edit** to change the matching conditions, automatic availability or implications. Presets use target entropy in bits, availability and optional limits based on reference note IDs.
+4. Check **Last synced** on the Mac. Open the installed iPhone app online, tap the database icon and select **Sync now**. Verify the same rules under **Requirements**. A linked phone needs no file. If the devices are unlinked, use the connection instructions below.
+5. Save a fresh backup that includes your settings. Keep the settings file, backups, tournament exports and sync key private. Keep them outside the Git repository.
+
+## Contract
+
+Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the deck hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
+
+- **Availability** shows the current state of each requirement. Unknown requirements can still appear. Mark a requirement unavailable to exclude its matches. Auto uses the device, local working hours, preset and implied requirements.
+- **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. Set availability manually if location is unavailable.
+- **Choose A** or **Choose B** saves a touch and tries to copy the card URL. **Backdate or lock** can log a previous touch or temporarily exclude a card or folder. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
+- **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. An eligible candidate stays in place while its replacement is drawn. **Resample** replaces both. **Reset session** clears temporary filters. Timed lockouts survive closing and sync to linked devices.
+- **Tournament tables** shows scores and the natural log of each entry's overall sampling probability across presets. A folder's probability includes all eligible descendants. Choose the tournament or export all tables to one CSV. The list also includes live cards and touches from the last 48 hours.
+
+## Competitions
+
+Choose a field and answer its question using **Choose A**, **Choose B** or **Draw**. Assume the hypothetical touch ages displayed for recurring participants. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
+
+After every answer a local worker fits the field using the current comparison history. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Continue after five answers or end the session whenever you like.
+
+Open **Tournament tables** under each field for ranks, means and standard deviations at touch age zero. **Refit all fields** rebuilds every model without adding comparisons. The model uses the Python tournament constraints, five decay scales, sharing rules and draw parameter. The web version estimates information gain from the joint distribution of the score difference and draw logit, then refines the touch ages on a log scale. It can choose different pairs and ages from Python's Sobol sampling and Powell search.
+
+## Card and folder editing
+
+Use **New card** in Browse or Tree. In Tree you can also create a child folder and edit the current folder's metadata. Open **Edit card** from a card, or **Edit** during Contract or Competitions, to change the title, notes, URL, domain, tags, recurring flag, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
+
+Deleting a card removes it from the active library. Its recorded touches and comparisons remain, and historical comparisons still inform the fit. If you delete a reference card, edit the affected preset in Requirements and choose a replacement. There is no per-card undo. Restoring a backup replaces the whole library.
 
 ## Private history
 
@@ -48,9 +83,9 @@ On upgrade, xado uses each folder's local N/A settings to initialise the switche
 **Recursive** folders offer two extra switches. Switching away from Recursive hides them and suspends their effect. Their settings return when the tournament runs again.
 
 - **All recurring** treats every participant in this Priority tournament as recurring, including any subfolder competing as one entry. A nested tournament controls its own participants. Turning this off restores each participant's individual choice.
-- **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. The imported shared curves already follow the Python model. When grouping previously independent curves, xado averages their zero-sum offsets and limits the common shape to keep all weights nonnegative. This is a preview using existing fits. The original fits remain available in details.
+- **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. The imported shared curves already follow the Python model. Before setup, xado previews this setting using any existing fitted curves.
 
-Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. Changing a switch reuses existing fitted scores. A newly selected source without a fit, or a newly recurring participant with no fitted decay weights, shows **Unrated** until a fit is available. The app preserves the imported history and does not retrain the model.
+Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. Once settings are loaded, changing a switch refits the affected field. Moving, adding or deleting a card refits all fields. Before setup, sources with no fit appear as **Unrated**. Use **Refit all fields** after setup if you changed the layout earlier.
 
 ### When a rating is N/A
 
@@ -88,9 +123,9 @@ Xado syncs the entire library when it changes. If both devices make independent 
 
 ## Local data and backups
 
-Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches and comparisons. It excludes the sync key. Keep backups private and separate from the key.
+Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.
 
-**Restore backup** accepts a complete `xado-cards-v6` backup containing both history tables. Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including folder settings, and syncs to linked devices. To view a backup separately, disconnect that device first.
+**Restore backup** accepts a complete `xado-cards-v7` or `xado-cards-v6` backup containing both history tables. Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including folder settings, and syncs to linked devices. A v6 backup predates private settings and will require the one-time setup again. To view a backup separately, disconnect that device first.
 
 The one-time migration from Anki and Pythonista is complete. Standalone card files and history files are retired. Earlier installed libraries and synced copies still upgrade automatically. Save a fresh backup from the updated app for recovery.
 
@@ -100,7 +135,7 @@ The one-time migration from Anki and Pythonista is complete. Standalone card fil
 
 ## Sync design
 
-IndexedDB version 7 uses the `xado-cards-v6` backup format. The `touches` and `comparisons` stores retain history independently of live card IDs. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+IndexedDB version 8 uses the `xado-cards-v7` backup format. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores retain history independently of live card IDs. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 
@@ -157,6 +192,6 @@ Python resolves `--directory` relative to the folder where you started it. From 
 The browser app in `src/` uses TypeScript, CSS, local SVG and PNG assets, and a service worker. The sync endpoint lives in `worker/index.js`. The Deno build has no third-party packages. From this directory on the Mac, run
 
 - `deno task start` to type-check, build and serve the local preview.
-- `deno task test` to rebuild and test offline caching, backup validation, the IndexedDB upgrade, tournament settings, history preservation and filtering, encrypted transfers, conflicts and retries against in-memory SQLite. Run the device checklist as well.
+- `deno task test` to rebuild and test offline caching, backup validation, the IndexedDB upgrade, tournament settings, private rule matching, Contract sampling, offline worker refits, edits, history preservation and filtering, encrypted transfers, conflicts and retries against in-memory SQLite. Run the device checklist as well.
 
 The build hashes the app files into the service worker revision. Installed copies check for updates on launch, returning to the foreground and reconnecting. A complete download activates automatically. A failed update leaves the previous version usable.

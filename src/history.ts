@@ -5,7 +5,7 @@ export interface Touch {
   nid: number;
   at: number;
   title: string;
-  source: "Anki" | "Pythonista" | "Library";
+  source: "Anki" | "Pythonista" | "Library" | "Xado";
 }
 
 export interface Participant {
@@ -49,7 +49,7 @@ export function checkHistory(data: HistoryData) {
   for (const t of data.touches) {
     if (
       !validNumber(t.nid) || !validNumber(t.at) || typeof t.title !== "string" ||
-      !["Anki", "Pythonista", "Library"].includes(t.source) ||
+      !["Anki", "Pythonista", "Library", "Xado"].includes(t.source) ||
       t.id !== t.nid + "/" + t.at || touches.has(t.id)
     ) {
       throw new Error("Invalid or duplicate touch.");
