@@ -1,5 +1,3 @@
-import type { Index, Library } from "./storage.ts";
-
 export interface Rule {
   name: string;
   description: string;
@@ -84,20 +82,6 @@ export function checkSettings(settings: Settings, fields: string[]) {
     );
   }
 }
-export function configure(index: Index, text: string): Library {
-  const file = JSON.parse(text);
-  const { info } = index.data;
-  if (
-    file?.format !== "xado-settings-v1" || file.libraryId !== info.id ||
-    file.profile !== info.profile
-  ) {
-    throw new Error("Choose the private settings file for this library.");
-  }
-  if (info.settings) throw new Error("This library already has settings.");
-  checkSettings(file.settings, Object.keys(info.fields));
-  return { ...index.data, info: { ...info, settings: file.settings } };
-}
-
 // A rule is a private, declarative predicate. No user code is executed.
 export function matches(rule: Rule, deck: string, tags: string[]) {
   if (rule.tags.some((t) => tags.includes(t))) return true;

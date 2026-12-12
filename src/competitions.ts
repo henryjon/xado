@@ -56,7 +56,7 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
       if (!players.has(side.nid)) {
         if (time && !info.settings) {
           throw new Error(
-            "Load your private settings in Requirements to recover historical Priority participants.",
+            "Sync or restore a full backup with your settings to recover historical Priority participants.",
           );
         }
         players.set(side.nid, {

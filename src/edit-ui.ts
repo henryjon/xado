@@ -47,7 +47,7 @@ export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, fo
     ? button("Delete card", async () => {
       const warning = references.length
         ? " This is a reference for " + references.map((p) => p.label).join(", ") +
-          ". Update those presets in Requirements to sample from them again."
+          ". Update those presets in Settings → Contract presets to sample from them again."
         : "";
       if (
         !confirm(

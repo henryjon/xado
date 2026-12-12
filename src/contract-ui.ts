@@ -48,8 +48,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
     const { settings } = index.data.info;
     if (!settings) {
       root.append(
-        node("p", "Load your private settings to use your own requirements and presets."),
-        button("Requirements", () => actions.go("#requirements")),
+        node("p", "Using default presets. Sync or restore a full backup to recover your settings."),
+        button("Settings", () => actions.go("#settings")),
       );
     }
     if (completed) {
@@ -189,7 +189,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
       root.append(pick);
       if (errors.size) {
-        root.append(button("Edit presets in Requirements", () => actions.go("#requirements")));
+        root.append(button("Edit Contract presets", () => actions.go("#presets")));
       }
     } else {
       const result = offer(s, preset, filters, keep);

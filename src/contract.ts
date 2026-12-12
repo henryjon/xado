@@ -158,7 +158,8 @@ export function distribution(
     const ref = items.get(b.nid);
     if (!ref) {
       throw new Error(
-        "Missing " + b.field + " reference note " + b.nid + ". Update this preset in Requirements.",
+        "Missing " + b.field + " reference note " + b.nid +
+          ". Update this preset in Settings → Contract presets.",
       );
     }
     return { ...b, value: ref.values[b.field], title: ref.note.title };

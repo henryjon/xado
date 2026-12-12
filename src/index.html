@@ -33,15 +33,15 @@
     <main class="frame">
       <p id="loading" role="status">Opening your cards…</p>
       <noscript>Turn on JavaScript to open your cards.</noscript>
-      <nav id="home" aria-label="Home" hidden>
+      <nav id="home" class="tiles" aria-label="Home" hidden>
         <button id="contract" class="paper">
           <img src="./plane.svg" width="80" height="72" alt="">Contract
         </button>
         <button id="competitions" class="paper">
           <img src="./competitions.svg" width="80" height="72" alt="">Competitions
         </button>
-        <button id="requirements" class="paper">
-          <img src="./requirements.svg" width="80" height="72" alt="">Requirements
+        <button id="settings" class="paper">
+          <img src="./settings.svg" width="80" height="72" alt="">Settings
         </button>
         <button id="browse" class="paper">
           <img src="./cards.svg" width="80" height="72" alt="">Browse
@@ -57,6 +57,17 @@
         </button>
       </nav>
       <nav id="path" aria-label="Go back to" hidden></nav>
+      <section id="settings-menu" hidden>
+        <h1>Settings</h1>
+        <nav class="tiles" aria-label="Settings">
+          <button id="requirements" class="paper">
+            <img src="./requirements.svg" width="80" height="72" alt="">Requirements
+          </button>
+          <button id="presets" class="paper">
+            <img src="./plane.svg" width="80" height="72" alt="">Contract presets
+          </button>
+        </nav>
+      </section>
       <section id="empty" hidden>
         <img src="./plane.svg" alt="" width="104" height="86">
         <h1>Your cards</h1>

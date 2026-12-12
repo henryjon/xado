@@ -21,7 +21,7 @@ import { button, message, refit } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardActions, edit, newFolder } from "./edit-ui.ts";
 import { ensureFolder } from "./editor.ts";
-import { requirementsPage } from "./requirements-ui.ts";
+import { settingsPage } from "./requirements-ui.ts";
 import { contractView } from "./contract-ui.ts";
 import { competitionsView } from "./competitions-ui.ts";
 
@@ -473,6 +473,11 @@ function showPath(current?: Folder) {
   const home = node("button", "Home");
   home.onclick = () => backTo("");
   path.replaceChildren(home);
+  if (settingsSections.includes(location.hash)) {
+    const settings = node("button", "Settings");
+    settings.onclick = () => backTo("#settings");
+    path.append(settings);
+  }
   const parents: Folder[] = [];
   for (let parent = current?.parent; parent; parent = parent.parent) parents.push(parent);
   for (const parent of parents.reverse()) {
@@ -483,7 +488,8 @@ function showPath(current?: Folder) {
 }
 
 const work = element("workspace");
-const workflows = ["#contract", "#competitions", "#requirements"];
+const settingsSections = ["#requirements", "#presets"];
+const workflows = ["#contract", "#competitions", ...settingsSections];
 let view: { route: string; id: string; render: (index: Index) => void } | undefined;
 function showWorkspace(route: string, index: Index) {
   if (view?.route !== route || view.id !== index.data.info.id) {
@@ -493,7 +499,7 @@ function showWorkspace(route: string, index: Index) {
       ? contractView(root, actions)
       : route === "#competitions"
       ? competitionsView(root, actions)
-      : (i: Index) => requirementsPage(root, i, actions);
+      : (i: Index) => settingsPage(root, i, actions, route);
     view = { route, id: index.data.info.id, render };
   }
   view.render(index);
@@ -504,10 +510,12 @@ function navigate() {
   const route = location.hash;
   const card = library?.cards.get(Number(route.match(/^#card\/(\d+)$/)?.[1]));
   const activity = activityName(route);
+  const menu = route === "#settings";
+  element("settings-menu").hidden = !menu;
   const workflow = workflows.includes(route);
   const browsing = !card &&
     (workflow || !!activity || route === "#browse" || /^#tree(?:\/\d+)?$/.test(route));
-  element("home").hidden = browsing || !!card;
+  element("home").hidden = menu || browsing || !!card;
   element("empty").hidden = !browsing || !!library;
   element("list").hidden = workflow || !browsing || !library;
   work.hidden = !workflow || !library;
@@ -517,7 +525,7 @@ function navigate() {
   }
   element("library-tools").replaceChildren();
   element("card-actions").replaceChildren();
-  element("path").hidden = !browsing;
+  element("path").hidden = !menu && !browsing;
   element("detail").hidden = !card;
   element("metadata").replaceChildren();
   element("title").textContent = "";
@@ -539,7 +547,7 @@ function navigate() {
   }
 
   if (!browsing || !library) {
-    if (browsing) showPath();
+    if (menu || browsing) showPath();
     scrollTo(0, 0);
     return;
   }
@@ -595,7 +603,9 @@ function navigate() {
 
 history.scrollRestoration = "manual";
 globalThis.addEventListener("popstate", navigate);
-for (const route of workflows) element(route.slice(1)).onclick = () => openPage(route);
+for (const route of ["#settings", ...workflows]) {
+  element(route.slice(1)).onclick = () => openPage(route);
+}
 element("browse").onclick = () => openPage("#browse");
 element("tree").onclick = () => openPage("#tree");
 element("touches").onclick = () => openPage("#touches");
@@ -887,7 +897,10 @@ backupFile.onchange = async () => {
   if (
     !confirm(
       "Restore this backup with " + summary + "?" +
-        (library ? " This replaces your current library, including folder settings." : "") +
+        (library ? " This replaces your current library, including your settings." : "") +
+        (library?.data.info.settings && !next.data.info.settings
+          ? " This backup has no private settings. Restoring it will remove your requirements, presets and saved home locations."
+          : "") +
         (link ? " The restored library will sync to linked devices." : ""),
     )
   ) return;

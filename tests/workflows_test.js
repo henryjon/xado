@@ -7,7 +7,7 @@ import {
   updateParameters,
   writeLocal,
 } from "../dist/storage.js";
-import { atHome, configure, context, matches } from "../dist/rules.js";
+import { atHome, context, matches } from "../dist/rules.js";
 import {
   addFolder,
   deleteCard,
@@ -41,13 +41,6 @@ const rule = {
 };
 const preset = { label: "Test", entropy: .65, available: [], unavailable: [], bounds: [] };
 const settings = { rules: [rule], presets: [preset], homes: [[0, 0]], historical: [] };
-const file = (s = settings) =>
-  JSON.stringify({
-    format: "xado-settings-v1",
-    profile: "Example",
-    libraryId: "sample",
-    settings: s,
-  });
 const filters = () => ({ overrides: new Map(), limits: new Map(), laptop: false });
 const edit = {
   title: "new",
@@ -63,22 +56,21 @@ const configured = () => {
   const data = fixture();
   data.notes[0].tags = ["tools"];
   data.states[0].state.freshness_independent = true;
-  return indexLibrary(configure(indexLibrary(data), file()));
+  data.info.settings = structuredClone(settings);
+  return indexLibrary(data);
 };
 const close = (a, b, tolerance = 1e-7) => assert.ok(Math.abs(a - b) < tolerance, a + " vs " + b);
 
-Deno.test("private settings are scoped to one library, validated and loaded only once", () => {
-  const index = indexLibrary(fixture());
-  assert.throws(() => configure(index, file().replace("sample", "elsewhere")), /this library/);
-  assert.throws(() => configure(index, file({ ...settings, homes: [[91, 0]] })));
-  assert.throws(() => configure(index, file({ ...settings, rules: [rule, rule] })));
-  assert.throws(() =>
-    configure(index, file({ ...settings, presets: [{ ...preset, available: ["unknown"] }] }))
-  );
-  const result = configured();
-  assert.throws(() => configure(result, file()), /already/);
-  assert.deepEqual(result.data.info.settings, settings);
-  assert.equal(index.data.info.settings, undefined);
+Deno.test("recover private settings only with a validated full library", () => {
+  const data = configured().data;
+  const restore = (settings) =>
+    readBackup(JSON.stringify({ ...data, info: { ...data.info, settings } }));
+  assert.throws(() => readBackup(JSON.stringify(settings)), /complete xado backup/);
+  assert.throws(() => restore({ ...settings, homes: [[91, 0]] }));
+  assert.throws(() => restore({ ...settings, rules: [rule, rule] }));
+  assert.throws(() => restore({ ...settings, presets: [{ ...preset, available: ["unknown"] }] }));
+  assert.deepEqual(restore(settings).data.info.settings, settings);
+  assert.equal(indexLibrary(fixture()).data.info.settings, undefined);
 });
 
 Deno.test("matching respects folder boundaries and availability keeps explicit vetoes", () => {

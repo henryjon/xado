@@ -57,17 +57,19 @@ header {
 #status[data-state=ready]::before { background: #13a477; box-shadow: 0 0 0 4px #e6f8f3; }
 #status[data-state=error]::before { background: #d78726; }
 #manage { width: 44px; border-radius: 50%; background: #eff4fc; display: grid; place-items: center; }
-#home {
+.tiles {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(.65rem, 2.5vw, 1.2rem);
   width: min(100%, 48rem);
   margin-inline: auto;
-  min-height: calc(85svh - var(--bar));
-  align-content: center;
   padding-block: 1.5rem;
 }
-#home button {
+#home { min-height: calc(85svh - var(--bar)); align-content: center; }
+#settings-menu h1 { margin-top: .5rem; }
+#settings-menu .tiles { width: min(100%, 39rem); }
+#settings-menu button { font-size: clamp(.94rem, 4vw, 1.27rem); }
+.tiles button {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -81,7 +83,7 @@ header {
   letter-spacing: -.03em;
   box-shadow: 0 7px 22px #243f6f09, 0 2px 4px #243f6f04;
 }
-#home img {
+.tiles img {
   width: clamp(3.7rem, 18vw, 5rem);
   height: auto;
   filter: drop-shadow(0 4px 4px #25437817);
@@ -211,7 +213,7 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
 time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 @media (hover:hover) {
   .row:hover, #manage:hover { background: #edf4ff; color: #144fca; }
-  #home button:hover { border-color: #c1d8ff; color: var(--blue); box-shadow: 0 8px 24px #204b9d12; }
+  .tiles button:hover { border-color: #c1d8ff; color: var(--blue); box-shadow: 0 8px 24px #204b9d12; }
   summary:hover, #back:hover, #path button:hover { text-decoration: underline; }
 }
 #back { margin: 1.1rem 0 .65rem; color: var(--blue); }
@@ -367,8 +369,8 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .higher small { color: #007567; }
 .event-details { margin: 0 1.45rem 1rem; padding: .35rem 1rem; background: #f6f8fc; border-radius: .7rem; font-size: .94rem; }
 @media (max-width: 680px) {
-  #home button { font-size: clamp(.94rem, 4.35vw, 1.18rem); min-width: 0; gap: .6rem; }
-  #home img { width: clamp(3rem, 14vw, 4rem); }
+  .tiles button { font-size: clamp(.94rem, 4.35vw, 1.18rem); min-width: 0; gap: .6rem; }
+  .tiles img { width: clamp(3rem, 14vw, 4rem); }
   .decay-switches { grid-template-columns: 1fr; margin-top: .3rem; }
   .event > summary { padding: .9rem; }
   .event-meta { column-gap: .38rem; }

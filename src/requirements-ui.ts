@@ -1,7 +1,7 @@
 import { indexLibrary } from "./storage.ts";
 import type { Index } from "./storage.ts";
 import { home } from "./editor.ts";
-import { configure, explain, matches } from "./rules.ts";
+import { explain, matches } from "./rules.ts";
 import type { Preset, Rule, Settings } from "./rules.ts";
 import {
   area,
@@ -10,7 +10,6 @@ import {
   details,
   input,
   label,
-  message,
   modal,
   panel,
   select,
@@ -167,49 +166,32 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
   );
 }
 
-export function requirementsPage(root: HTMLElement, index: Index, actions: Actions) {
-  root.replaceChildren(node("h1", "Requirements"));
+export function settingsPage(root: HTMLElement, index: Index, actions: Actions, route: string) {
+  const presets = route === "#presets";
+  root.replaceChildren(node("h1", presets ? "Contract presets" : "Requirements"));
   const settings = index.data.info.settings;
   if (!settings) {
-    const box = panel("Set up this library");
-    const file = input();
-    file.type = "file";
-    file.accept = "application/json,.json";
-    file.hidden = true;
-    const status = node("p", undefined, "notice");
-    status.setAttribute("role", "status");
-    file.onchange = async () => {
-      const selected = file.files?.[0];
-      if (!selected) return;
-      status.textContent = "Checking settings…";
-      try {
-        const text = await selected.text();
-        await actions.save(index, () => indexLibrary(configure(index, text)));
-      } catch (error) {
-        status.textContent = message(error);
-      } finally {
-        file.value = "";
-      }
-    };
-    box.append(
+    root.append(
       node(
         "p",
-        "On your Mac, choose xado-settings.json once. Your rules, presets, home locations and historical model settings will sync with the library.",
+        "No settings are saved here. Use Data & sync to get them from another device or restore a full backup that includes them.",
       ),
-      file,
-      button("Load private settings", () => file.click(), "action primary"),
-      status,
     );
-    root.append(box);
     return;
   }
-  const { rules, presets } = settings;
-  const toolbar = bar(
-    button("New requirement", () => editRule(index, actions)),
-    button("New preset", () => editPreset(index, actions)),
-  );
-  root.append(toolbar);
-  const presetPanel = panel("Contract presets");
+  if (presets) {
+    root.append(
+      bar(button("New preset", () => editPreset(index, actions))),
+      presetList(index, actions, settings.presets),
+    );
+  } else {
+    root.append(bar(button("New requirement", () => editRule(index, actions))));
+    showRules(root, index, actions, settings.rules);
+  }
+}
+
+function presetList(index: Index, actions: Actions, presets: Preset[]) {
+  const presetPanel = panel();
   for (const p of presets) {
     const limits = p.bounds.map((b) =>
       b.field + " " + b.op + " " + (index.sources.get(b.nid)?.title || "Missing note " + b.nid)
@@ -224,7 +206,10 @@ export function requirementsPage(root: HTMLElement, index: Index, actions: Actio
     );
     presetPanel.append(line);
   }
-  root.append(presetPanel, node("h2", "Requirements · " + rules.length));
+  return presetPanel;
+}
+
+function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rule[]) {
   const records = index.data.cards.map((card) => ({
     deck: home(index, card),
     note: index.notes.get(card.nid)!,

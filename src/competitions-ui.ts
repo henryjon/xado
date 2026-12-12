@@ -161,9 +161,9 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
         root.append(
           node(
             "p",
-            "Load your settings in Requirements before fitting historical Priority comparisons.",
+            "Sync or restore a full backup with your settings before fitting historical Priority comparisons.",
           ),
-          button("Requirements", () => actions.go("#requirements")),
+          button("Settings", () => actions.go("#settings")),
         );
       }
       const fields = Object.keys(info.fields);

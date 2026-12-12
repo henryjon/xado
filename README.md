@@ -4,7 +4,7 @@ The seven home screen views work offline after installation. Changes save on thi
 
 - **Contract** draws tasks from your Priority tournaments.
 - **Competitions** runs A/B comparisons and refits a model after each answer.
-- **Requirements** manages private matching rules and sampling presets.
+- **Settings** opens separate screens for **Requirements** and **Contract presets**.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.
 - **Tree** starts inside `xado`. Purple folders with a branching symbol start their own Priority tournament. Other folders are gold. Folders are sorted by name and their counts include all cards in nested decks. Blue card icons mark cards stored directly in the open deck. **Search this deck** filters the visible folder names and card titles. Use the path above the list to jump to a parent deck or **Home**.
 - **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source and exact time.
@@ -14,13 +14,14 @@ Both histories start with the newest event. Tap **Date** to reverse the order. S
 
 Tap a card to see its original fields, deck, tags, IDs, review records and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
 
-## First use after the workflow update
+## Settings
 
-1. Open the installed Mac app online. Use the database icon to save a local backup. If the app is linked, check **Last synced**. Update both devices before editing so they can both read the new library format.
-2. On the Mac choose **Requirements → Load private settings**. Press **Command-Shift-G** in the file picker, enter `~/Documents/xado/private/xado-settings.json`, press Return and open the file. This step adds the private configuration to this library once. The existing cards, history and folder settings stay in place.
-3. Check the 17 requirements and four presets. Open a requirement's match count to inspect the cards and folders. Use **Edit** to change the matching conditions, automatic availability or implications. Presets use target entropy in bits, availability and optional limits based on reference note IDs.
-4. Check **Last synced** on the Mac. Open the installed iPhone app online, tap the database icon and select **Sync now**. Verify the same rules under **Requirements**. A linked phone needs no file. If the devices are unlinked, use the connection instructions below.
-5. Save a fresh backup that includes your settings. Keep the settings file, backups, tournament exports and sync key private. Keep them outside the Git repository.
+Tap the gear on the home screen. Use **Settings** above either screen to return to the two buttons.
+
+- **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules.
+- **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, availability and optional limits based on reference cards or folders.
+
+Settings are part of your library. Changes work offline and sync with linked devices. The one-time settings importer has been retired. To recover settings, sync from a device that has them or restore a complete backup that includes them. Keep backups, tournament exports and your sync key private.
 
 ## Contract
 
@@ -44,7 +45,7 @@ Open **Tournament tables** under each field for ranks, means and standard deviat
 
 Use **New card** in Browse or Tree. In Tree you can also create a child folder and edit the current folder's metadata. Open **Edit card** from a card, or **Edit** during Contract or Competitions, to change the title, notes, URL, domain, tags, recurring flag, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
 
-Deleting a card removes it from the active library. Its recorded touches and comparisons remain, and historical comparisons still inform the fit. If you delete a reference card, edit the affected preset in Requirements and choose a replacement. There is no per-card undo. Restoring a backup replaces the whole library.
+Deleting a card removes it from the active library. Its recorded touches and comparisons remain, and historical comparisons still inform the fit. If you delete a reference card, edit the affected preset in **Settings → Contract presets** and choose a replacement. There is no per-card undo. Restoring a backup replaces the whole library.
 
 ## Private history
 
@@ -83,9 +84,9 @@ On upgrade, xado uses each folder's local N/A settings to initialise the switche
 **Recursive** folders offer two extra switches. Switching away from Recursive hides them and suspends their effect. Their settings return when the tournament runs again.
 
 - **All recurring** treats every participant in this Priority tournament as recurring, including any subfolder competing as one entry. A nested tournament controls its own participants. Turning this off restores each participant's individual choice.
-- **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. The imported shared curves already follow the Python model. Before setup, xado previews this setting using any existing fitted curves.
+- **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. The imported shared curves already follow the Python model. Without saved settings, xado previews this option using any existing fitted curves.
 
-Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. Once settings are loaded, changing a switch refits the affected field. Moving, adding or deleting a card refits all fields. Before setup, sources with no fit appear as **Unrated**. Use **Refit all fields** after setup if you changed the layout earlier.
+Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. In a library with saved settings, changing a switch refits the affected field. Moving, adding or deleting a card refits all fields. Sources with no fit appear as **Unrated**. Use **Refit all fields** in Competitions to rebuild the models.
 
 ### When a rating is N/A
 
@@ -125,7 +126,7 @@ Xado syncs the entire library when it changes. If both devices make independent 
 
 Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.
 
-**Restore backup** accepts a complete `xado-cards-v7` or `xado-cards-v6` backup containing both history tables. Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including folder settings, and syncs to linked devices. A v6 backup predates private settings and will require the one-time setup again. To view a backup separately, disconnect that device first.
+**Restore backup** accepts a complete `xado-cards-v7` or `xado-cards-v6` backup containing both history tables. Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including folder settings, and syncs to linked devices. A v6 backup predates private settings. Restoring it will remove the current requirements, presets and home locations. Choose a v7 backup that includes your settings to recover them. To view a backup separately, disconnect that device first.
 
 The one-time migration from Anki and Pythonista is complete. Standalone card files and history files are retired. Earlier installed libraries and synced copies still upgrade automatically. Save a fresh backup from the updated app for recovery.
 
