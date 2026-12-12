@@ -285,7 +285,7 @@ dialog button, .primary {
 }
 .primary { background: var(--blue); color: white; }
 #join { margin: 1.5rem auto .3rem; max-width: 17rem; }
-#first, #disconnect, #cancel-link { color: var(--blue); background: transparent; }
+#disconnect, #cancel-link { color: var(--blue); background: transparent; }
 #manage[data-warning=true] { box-shadow: inset 0 0 0 2px #d78726; }
 #sync { padding: 1rem 0; margin: .35rem 0; border-block: 1px solid var(--line); }
 #sync h3 { margin: 0; font-size: 1.02rem; }
@@ -328,11 +328,10 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   font: inherit; font-size: .92rem; font-weight: 550; color: var(--blue);
   background: white; border: 1px solid #d7e0ee; border-radius: .8rem;
 }
-#history-prompt, #more-history {
+#more-history {
   width: 100%; color: var(--blue); background: #e9f0ff;
-  border-radius: .8rem; margin-bottom: 1rem; padding: .75rem;
+  border-radius: 0 0 1rem 1rem; padding: .75rem;
 }
-#more-history { margin: 0; border-radius: 0 0 1rem 1rem; }
 .event + .event { border-top: 1px solid var(--line); }
 .event > summary {
   list-style: none; display: grid; gap: .35rem; color: inherit;

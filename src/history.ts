@@ -31,12 +31,6 @@ export interface HistoryData {
   comparisons: Comparison[];
 }
 
-export interface HistoryFile extends HistoryData {
-  format: "xado-history-v1";
-  libraryId: string;
-  profile: string;
-}
-
 function validNumber(n: number) {
   return Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000;
 }
@@ -100,34 +94,4 @@ export function initialTouches(data: Library): Touch[] {
     for (const review of metadata.scheduling.reviews) add(metadata, review.id, "Anki");
   }
   return [...touches.values()];
-}
-
-export function withHistory(library: Library, file: HistoryFile): Library {
-  if (
-    file.format !== "xado-history-v1" || file.libraryId !== library.info.id ||
-    file.profile !== library.info.profile
-  ) throw new Error("History belongs to a different library.");
-  checkHistory(file);
-  const touches = new Map(library.touches.map((t) => [t.id, t]));
-  const comparisons = new Map(library.comparisons.map((c) => [c.id, c]));
-  for (const t of file.touches) touches.set(t.id, t);
-  for (const c of file.comparisons) comparisons.set(c.id, c);
-  const times = new Map<number, number[]>();
-  for (const { nid, at } of touches.values()) {
-    const list = times.get(nid) ?? [];
-    list.push(at);
-    times.set(nid, list);
-  }
-  function update<T extends Note>(note: T): T {
-    const added = times.get(note.id);
-    if (!added) return note;
-    return { ...note, touches: [...new Set([...note.touches, ...added])].sort((a, b) => b - a) };
-  }
-  return {
-    ...library,
-    notes: library.notes.map(update),
-    decks: library.decks.map((d) => d.metadata ? { ...d, metadata: update(d.metadata) } : d),
-    touches: [...touches.values()],
-    comparisons: [...comparisons.values()],
-  };
 }

@@ -53,7 +53,6 @@
         <h1>Your cards</h1>
         <p id="intro">Keep a copy of your cards on this device<br>for access even when you’re offline.</p>
         <button id="join" class="primary" aria-haspopup="dialog">Sync from another device</button>
-        <button id="first">Import cards</button>
       </section>
       <section id="list" hidden>
         <div class="heading">
@@ -73,7 +72,6 @@
             <option value="archived">Archived</option>
           </select>
         </div>
-        <button id="history-prompt" hidden>Import history from this device</button>
         <section id="folder-metadata" class="paper" aria-label="Folder metadata" hidden></section>
         <div class="paper">
           <div class="columns">
@@ -123,14 +121,12 @@
         <p id="description">Checking offline access…</p>
         <dl><div><dt>Storage</dt><dd id="storage">Checking…</dd></div></dl>
         <button id="export" disabled>Save backup</button>
-        <button id="import" disabled>Import cards</button>
-        <button id="import-history" disabled>Import history</button>
+        <button id="restore" disabled>Restore backup</button>
         <button id="remove" disabled>Remove local copy</button>
       </details>
       <p id="result" role="status"></p>
       <form method="dialog"><button>Done</button></form>
     </dialog>
-    <input type="file" id="history-file" accept="application/json,.json" hidden>
-    <input type="file" id="file" accept="application/json,.json" hidden>
+    <input type="file" id="backup-file" accept="application/json,.json" hidden>
   </body>
 </html>

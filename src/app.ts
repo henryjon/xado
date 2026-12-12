@@ -1,7 +1,7 @@
 import {
-  indexLibrary,
   loadLocal,
   openLibrary,
+  readBackup,
   RepError,
   score,
   updateParameters,
@@ -15,19 +15,14 @@ import type { Parameters } from "./parameters.ts";
 import type { Folder } from "./tree.ts";
 import { startOffline } from "./offline.ts";
 import { element, node, pair, raw, timestamp } from "./ui.ts";
-import { withHistory } from "./history.ts";
 import { activityName, prepareActivity, renderActivity } from "./activity.ts";
 
 const dialog = document.querySelector("dialog")!;
 const search = element<HTMLInputElement>("search");
-const upload = element<HTMLInputElement>("file");
+const backupFile = element<HTMLInputElement>("backup-file");
 const save = element<HTMLButtonElement>("export");
 const remove = element<HTMLButtonElement>("remove");
-const pick = element<HTMLButtonElement>("import");
-const first = element<HTMLButtonElement>("first");
-const historyImport = element<HTMLButtonElement>("import-history");
-const historyFile = element<HTMLInputElement>("history-file");
-const historyPrompt = element<HTMLButtonElement>("history-prompt");
+const restore = element<HTMLButtonElement>("restore");
 const result = element("result");
 const rows = element("rows");
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -573,8 +568,7 @@ function updateControls() {
   save.disabled = !library;
   remove.disabled = busy || !library;
   key.disabled = busy;
-  pick.disabled = first.disabled = busy || !!conflict;
-  historyPrompt.disabled = historyImport.disabled = busy || !!conflict || !library;
+  restore.disabled = busy || !!conflict;
   element("setup").hidden = !!link || !!conflict;
   element("linked").hidden = !link || !!conflict;
   element("conflict").hidden = !conflict;
@@ -648,7 +642,7 @@ join.onclick = () => {
 dialog.onclose = () => {
   key.value = "";
 };
-first.onclick = pick.onclick = () => upload.click();
+restore.onclick = () => backupFile.click();
 
 async function synchronize(setup = false, keep?: Choice["keep"]) {
   if (busy || !local || (!setup && !keep && (!local.link || conflict))) return;
@@ -770,63 +764,39 @@ disconnect.onclick = () => {
   }
 };
 
-historyPrompt.onclick = historyImport.onclick = () => historyFile.click();
-historyFile.onchange = async () => {
-  const file = historyFile.files?.[0];
-  historyFile.value = "";
-  if (!file) return;
-  try {
-    const data = JSON.parse(await file.text());
-    if (!local.library || busy || conflict) {
-      openData();
-      result.textContent =
-        "Check sync and wait for it to finish before importing history. Your data is unchanged.";
-      return;
-    }
-    const next = indexLibrary(withHistory(local.library.data, data));
-    if (
-      confirm(
-        "Merge history into this library? You’ll have " + next.touches.size.toLocaleString() +
-          " touches and " + next.comparisons.size.toLocaleString() +
-          " comparisons. Your cards and folder settings will be kept." +
-          (local.link ? " The history will sync to linked devices." : ""),
-      )
-    ) {
-      await changeLibrary(next);
-    }
-  } catch {
-    openData();
-    result.textContent =
-      "Choose a valid xado history file for this library and profile. Your data is unchanged.";
-  }
-};
-
-upload.onchange = async () => {
-  const file = upload.files?.[0];
-  upload.value = "";
+backupFile.onchange = async () => {
+  const file = backupFile.files?.[0];
+  backupFile.value = "";
   if (!file) return;
   let next: Index;
   try {
-    next = indexLibrary(JSON.parse(await file.text()));
-  } catch (error) {
-    openData();
-    result.textContent = error instanceof RepError
-      ? error.message
-      : "Choose a valid xado backup. Your local data is unchanged.";
+    next = readBackup(await file.text());
+  } catch {
+    result.textContent =
+      "Choose a complete xado backup with cards and history. Your local data is unchanged.";
+    return;
+  }
+  if (busy || conflict) {
+    result.textContent = "Finish syncing before restoring a backup. Your data is unchanged.";
     return;
   }
   const { library, link } = local;
-  if (library && next.data.info.id !== library.data.info.id) {
+  if (
+    library && (next.data.info.id !== library.data.info.id ||
+      next.data.info.profile !== library.data.info.profile)
+  ) {
     result.textContent =
-      "This file belongs to a different library. Back up and remove the current copy first.";
+      "This backup belongs to a different library. Your local data is unchanged.";
     return;
   }
+  const summary = next.cards.size.toLocaleString() + " cards, " +
+    next.touches.size.toLocaleString() + " touches and " +
+    next.comparisons.size.toLocaleString() + " comparisons";
   if (
-    (library || link) && !confirm(
-      "Import " + next.cards.size + " cards from " +
-        date.format(Date.parse(next.data.info.created)) +
-        " and replace the current cards, history and folder settings?" +
-        (link ? " This change will sync to your other devices." : ""),
+    !confirm(
+      "Restore this backup with " + summary + "?" +
+        (library ? " This replaces your current library, including folder settings." : "") +
+        (link ? " The restored library will sync to linked devices." : ""),
     )
   ) return;
   await changeLibrary(next);

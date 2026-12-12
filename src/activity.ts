@@ -17,7 +17,6 @@ export function prepareActivity(index: Index | null, route: string) {
   const fields = element<HTMLSelectElement>("history-field");
   const compare = route === "#comparisons";
   element("history-filters").hidden = !compare;
-  element("history-prompt").hidden = !index || !activityName(route) || !!index.comparisons.size;
   fields.replaceChildren();
   element<HTMLSelectElement>("history-scope").value = "";
   if (compare && index) {

@@ -3,17 +3,17 @@ import {
   indexLibrary,
   loadLocal,
   openLibrary,
+  readBackup,
   updateParameters,
   writeLocal,
 } from "../dist/storage.js";
-import { withHistory } from "../dist/history.js";
 import { selectEvents } from "../dist/activity.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { fixture } from "./fixture.js";
 import { server } from "./server.js";
 
-function example() {
+function exampleBackup() {
   const at = Date.parse("2025-04-01T07:03:03+02:00");
   function comparison(field, second, archived) {
     return {
@@ -27,10 +27,10 @@ function example() {
       outcome: archived ? "draw" : "second",
     };
   }
+  const data = indexLibrary(fixture()).data;
+  data.notes[0].touches.unshift(at);
   return {
-    format: "xado-history-v1",
-    libraryId: "sample",
-    profile: "Example",
+    ...data,
     touches: [{ id: "1/86400000", nid: 1, title: "Before rename", at: 86400000, source: "Anki" }, {
       id: "1/" + at,
       nid: 1,
@@ -46,41 +46,45 @@ function example() {
   };
 }
 
-Deno.test("merge old reviews and library touches, keep deleted participants and multiple comparisons in the same second", () => {
+Deno.test("older installed libraries upgrade their reviews and touch timestamps", () => {
   const old = fixture();
   old.cards[0].reviews = [{ id: 86400000 }];
   old.notes[1].touches = [12345];
   const base = indexLibrary(old);
+  assert.equal(base.touches.size, 2);
   assert.equal(base.touches.get("1/86400000").source, "Anki");
-  const one = updateParameters(base, 2, {
+  assert.equal(base.touches.get("2/12345").source, "Library");
+});
+
+Deno.test("full backups preserve settings, deleted participants and comparisons in the same second", () => {
+  const base = indexLibrary(exampleBackup());
+  const edited = updateParameters(base, 2, {
     ...base.decks.get(2).parameters,
     branch: "recursive",
     allRecurring: true,
   });
-  const lib = indexLibrary(withHistory(one.data, example()));
-  assert.equal(lib.touches.size, 4);
+  const lib = readBackup(JSON.stringify(edited.data));
+  assert.deepEqual(lib.data, edited.data);
+  assert.equal(lib.touches.size, 3);
   assert.equal(lib.comparisons.size, 3);
   assert.equal(lib.touches.get("1/86400000").title, "Before rename");
-  assert.deepEqual(lib.notes.get(1).touches, [example().touches[1].at, 86400000]);
-  assert.deepEqual(lib.notes.get(2).touches, [12345]);
-  assert.deepEqual(lib.data.decks, one.data.decks);
-  assert.deepEqual(withHistory(lib.data, example()), lib.data);
-  assert.deepEqual(lib.data, indexLibrary(JSON.parse(JSON.stringify(lib.data))).data);
+  assert.deepEqual(lib.notes.get(1).touches, [lib.data.touches[1].at, 86400000]);
   assert.equal(lib.notes.has(44), false);
   assert.equal(selectEvents(lib, "#touches", "before", true, "", "").length, 1);
-  assert.equal(selectEvents(lib, "#touches", "", false, "", "")[0].at, 12345);
+  assert.equal(selectEvents(lib, "#touches", "", false, "", "")[0].at, 86400000);
   assert.equal(selectEvents(lib, "#comparisons", "", true, "Priority", "active").length, 2);
   assert.equal(selectEvents(lib, "#comparisons", "45", true, "", "archived")[0].outcome, "draw");
   assert.equal(selectEvents(lib, "#comparisons", "old title", true, "", "").length, 3);
 });
 
-Deno.test("reject mismatched profile, library, invalid events or duplicates before writing", () => {
-  const original = indexLibrary(fixture()).data;
-  const before = structuredClone(original);
+Deno.test("restore rejects standalone card and history files, invalid events and duplicates", () => {
+  const { touches, comparisons } = exampleBackup();
+  assert.throws(() => readBackup(JSON.stringify(fixture())));
+  assert.throws(() => readBackup(JSON.stringify({ touches, comparisons })));
   for (
     const corrupt of [
-      (f) => f.libraryId = "another",
-      (f) => f.profile = "another",
+      (f) => delete f.touches,
+      (f) => delete f.comparisons,
       (f) => f.format = "other",
       (f) => f.touches[0].at = -1,
       (f) => f.touches.push(f.touches[0]),
@@ -92,12 +96,10 @@ Deno.test("reject mismatched profile, library, invalid events or duplicates befo
       (f) => f.comparisons[0].archived = null,
     ]
   ) {
-    const file = example();
+    const file = exampleBackup();
     corrupt(file);
-    assert.throws(() => withHistory(original, file));
+    assert.throws(() => readBackup(JSON.stringify(file)));
   }
-  assert.deepEqual(original, before);
-  assert.throws(() => indexLibrary({ ...original, comparisons: undefined }));
 });
 
 Deno.test("history persists through offline restart, encrypted transfer, simultaneous edits and removal", async () => {
@@ -106,7 +108,7 @@ Deno.test("history persists through offline restart, encrypted transfer, simulta
   const start = { secret, checked: 0, pending: true, revision: 0 };
   const base = indexLibrary(fixture());
   const old = await syncOnce(base, start, undefined, host.fetch);
-  const library = indexLibrary(withHistory(base.data, example()));
+  const library = readBackup(JSON.stringify(exampleBackup()));
   globalThis.indexedDB = database();
   try {
     const db = await openLibrary();

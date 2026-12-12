@@ -270,6 +270,14 @@ export function indexLibrary(data: Library) {
   };
 }
 
+// Older on-device and synced copies still upgrade automatically. A file
+// restore must include both history tables so a card-only file cannot erase them.
+export function readBackup(text: string): Index {
+  const data = JSON.parse(text);
+  if (data?.format !== currentFormat) throw new Error("Expected a complete xado backup.");
+  return indexLibrary(data);
+}
+
 function upgradeLibrary(original: ReturnType<typeof validate>): Library {
   const previous = original.data.format === "xado-cards-v1"
     ? moveRepresentatives(original)
@@ -445,7 +453,7 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
 }
 
 // Commit the library and its sync checkpoint together, or neither. A response
-// that arrives after another window's import or disconnect must not replace it.
+// that arrives after another window's restore or disconnect must not replace it.
 export function writeLocal(
   db: IDBDatabase,
   previous: Local,
