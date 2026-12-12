@@ -139,12 +139,30 @@ export function score(fit: Fit, source: Note, now: number): number {
   );
 }
 
+export interface Link {
+  secret: string;
+  revision: number;
+  pending: boolean;
+  checked: number;
+}
+
+export interface Local {
+  library: Index | null;
+  link: Link | null;
+  stamp: string;
+}
+
+const stores = ["sync", "info", ...tables];
+
 export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("xado-cards", 1);
+    const req = indexedDB.open("xado-cards", 2);
     req.onupgradeneeded = () => {
-      for (const table of ["info", ...tables]) {
-        req.result.createObjectStore(table, { keyPath: "id" });
+      // v1 already contains the user's imports. Only add the missing store.
+      for (const name of stores) {
+        if (!req.result.objectStoreNames.contains(name)) {
+          req.result.createObjectStore(name, { keyPath: "id" });
+        }
       }
     };
     req.onsuccess = () => {
@@ -155,57 +173,72 @@ export function openLibrary(): Promise<IDBDatabase> {
   });
 }
 
-export function loadLibrary(db: IDBDatabase): Promise<Index | null> {
+// Check other windows' writes without reading every card on each sync interval.
+export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(["info", ...tables]);
-    const info = tx.objectStore("info").getAll();
-    const rows = tables.map((table) => [table, tx.objectStore(table).getAll()] as const);
-    tx.onabort = () => reject(tx.error);
-    tx.oncomplete = () => {
-      if (!info.result.length) return resolve(null);
-      try {
-        const data = Object.fromEntries(rows.map(([table, req]) => [table, req.result]));
-        resolve(
-          indexLibrary({ ...data, format: "xado-cards-v1", info: info.result[0] } as Library),
-        );
-      } catch (error) {
-        reject(error);
+    const tx = db.transaction(stores);
+    const read = tx.objectStore("sync").get("current");
+    read.onsuccess = () => {
+      const stamp = read.result?.stamp ?? "";
+      if (cached && cached.stamp === stamp) {
+        tx.oncomplete = () => resolve(cached);
+        return;
       }
+      const local: Local = { link: read.result?.link ?? null, stamp, library: null };
+      const info = tx.objectStore("info").getAll();
+      const rows = tables.map((name) => [name, tx.objectStore(name).getAll()] as const);
+      tx.oncomplete = () => {
+        if (!info.result.length) return resolve(local);
+        try {
+          const data = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
+          local.library = indexLibrary(
+            { ...data, format: "xado-cards-v1", info: info.result[0] } as Library,
+          );
+          resolve(local);
+        } catch (error) {
+          reject(error);
+        }
+      };
     };
+    tx.onabort = () => reject(tx.error);
   });
 }
 
-// A snapshot replaces the entire dataset atomically. Check the library again
-// inside the transaction so an older window cannot overwrite a different user.
-export function replaceLibrary(
+// Commit the library and its sync checkpoint together, or neither. A response
+// that arrives after another window's import or disconnect must not replace it.
+export function writeLocal(
   db: IDBDatabase,
-  next: Index | null,
-  previous: Index | null,
-): Promise<void> {
+  previous: Local,
+  library: Index | null,
+  link: Link | null,
+): Promise<Local> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(["info", ...tables], "readwrite");
-    const info = tx.objectStore("info");
-    const read = info.getAll();
+    const changed = library !== previous.library;
+    const tx = db.transaction(changed ? stores : ["sync"], "readwrite");
+    const sync = tx.objectStore("sync");
+    const read = sync.get("current");
+    const stamp = crypto.randomUUID();
     read.onsuccess = () => {
-      const current = read.result[0];
       if (
-        current?.id !== previous?.data.info.id ||
-        current?.created !== previous?.data.info.created ||
-        (current && next && current.id !== next.data.info.id)
+        (read.result?.stamp ?? "") !== previous.stamp ||
+        (library && previous.library && library.data.info.id !== previous.library.data.info.id)
       ) {
         tx.abort();
         return;
       }
+      sync.put({ id: "current", stamp, link });
+      if (!changed) return;
+      const info = tx.objectStore("info");
       info.clear();
-      if (next) info.add(next.data.info);
+      if (library) info.add(library.data.info);
       for (const name of tables) {
         const table = tx.objectStore(name);
         table.clear();
-        if (!next) continue;
-        for (const row of next.data[name]) table.add(row);
+        if (!library) continue;
+        for (const row of library.data[name]) table.add(row);
       }
     };
     tx.onabort = () => reject(tx.error ?? new Error("Library changed. Reopen xado and retry."));
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => resolve({ library, link, stamp });
   });
 }

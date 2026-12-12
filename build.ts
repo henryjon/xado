@@ -8,6 +8,7 @@ const files = [
   "app.ts",
   "offline.ts",
   "storage.ts",
+  "sync.ts",
   "manifest.webmanifest",
   "icon-180.png",
   "icon-192.png",

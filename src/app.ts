@@ -1,5 +1,7 @@
-import { indexLibrary, loadLibrary, openLibrary, replaceLibrary, score } from "./storage.ts";
-import type { Card, Index } from "./storage.ts";
+import { indexLibrary, loadLocal, openLibrary, score, writeLocal } from "./storage.ts";
+import type { Card, Index, Link, Local } from "./storage.ts";
+import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
+import type { Choice, Conflict } from "./sync.ts";
 import { startOffline } from "./offline.ts";
 
 function element<T extends HTMLElement = HTMLElement>(id: string) {
@@ -25,12 +27,13 @@ const rows = element("rows");
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const timestamp = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });
 let db: IDBDatabase;
-let library: Index | null = null;
+let local: Local;
 let descending = true;
 let lastRow: HTMLButtonElement | null = null;
 let position = 0;
 
 function renderList() {
+  const library = local?.library;
   if (!library) return;
   const { cards, notes } = library;
   const query = search.value.trim().toLocaleLowerCase();
@@ -146,6 +149,7 @@ function renderCard(card: Card, index: Index) {
 }
 
 function navigate() {
+  const library = local?.library;
   const id = Number(location.hash.match(/^#card\/(\d+)$/)?.[1]);
   const selected = library?.cards.get(id);
   element("detail").hidden = !selected;
@@ -188,44 +192,227 @@ element("sort").onclick = () => {
   scrollTo(0, 0);
 };
 
-async function reloadLibrary() {
-  library = await loadLibrary(db);
+const join = element<HTMLButtonElement>("join");
+const key = element<HTMLInputElement>("key");
+const connect = element<HTMLButtonElement>("connect");
+const now = element<HTMLButtonElement>("sync-now");
+const disconnect = element<HTMLButtonElement>("disconnect");
+const copy = element<HTMLButtonElement>("copy-key");
+const device = element<HTMLButtonElement>("keep-device");
+const cloud = element<HTMLButtonElement>("keep-cloud");
+const cancel = element<HTMLButtonElement>("cancel-link");
+let busy = false;
+let problem = "";
+let conflict: (Conflict & { link: Link }) | null = null;
+
+function syncStatus() {
+  const { library, link } = local;
+  if (busy) return "Working…";
+  if (problem) return problem;
+  if (conflict) {
+    return "Both copies have changed. Back up your cards before choosing which to keep.";
+  }
+  if (!link) {
+    return library
+      ? "Enter your private key to sync an encrypted copy of these cards across your devices."
+      : "Enter the same private key you used on your other device to download your cards.";
+  }
+  if (link.pending) return "Changes saved here. Waiting to upload.";
+  if (!link.revision) return "Connected. Waiting for cards from your other device.";
+  return "Last synced · " + timestamp.format(link.checked);
+}
+
+function updateControls() {
+  const { library, link } = local;
+  for (const button of [join, connect, now, disconnect, device, cloud, cancel]) {
+    button.disabled = busy;
+  }
+  save.disabled = !library;
+  remove.disabled = busy || !library;
+  key.disabled = busy;
+  pick.disabled = first.disabled = busy || !!conflict;
+  element("setup").hidden = !!link || !!conflict;
+  element("linked").hidden = !link || !!conflict;
+  element("conflict").hidden = !conflict;
+  cancel.hidden = !!link;
+  disconnect.hidden = !link;
+  join.textContent = link ? "Check sync" : "Sync from another device";
+  element("intro").textContent = link
+    ? "Waiting for cards. Enable sync on the device with your library."
+    : "Keep a copy of your cards on this device for access even when you’re offline.";
+
+  const warning = !!(problem || conflict);
+  const manage = element("manage");
+  manage.dataset.warning = String(warning);
+  manage.title = warning ? "Data and sync · Sync needs attention" : "Data and sync";
+  manage.setAttribute("aria-label", manage.title);
+  element("sync").dataset.state = warning
+    ? "warning"
+    : link?.revision && !link.pending
+    ? "synced"
+    : "";
+  element("sync-state").textContent = syncStatus();
+  if (conflict) {
+    element("comparison").textContent = "Synced copy · " + conflict.count.toLocaleString() +
+      " cards · " + timestamp.format(Date.parse(conflict.created));
+  }
+}
+
+function display(next: Local) {
+  const changed = next.library !== local?.library;
+  local = next;
+  const { library } = local;
   element("loading").hidden = true;
   element("total").textContent = (library?.cards.size ?? 0).toLocaleString();
   element("when").textContent = library
     ? timestamp.format(Date.parse(library.data.info.created))
     : "—";
-  save.disabled = remove.disabled = !library;
-  pick.disabled = false;
-  search.value = "";
-  rows.replaceChildren();
-  position = 0;
+  updateControls();
+  if (!changed) return;
+  if (!element("list").hidden) position = scrollY;
   lastRow = null;
+  rows.replaceChildren();
   renderList();
   navigate();
 }
 
-element("status").onclick = element("manage").onclick = () => {
+function openData() {
   result.textContent = "";
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
+}
+
+element("status").onclick = element("manage").onclick = openData;
+join.onclick = () => {
+  openData();
+  if (!local.link && !conflict) key.focus();
+};
+dialog.onclose = () => {
+  key.value = "";
 };
 first.onclick = pick.onclick = () => upload.click();
 
-async function changeLibrary(next: Index | null) {
-  for (const button of [first, save, remove, pick]) button.disabled = true;
+async function synchronize(setup = false, keep?: Choice["keep"]) {
+  if (busy || !local || (!setup && !keep && (!local.link || conflict))) return;
+  if (navigator.onLine === false) {
+    problem = local.link
+      ? "Offline. Sync will resume when connected."
+      : "Go online to enable sync.";
+    updateControls();
+    return;
+  }
+  busy = true;
+  problem = "";
+  updateControls();
   try {
-    await replaceLibrary(db, next, library);
-    history.replaceState(null, "", location.pathname);
-    await reloadLibrary();
-    dialog.close();
-  } catch {
-    result.textContent = "Could not update local storage. Check free space and reopen xado.";
-    if (!dialog.open) dialog.showModal();
+    const latest = await loadLocal(db, local);
+    if (latest !== local) {
+      conflict = null;
+      display(latest);
+      if (keep || setup) {
+        throw new SyncError("Local data changed in another window. Check it and retry.");
+      }
+    }
+    const link = setup
+      ? {
+        secret: normalizeKey(key.value),
+        revision: 0,
+        pending: !!local.library,
+        checked: 0,
+      }
+      : conflict?.link ?? local.link;
+    if (!link) return;
+    const choice = keep && conflict ? { revision: conflict.revision, keep } : undefined;
+    const outcome = await syncOnce(local.library, link, choice);
+    key.value = "";
+    if ("conflict" in outcome) {
+      conflict = { ...outcome.conflict, link };
+      return;
+    }
+    conflict = null;
+    const unchanged = local.link?.revision === outcome.link.revision && !local.link.pending &&
+      local.library === outcome.library;
+    // Avoid writing to disk every minute when nothing changed.
+    if (unchanged) local.link = outcome.link;
+    else display(await writeLocal(db, local, outcome.library, outcome.link));
+  } catch (error) {
+    problem = error instanceof SyncError
+      ? error.message
+      : error instanceof DOMException && error.name === "QuotaExceededError"
+      ? "Storage full. Free some space and retry."
+      : "Sync interrupted. Your local cards are safe. " +
+        (local.link && !conflict ? "Will retry when online." : "Check your connection and retry.");
   } finally {
-    first.disabled = pick.disabled = false;
-    save.disabled = remove.disabled = !library;
+    busy = false;
+    updateControls();
   }
 }
+
+connect.onclick = () => synchronize(true);
+key.onkeydown = (event) => {
+  if (event.key === "Enter") connect.click();
+};
+now.onclick = () => synchronize();
+cancel.onclick = () => {
+  conflict = null;
+  problem = "";
+  updateControls();
+};
+device.onclick = () => {
+  if (confirm("Replace the synced copy on all connected devices with this device’s cards?")) {
+    void synchronize(false, "device");
+  }
+};
+cloud.onclick = () => {
+  if (confirm("Replace the cards on this device with the synced copy?")) {
+    void synchronize(false, "cloud");
+  }
+};
+copy.onclick = async () => {
+  if (!local.link) return;
+  try {
+    await navigator.clipboard.writeText(local.link.secret);
+    copy.textContent = "Copied · paste on your other device";
+    setTimeout(() => copy.textContent = "Copy sync key", 5000);
+  } catch {
+    result.textContent = "Clipboard unavailable. Use your saved sync key file.";
+  }
+};
+
+async function changeLibrary(next: Index | null, unlink = false) {
+  if (busy) return;
+  busy = true;
+  updateControls();
+  try {
+    const link = !unlink && next && local.link ? { ...local.link, pending: true } : null;
+    const saved = await writeLocal(db, local, next, link);
+    problem = "";
+    conflict = null;
+    if (next !== local.library) {
+      history.replaceState(null, "", location.pathname);
+      search.value = "";
+      position = 0;
+      scrollTo(0, 0);
+    }
+    display(saved);
+    if (!unlink) dialog.close();
+  } catch {
+    openData();
+    result.textContent = "Could not update local storage. Check free space and reopen xado.";
+    return;
+  } finally {
+    busy = false;
+    updateControls();
+  }
+  void synchronize();
+}
+
+disconnect.onclick = () => {
+  if (
+    confirm("Stop syncing on this device? Local cards and the encrypted server copy will remain.")
+  ) {
+    void changeLibrary(local.library, true);
+  }
+};
 
 upload.onchange = async () => {
   const file = upload.files?.[0];
@@ -235,31 +422,32 @@ upload.onchange = async () => {
   try {
     next = indexLibrary(JSON.parse(await file.text()));
   } catch {
+    openData();
     result.textContent = "Choose a valid xado-cards.json file. Your local data is unchanged.";
-    if (!dialog.open) dialog.showModal();
     return;
   }
+  const { library, link } = local;
   if (library && next.data.info.id !== library.data.info.id) {
     result.textContent =
       "This file belongs to a different library. Back up and remove the current copy first.";
     return;
   }
   if (
-    library &&
-    !confirm(
-      `Replace the local copy with ${next.cards.size} cards from ${
-        date.format(Date.parse(next.data.info.created))
-      }?`,
+    (library || link) && !confirm(
+      "Import " + next.cards.size + " cards from " +
+        date.format(Date.parse(next.data.info.created)) +
+        " and replace this library?" +
+        (link ? " This change will sync to your other devices." : ""),
     )
   ) return;
   await changeLibrary(next);
 };
 
 save.onclick = () => {
-  if (!library) return;
+  if (!local.library) return;
   const link = node("a");
   link.href = URL.createObjectURL(
-    new Blob([JSON.stringify(library.data)], { type: "application/json" }),
+    new Blob([JSON.stringify(local.library.data)], { type: "application/json" }),
   );
   link.download = "xado-cards-backup.json";
   link.click();
@@ -267,7 +455,11 @@ save.onclick = () => {
 };
 
 remove.onclick = () => {
-  if (confirm("Remove all cards from this app on this device? Keep a backup to restore them.")) {
+  if (
+    confirm(
+      "Disconnect and remove all local cards? Keep a backup. Other devices won’t be affected.",
+    )
+  ) {
     void changeLibrary(null);
   }
 };
@@ -276,11 +468,19 @@ async function main() {
   void startOffline();
   try {
     db = await openLibrary();
-    await reloadLibrary();
+    display(await loadLocal(db));
   } catch {
     element("loading").textContent =
       "Could not open your local database. Check website storage and reopen xado.";
+    return;
   }
+  function refresh() {
+    if (!document.hidden && navigator.onLine !== false) void synchronize();
+  }
+  globalThis.addEventListener("online", refresh);
+  document.addEventListener("visibilitychange", refresh);
+  setInterval(refresh, 60000);
+  refresh();
 }
 
 void main();

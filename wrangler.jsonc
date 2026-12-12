@@ -1,7 +1,17 @@
 {
   "name": "xado",
+  "main": "worker/index.js",
   "compatibility_date": "2026-12-08",
-  "observability": { "enabled": true },
+  "observability": { "enabled": false },
   "build": { "command": "npx --yes deno@2.9.2 task test" },
-  "assets": { "directory": "./dist" }
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "LIBRARIES", "class_name": "XadoLibrary" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["XadoLibrary"] }],
+  "vars": { "SYNC_VERIFIER": "802f2ecfefde789b65d5e01af9752baac5677cf4c4bba8ef75ce0e6caefb6185" }
 }

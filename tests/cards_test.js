@@ -1,50 +1,8 @@
 import assert from "node:assert/strict";
-import { indexLibrary, replaceLibrary, score } from "../dist/storage.js";
+import { indexLibrary, loadLocal, openLibrary, score, writeLocal } from "../dist/storage.js";
 
-function fixture() {
-  return {
-    format: "xado-cards-v1",
-    info: {
-      id: "sample",
-      profile: "Example",
-      count: 2,
-      created: "2026-01-03T00:00:00Z",
-      root: "xado",
-      fields: { Priority: {} },
-    },
-    decks: [{ id: 1, name: "xado", parentId: null }, { id: 2, name: "xado::Child", parentId: 1 }],
-    cards: [1, 2].map((id) => ({
-      id: 100 + id,
-      nid: id,
-      did: 2,
-      odid: 0,
-      template: "Task",
-      mod: 123,
-      reviews: [],
-    })),
-    notes: [1, 2].map((id) => ({
-      id,
-      title: "Same",
-      fields: { Title: "Same", Notes: "<br>", ShowAfter: "" },
-      tags: [],
-      typeName: "active",
-      touches: id === 1 ? [86400000] : [],
-      ratings: { Priority: { source: 1, atExport: 2 } },
-    })),
-    states: [{
-      id: "Priority/1",
-      nid: 1,
-      field: "Priority",
-      state: {
-        baseline_mean: 3,
-        freshness_independent: false,
-        decay_weights_mean: [1, 0, 0, 0, 0],
-        decay_timescales_days: [1, 2, 3, 4, 5],
-        last_rated: null,
-      },
-    }],
-  };
-}
+import { database } from "./indexed_db.js";
+import { fixture } from "./fixture.js";
 
 Deno.test("duplicate titles stay distinct, inherited scores use the representative's age", () => {
   const lib = indexLibrary(JSON.parse(JSON.stringify(fixture())));
@@ -80,32 +38,30 @@ Deno.test("reject broken snapshots before starting a database write", () => {
   }
 });
 
-Deno.test("abort before clearing any store if the current library has changed", async () => {
-  const first = indexLibrary(fixture());
-  const other = indexLibrary(fixture());
-  other.data.info.id = "other";
-  let cleared = false;
-  const db = {
-    transaction() {
-      const store = {
-        getAll() {
-          const read = { result: [first.data.info] };
-          queueMicrotask(() => read.onsuccess());
-          return read;
-        },
-        clear() {
-          cleared = true;
-        },
-      };
-      return {
-        objectStore: () => store,
-        abort() {
-          this.onabort();
-        },
-      };
-    },
-  };
-  await assert.rejects(replaceLibrary(db, other, first), /Library changed/);
-  await assert.rejects(replaceLibrary(db, null, other), /Library changed/);
-  assert.equal(cleared, false);
+Deno.test("upgrade a v1 import, reject stale writes, keep secrets out of backups", async () => {
+  const original = fixture();
+  const { info, cards, notes, decks, states } = original;
+  globalThis.indexedDB = database({ info: [info], cards, notes, decks, states });
+  try {
+    const db = await openLibrary();
+    const before = await loadLocal(db);
+    assert.deepEqual(before.library.data, original);
+    assert.equal(before.link, null);
+    const link = { secret: "private", checked: 1, revision: 1, pending: false };
+    const after = await writeLocal(db, before, before.library, link);
+    assert.equal(await loadLocal(db, after), after);
+    await assert.rejects(writeLocal(db, before, null, null), /Library changed/);
+    const other = indexLibrary(fixture());
+    other.data.info.id = "other";
+    await assert.rejects(writeLocal(db, after, other, null), /Library changed/);
+    const restored = await loadLocal(db);
+    assert.deepEqual(restored.library.data, original);
+    assert.deepEqual(restored.link, link);
+    await writeLocal(db, restored, null, null);
+    const empty = await loadLocal(db);
+    assert.equal(empty.library, null);
+    assert.equal(empty.link, null);
+  } finally {
+    delete globalThis.indexedDB;
+  }
 });

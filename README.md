@@ -2,20 +2,45 @@
 
 This version is read-only. It displays the title and creation date of each card, newest first. Tap a row to see the original fields, deck, tags, card and note IDs, review records and fitted continuous parameters. **All cards** returns to the same position. Use **Search titles** or tap **Created** to change the order.
 
-## Import your cards once on each device
+## Connect the Mac and iPhone
 
-1. After updating, open xado from the Dock or Home Screen. Use the installed app for the import. Opening the site in a Safari tab can give you a separate database.
-2. On your Mac, run `open -R "$HOME/Documents/xado/private/xado-cards.json"` to reveal the data file. In xado choose **Import cards** and select that file. In the file chooser, **Command-Shift-G** lets you enter `~/Documents/xado/private/`.
-3. On your iPhone, use a private copy of the same file. If your Documents folder already syncs to iCloud Drive, find it in **Files → iCloud Drive → Documents → xado → private**. Otherwise transfer the file to your own phone by AirDrop and save it to Files. Open the Home Screen app, tap **Import cards** and select the file.
-4. Wait for the list and **Ready offline**. Check the count on each device and open a card. Quit the app, go offline, restart the device, then reopen it and check that the card and its details are still there.
+Use the installed apps for [xado.hjgiles001.workers.dev](https://xado.hjgiles001.workers.dev/). Start with the Mac app that already shows your cards. Leave that app installed and keep the original backup. A Safari tab or a localhost preview can have separate storage.
 
-The file is a plain JSON backup containing personal information. Keep it private. The app reads it on your device and writes separate records into IndexedDB. You can test the import with the network disconnected once **Ready offline** appears. There is no card upload endpoint and no automatic data sync yet. Anyone who can open your unlocked app or read the file can see the data.
+1. **Publish the update once.** Run the following in Terminal, then wait for Cloudflare’s **xado** deployment to succeed.
+
+   ```sh
+   git -C "$HOME/Documents/xado/web" push origin main
+   ```
+
+2. **Mac.** Reopen xado online. Click the database icon in the top right. If you still see **Local data** instead of **Data & sync**, give it a moment to update and reopen it. Check the card count. Copy the private key with this command.
+
+   ```sh
+   pbcopy < "$HOME/Documents/xado/private/xado-sync-key.txt"
+   ```
+
+   Paste it into **Private sync** and click **Enable sync**. Wait for **Last synced**. This sends the first encrypted copy to your Cloudflare Worker.
+3. **iPhone.** Open xado from the Home Screen while online and tap **Sync from another device**. On the Mac click **Copy sync key**. Immediately paste into the iPhone key field using [Apple Universal Clipboard](https://support.apple.com/en-us/102430) and tap **Enable sync**. If clipboard sharing is unavailable, transfer the key privately to your own phone, for example by AirDrop. A phone that already has cards can use the database icon instead.
+4. **Verify.** Compare **Cards here** on both devices. Tap **Done** and open a familiar card. Wait for **Ready offline**. Quit xado, turn off all network connections including Wi-Fi, restart the device and open xado from its icon. Check the same card and its details. Reconnect and tap **Sync now** to check the timestamp.
+
+Keep the key file private and save a recovery copy in a password manager. Anyone with this key can read and replace the synced library. Paste it only in your own trusted xado app. A connected device remembers the key in IndexedDB and can copy it again. The app cannot recover a lost key from the server.
+
+### How changes move
+
+After setup, xado checks on launch, on returning to the foreground, when reconnecting and every minute while visible. A new file import is saved locally first, then syncs automatically. The other device can be off at the time. Open it online later to catch up. A device with no cards only downloads. **Sync now** checks immediately. The database icon has an amber outline if sync needs attention.
+
+The current read-only browser syncs the entire library when it changes. Changes in Anki still require a fresh export and import into one connected app. If both devices imported different copies independently, sync pauses. Save a backup on each device, compare the counts and snapshot dates, then choose **Use synced copy** to replace this device’s data or **Keep this device’s copy** to replace the shared version. The app checks for newer changes before either choice. It will refuse to replace a different library ID.
 
 ## Local data and backups
 
-Tap the database icon or offline indicator to open **Local data**. **Save backup** exports a snapshot. **Import cards** also restores backups. A replacement requires confirmation, and all tables are replaced in one transaction. The app rejects a different library ID while your current library is present. **Remove local copy** clears only the current app’s library. Back up first.
+Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with all the cards and no sync key. Keep backups private and separate from the key. **Import cards** restores a backup. A replacement requires confirmation and syncs to other linked devices. To view a backup separately, disconnect that device first.
 
-**Ready offline** checks the installed app files. **Persistent** means the browser granted additional storage protection. **Best effort** means the browser can reclaim space. Clearing website data can erase the local copy. Keep a backup regardless of storage status. [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/)
+**Disconnect this device** clears the saved key and stops sync here. **Remove local copy** also erases this device’s cards. Both leave the encrypted server copy and other devices alone. Disconnecting does not revoke other copies of the key. The server holds the latest snapshot, so keep independent backups.
+
+**Ready offline** checks the installed app files. **Persistent** means the browser granted additional storage protection. **Best effort** means the browser can reclaim space. Clearing website data can erase the local copy. Anyone with access to the unlocked app can see local data. [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/)
+
+### First import or local-only use
+
+If the Mac already has your cards, skip this step. Otherwise, run `open -R "$HOME/Documents/xado/private/xado-cards.json"` in Terminal, then select **Import cards** in the installed Mac app. In the file chooser, **Command-Shift-G** lets you enter `~/Documents/xado/private/`. If the only copy is in a local preview, use **Save backup** there first and import it into the hosted app. You can keep using xado offline without enabling sync.
 
 ## Refresh the snapshot from Anki
 
@@ -29,13 +54,23 @@ This reads the local **User 1** collection and Xado’s model files. It does not
 
 The exporter uses the existing tournament layout and format-18 per-note model states, including decay weights, covariance, original scores, source note IDs and timestamps. Touches combine linked Anki reviews and available Pythonista touch logs. Inherited scores use the representative’s touch age. An untouched note uses seven days. An inapplicable parameter is **N/A**, and a missing fit is **Unrated**. The full cross-card training matrix and media binaries are outside this card browser.
 
-Each export atomically replaces `private/xado-cards.json`. Keep `private/user_1.id` with it so later exports retain the same library ID. The private directory sits outside the Git repository, web build and service worker cache. If you need an older snapshot, copy it before regenerating. Import a new snapshot on each device to update its copy.
+Each export atomically replaces `private/xado-cards.json`. Keep `private/user_1.id` with it so later exports retain the same library ID. The private directory sits outside the Git repository, web build and service worker cache. If you need an older snapshot, copy it before regenerating. Import the new snapshot on one connected device.
 
-## Design for future editing and sync
+## Sync design
 
-The IndexedDB stores are `info`, `cards`, `notes`, `decks` and `states`. Each card references its note and deck. Fitted states are keyed by field and note ID. The stable library ID identifies a dataset across devices. It is not a credential.
+IndexedDB version 2 preserves the original `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each import or download commits the library and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
-For a future editable version, save each local edit and a pending change together in an IndexedDB transaction. Give each change a unique ID and a base revision. On reconnect, an authenticated service can accept changes once, authorize ownership from the signed-in account, and send only changes since the device’s last acknowledged revision. Preserve deletions and conflicting edits until all clients can reconcile them. Keep that service and its private database separate from public code deployments. No remote database or account was provisioned for this version.
+This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
+
+The Worker routes `/api/sync` to one [SQLite-backed Durable Object](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) configured by `wrangler.jsonc`. Deployment supplies the binding and migration. The server only accepts writes based on the current revision. Unchanged reads return no payload. The app limit is 4 MiB per encrypted snapshot. The service worker only caches app assets.
+
+The Mac key is already provisioned. To verify that it matches the configured verifier, run this in `web/` with Deno installed.
+
+```sh
+deno run --allow-read=../private,wrangler.jsonc --allow-write=../private,wrangler.jsonc tools/provision_sync.ts
+```
+
+The tool generates a key only for a fresh deployment with a blank verifier and no key file. Changing the verifier selects a different server library. Keep the existing configuration across releases.
 
 ## Install on both devices
 
@@ -57,7 +92,7 @@ The production Worker is [xado](https://xado.hjgiles001.workers.dev/). To releas
 git -C "$HOME/Documents/xado/web" push origin main
 ```
 
-Cloudflare watches `main`. In [Workers & Pages](https://dash.cloudflare.com/), select **xado → Settings → Build**. Use the repository root, leave the separate build command blank and keep the deploy command set to `npx wrangler deploy`. The [Wrangler custom build](https://developers.cloudflare.com/workers/wrangler/custom-builds/) in `wrangler.jsonc` runs `npx --yes deno@2.9.2 task test`. This compiles the TypeScript, generates the service worker and runs the tests before Wrangler publishes `dist/`.
+Cloudflare watches `main`. In [Workers & Pages](https://dash.cloudflare.com/), select **xado → Settings → Build**. Use the repository root, leave the separate build command blank and keep the deploy command set to `npx wrangler deploy`. The [Wrangler custom build](https://developers.cloudflare.com/workers/wrangler/custom-builds/) in `wrangler.jsonc` runs `npx --yes deno@2.9.2 task test`. This compiles the TypeScript, generates the service worker and runs the tests before Wrangler publishes the Worker and `dist/` assets.
 
 Check the deployment log for the test results and an assets path ending in `/dist`. Publishing `src/` directly leaves out `app.js`, `storage.js` and the service worker's cache configuration. Keep the checked-in Wrangler configuration if Cloudflare offers an auto-generated change pointing to `src`.
 
@@ -69,7 +104,7 @@ For development, run `deno task build` in `~/Documents/xado/web` to generate `di
 python3 -m http.server 8787 --bind 127.0.0.1 --directory "$HOME/Documents/xado/web/dist"
 ```
 
-Leave Terminal open and visit [http://127.0.0.1:8787/](http://127.0.0.1:8787/). Wait for **Ready offline** on the card screen. Tap the status to see the test ID. Press **Control-C** in Terminal to stop the server, then revisit the same address in the same browser to check offline access. The local preview has a separate database. Import your file there only if you want another copy.
+Leave Terminal open and visit [http://127.0.0.1:8787/](http://127.0.0.1:8787/). Wait for **Ready offline** on the card screen. Press **Control-C** in Terminal to stop the server, then revisit the same address in the same browser to check offline access. The local preview has a separate database and the Python server cannot run the sync endpoint. Use the hosted app to test sync.
 
 ### If the page returns 404
 
@@ -77,9 +112,9 @@ Python resolves `--directory` relative to the folder where you started it. From 
 
 ## Development
 
-Edit `src/`. The welcome screen uses TypeScript, CSS, local SVG and PNG assets, and a service worker. The Deno build has no third-party packages. From this directory on the Mac, run
+The browser app in `src/` uses TypeScript, CSS, local SVG and PNG assets, and a service worker. The sync endpoint lives in `worker/index.js`. The Deno build has no third-party packages. From this directory on the Mac, run
 
 - `deno task start` to type-check, build and serve the local preview.
-- `deno task test` to rebuild and exercise the generated worker with Deno Cache Storage, a simulated network and service worker events, plus backup validation. Run the device checklist as well.
+- `deno task test` to rebuild and test offline caching, backup validation, the IndexedDB upgrade, encrypted transfers, conflicts and retries against in-memory SQLite. Run the device checklist as well.
 
-The build hashes the app files into the service worker revision. Installed copies check for updates on launch, returning to the foreground and reconnecting. A complete download activates automatically. A failed update leaves the previous version usable. There is no task migration or cross-device data transfer yet.
+The build hashes the app files into the service worker revision. Installed copies check for updates on launch, returning to the foreground and reconnecting. A complete download activates automatically. A failed update leaves the previous version usable.

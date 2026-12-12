@@ -158,7 +158,21 @@ dialog button, .primary {
   border-radius: .8rem; background: #eff4fc; color: var(--blue);
 }
 .primary { background: var(--blue); color: white; }
-#first { margin: 1.5rem auto; max-width: 13rem; }
+#join { margin: 1.5rem auto .3rem; max-width: 17rem; }
+#first, #disconnect, #cancel-link { color: var(--blue); background: transparent; }
+#manage[data-warning=true] { box-shadow: inset 0 0 0 2px #d78726; }
+#sync { padding: 1rem 0; margin: .35rem 0; border-block: 1px solid var(--line); }
+#sync h3 { margin: 0; font-size: 1.02rem; }
+#sync p { margin: .45rem 0; }
+#sync[data-state=warning] #sync-state { color: #a54420; }
+#sync[data-state=synced] #sync-state { color: #097852; }
+#key {
+  width: 100%; padding: .77rem; margin-top: .4rem;
+  border: 1px solid #ccd9ec; border-radius: .8rem;
+}
+#key:focus { outline: 2px solid var(--blue); }
+#disconnect, #cancel-link { margin: .25rem 0 -.5rem; font-size: .92rem; }
+dialog summary { padding-block: .85rem; font-weight: 550; }
 #remove { background: none; color: #b33b40; }
 #result { color: #a54420; }
 #result:empty { display: none; }

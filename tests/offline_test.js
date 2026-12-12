@@ -41,10 +41,10 @@ function worker(fetchFile, script = source) {
       });
       return result;
     },
-    request(path) {
+    request(path, method = "GET") {
       let response;
       handlers.fetch({
-        request: new Request(new URL(path, root)),
+        request: new Request(new URL(path, root), { method }),
         respondWith: (p) => response = p,
       });
       return response;
@@ -79,6 +79,8 @@ Deno.test("offline restart, missing file, repair and interrupted update", async 
     assert.match(await (await cold.request("/?launch=1")).text(), /id="rows"/);
     assert.equal(cold.request("https://other.test/"), undefined);
     assert.equal(cold.request("/something-else"), undefined);
+    assert.equal(cold.request("/api/sync"), undefined);
+    assert.equal(cold.request("/api/sync", "PUT"), undefined);
 
     await (await store.open(cache)).delete(root + "plane.svg");
     assert.equal(await cold.ready(), false);

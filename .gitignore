@@ -13,3 +13,4 @@ xado-cards*.json
 *.apkg
 *_model.json
 __pycache__/
+xado-sync-key*.txt
