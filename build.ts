@@ -8,12 +8,15 @@ const files = [
   "app.ts",
   "offline.ts",
   "storage.ts",
+  "tree.ts",
   "sync.ts",
   "manifest.webmanifest",
   "icon-180.png",
   "icon-192.png",
   "icon-512.png",
   "plane.svg",
+  "folder.svg",
+  "cards.svg",
   "sky.svg",
 ];
 const sw = await Deno.readTextFile("src/sw.js");

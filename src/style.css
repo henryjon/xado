@@ -57,12 +57,73 @@ header {
 #status[data-state=ready]::before { background: #13a477; box-shadow: 0 0 0 4px #e6f8f3; }
 #status[data-state=error]::before { background: #d78726; }
 #manage { width: 44px; border-radius: 50%; background: #eff4fc; display: grid; place-items: center; }
+#home {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(.85rem, 3vw, 1.45rem);
+  width: min(100%, 28rem);
+  margin-inline: auto;
+  min-height: calc(85svh - var(--bar));
+  align-content: center;
+  padding-block: 1.5rem;
+}
+#home button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(.7rem, 3vw, 1.2rem);
+  min-height: clamp(8.5rem, 42vw, 12rem);
+  padding: 1rem .5rem;
+  border-radius: 1.4rem;
+  font-size: clamp(1.2rem, 5vw, 1.45rem);
+  font-weight: 650;
+  letter-spacing: -.03em;
+  box-shadow: 0 7px 22px #243f6f09, 0 2px 4px #243f6f04;
+}
+#home img {
+  width: clamp(3.7rem, 18vw, 5rem);
+  height: auto;
+  filter: drop-shadow(0 4px 4px #25437817);
+}
+#path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-top: 1rem;
+  color: var(--blue);
+}
+#path button {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: .8rem;
+  overflow-wrap: anywhere;
+  font-size: .95rem;
+}
+#path button::before, .folder::after {
+  content: "";
+  width: .4rem;
+  height: .4rem;
+  border: solid currentColor;
+  border-width: 1.6px 1.6px 0 0;
+  transform: rotate(45deg);
+  flex-shrink: 0;
+  color: #8091ac;
+}
+#path button::before { margin-right: .8rem; }
+#path button:first-child::before {
+  transform: rotate(-135deg);
+  color: inherit;
+  margin: 0 .45rem 0 .2rem;
+}
 #empty, #loading, #none { text-align: center; padding-block: 3rem; }
 #empty { padding-top: clamp(3rem, 20vh, 12rem); }
 #empty img { margin-bottom: 1.3rem; filter: drop-shadow(0 10px 10px #2764cd25); }
 h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); letter-spacing: -.045em; line-height: 1.18; }
 .heading, .columns { justify-content: space-between; }
-.heading { padding: 2.6rem 0 1.4rem; gap: 1rem; flex-wrap: wrap; }
+#heading { outline: none; overflow-wrap: anywhere; }
+.heading { padding: .4rem 0 1.4rem; gap: 1rem; flex-wrap: wrap; }
 #count {
   font-size: .93rem;
   color: #2555ae;
@@ -91,6 +152,7 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
 }
 .columns, .row { padding-inline: 1.45rem; gap: 1rem; }
 .columns {
+  min-height: 44px;
   position: sticky;
   top: var(--bar);
   background: #f9fbfe;
@@ -115,7 +177,13 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
   contain-intrinsic-block-size: auto 2rem;
 }
 .row:last-child { border-radius: 0 0 1rem 1rem; }
+.row img { flex-shrink: 0; }
+.row small { font-size: .875rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.folder { font-weight: 600; }
+.folder::after { margin-left: -.3rem; margin-right: .25rem; }
 .row span {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -126,7 +194,8 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
 time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 @media (hover:hover) {
   .row:hover, #manage:hover { background: #edf4ff; color: #144fca; }
-  summary:hover, #back:hover { text-decoration: underline; }
+  #home button:hover { border-color: #c1d8ff; color: var(--blue); box-shadow: 0 8px 24px #204b9d12; }
+  summary:hover, #back:hover, #path button:hover { text-decoration: underline; }
 }
 #back { margin: 1.1rem 0 .65rem; color: var(--blue); }
 #title { overflow-wrap: anywhere; outline: none; }
@@ -182,10 +251,11 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .brand { font-size: 1.44rem; }
   .brand img { width: 32px; }
   .frame { padding-inline: max(.9rem, env(safe-area-inset-left)) max(.9rem, env(safe-area-inset-right)); }
-  .heading { padding-block: 1.45rem 1rem; }
+  #path { padding-top: .55rem; }
+  .heading { padding-block: .25rem 1rem; }
   .search { width: 100%; }
   .row, .columns { padding-inline: .9rem; gap: .65rem; }
-  time { font-size: .79rem; }
+  time, .row small { font-size: .79rem; }
   #metadata { grid-template-columns: minmax(0, 1fr); }
   #metadata section { padding: 1rem; }
   dl > div { grid-template-columns: 5.6rem minmax(0, 1fr); font-size: .94rem; }

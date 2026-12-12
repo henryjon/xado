@@ -2,6 +2,8 @@ import { indexLibrary, loadLocal, openLibrary, score, writeLocal } from "./stora
 import type { Card, Index, Link, Local } from "./storage.ts";
 import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
+import { buildTree } from "./tree.ts";
+import type { Folder } from "./tree.ts";
 import { startOffline } from "./offline.ts";
 
 function element<T extends HTMLElement = HTMLElement>(id: string) {
@@ -29,27 +31,64 @@ const timestamp = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeSt
 let db: IDBDatabase;
 let local: Local;
 let descending = true;
-let lastRow: HTMLButtonElement | null = null;
-let position = 0;
+let tree: ReturnType<typeof buildTree> | null = null;
+let folder: Folder | undefined;
+let renderedList = "";
+const positions = new Map<string, {
+  y: number;
+  row?: string;
+  query: string;
+  descending: boolean;
+}>();
+
+function icon(kind: "folder" | "cards") {
+  const image = node("img");
+  image.src = "./" + kind + ".svg";
+  image.alt = kind === "folder" ? "Deck" : "Card";
+  image.width = 26;
+  image.height = 24;
+  return image;
+}
 
 function renderList() {
   const library = local?.library;
   if (!library) return;
-  const { cards, notes } = library;
   const query = search.value.trim().toLocaleLowerCase();
-  const filtered = [...cards.values()].filter((c) =>
-    (notes.get(c.nid)!.title || "Untitled").toLocaleLowerCase().includes(query)
-  );
-  filtered.sort((a, b) => descending ? b.id - a.id : a.id - b.id);
-  element("count").textContent = filtered.length.toLocaleString();
-  element("none").hidden = filtered.length > 0;
+  const matches = (name: string) => name.toLocaleLowerCase().includes(query);
+  const title = (card: Card) => library.notes.get(card.nid)!.title || "Untitled";
+  const folders = folder?.children.filter((child) => matches(child.name)) ?? [];
+  const cards = (folder?.cards ?? library.data.cards).filter((card) => matches(title(card)));
+  cards.sort((a, b) => descending ? b.id - a.id : a.id - b.id);
+
+  element("count").textContent = cards.length.toLocaleString();
+  element("count").hidden = !!folder;
+  element("sort").textContent = descending ? "Created ↓" : "Created ↑";
+  element("sort").hidden = !!folder && !folder.cards.length;
+  const none = element("none");
+  none.hidden = cards.length + folders.length > 0;
+  none.textContent = !folder
+    ? "No matching titles"
+    : query
+    ? "No matching decks or cards"
+    : "This deck is empty.";
+
   const fragment = document.createDocumentFragment();
-  for (const card of filtered) {
+  for (const child of folders) {
+    const button = node("button", undefined, "row folder");
+    button.id = "deck-" + child.id;
+    button.dataset.deck = String(child.id);
+    const count = child.total.toLocaleString() + (child.total === 1 ? " card" : " cards");
+    button.append(icon("folder"), node("span", child.name), node("small", count));
+    fragment.append(button);
+  }
+  for (const card of cards) {
     const button = node("button", undefined, "row");
+    button.id = "card-" + card.id;
     button.dataset.id = String(card.id);
     const time = node("time", date.format(card.id));
     time.dateTime = new Date(card.id).toISOString();
-    button.append(node("span", notes.get(card.nid)!.title || "Untitled"), time);
+    if (folder) button.append(icon("cards"));
+    button.append(node("span", title(card)), time);
     fragment.append(button);
   }
   rows.replaceChildren(fragment);
@@ -148,46 +187,120 @@ function renderCard(card: Card, index: Index) {
   element("metadata").replaceChildren(overview, ratings, extra);
 }
 
+function folderRoute(deck: Folder) {
+  return deck.parent ? "#tree/" + deck.id : "#tree";
+}
+
+function folderAt(route: string) {
+  if (route === "#tree") return tree?.root;
+  const match = route.match(/^#tree\/(\d+)$/);
+  return match ? tree?.byId.get(Number(match[1])) : undefined;
+}
+
+// Browser history holds only route IDs. Search terms stay in memory.
+function trail(): string[] {
+  return history.state?.trail ?? [];
+}
+
+function rememberList(row?: string) {
+  if (element("list").hidden) return;
+  positions.set(renderedList, { y: scrollY, row, query: search.value, descending });
+}
+
+function openPage(route: string, row?: string) {
+  rememberList(row);
+  positions.delete(route);
+  history.pushState({ trail: [...trail(), location.hash] }, "", route);
+  navigate();
+}
+
+function backTo(route: string) {
+  const previous = trail().lastIndexOf(route);
+  if (previous >= 0) {
+    history.go(previous - trail().length);
+  } else {
+    // A directly opened card or deck has no parent in this tab's history.
+    history.replaceState(null, "", route || location.pathname);
+    navigate();
+  }
+}
+
+function showPath(current?: Folder) {
+  const path = element("path");
+  const home = node("button", "Home");
+  home.onclick = () => backTo("");
+  path.replaceChildren(home);
+  const parents: Folder[] = [];
+  for (let parent = current?.parent; parent; parent = parent.parent) parents.push(parent);
+  for (const parent of parents.reverse()) {
+    const button = node("button", parent.name);
+    button.onclick = () => backTo(folderRoute(parent));
+    path.append(button);
+  }
+}
+
 function navigate() {
-  const library = local?.library;
-  const id = Number(location.hash.match(/^#card\/(\d+)$/)?.[1]);
-  const selected = library?.cards.get(id);
-  element("detail").hidden = !selected;
-  element("list").hidden = !library || !!selected;
-  element("empty").hidden = !!library;
-  if (selected && library) {
-    renderCard(selected, library);
+  if (!local) return;
+  const { library } = local;
+  const route = location.hash;
+  const card = library?.cards.get(Number(route.match(/^#card\/(\d+)$/)?.[1]));
+  const browsing = !card && (route === "#browse" || /^#tree(?:\/\d+)?$/.test(route));
+  element("home").hidden = browsing || !!card;
+  element("empty").hidden = !browsing || !!library;
+  element("list").hidden = !browsing || !library;
+  element("path").hidden = !browsing;
+  element("detail").hidden = !card;
+  element("metadata").replaceChildren();
+  element("title").textContent = "";
+
+  if (card && library) {
+    const origin = folderAt(trail().at(-1) ?? "");
+    const back = element("back");
+    back.textContent = "‹  " + (origin?.name ?? "All cards");
+    back.onclick = () => backTo(origin ? folderRoute(origin) : "#browse");
+    renderCard(card, library);
     scrollTo(0, 0);
     element("title").focus({ preventScroll: true });
-  } else {
-    element("metadata").replaceChildren();
-    element("title").textContent = "";
-    scrollTo(0, position);
-    if (lastRow?.isConnected) lastRow.focus({ preventScroll: true });
+    return;
   }
+
+  if (!browsing || !library) {
+    if (browsing) showPath();
+    scrollTo(0, 0);
+    return;
+  }
+
+  folder = folderAt(route) ?? (route.startsWith("#tree") ? tree?.root : undefined);
+  showPath(folder);
+  const saved = positions.get(route);
+  if (renderedList !== route || !saved) {
+    renderedList = route;
+    element("list-title").textContent = folder?.name ?? "All cards";
+    element("column-title").textContent = folder ? "Name" : "Title";
+    search.placeholder = folder ? "Search this deck" : "Search titles";
+    search.setAttribute("aria-label", search.placeholder);
+    search.value = saved?.query ?? "";
+    descending = saved?.descending ?? true;
+    renderList();
+  }
+  scrollTo(0, saved?.y ?? 0);
+  const focus = saved?.row && document.getElementById(saved.row);
+  (focus || element("heading")).focus({ preventScroll: true });
 }
 
 history.scrollRestoration = "manual";
 globalThis.addEventListener("popstate", navigate);
+element("browse").onclick = () => openPage("#browse");
+element("tree").onclick = () => openPage("#tree");
 rows.onclick = (event) => {
   const button = (event.target as HTMLElement).closest("button");
   if (!button) return;
-  position = scrollY;
-  lastRow = button;
-  history.pushState({ fromList: true }, "", "#card/" + button.dataset.id);
-  navigate();
-};
-element("back").onclick = () => {
-  if (history.state?.fromList) history.back();
-  else {
-    history.replaceState(null, "", location.pathname);
-    navigate();
-  }
+  const { deck, id } = button.dataset;
+  openPage(deck ? "#tree/" + deck : "#card/" + id, button.id);
 };
 search.oninput = renderList;
 element("sort").onclick = () => {
   descending = !descending;
-  element("sort").textContent = descending ? "Created ↓" : "Created ↑";
   renderList();
   scrollTo(0, 0);
 };
@@ -269,10 +382,19 @@ function display(next: Local) {
     : "—";
   updateControls();
   if (!changed) return;
-  if (!element("list").hidden) position = scrollY;
-  lastRow = null;
+  if (library) rememberList();
+  else {
+    positions.clear();
+    search.value = "";
+    element("list-title").textContent = "";
+  }
+  element("path").replaceChildren();
+  element("back").onclick = null;
+  element("back").textContent = "";
+  renderedList = "";
+  folder = undefined;
+  tree = library ? buildTree(library) : null;
   rows.replaceChildren();
-  renderList();
   navigate();
 }
 
@@ -387,12 +509,7 @@ async function changeLibrary(next: Index | null, unlink = false) {
     const saved = await writeLocal(db, local, next, link);
     problem = "";
     conflict = null;
-    if (next !== local.library) {
-      history.replaceState(null, "", location.pathname);
-      search.value = "";
-      position = 0;
-      scrollTo(0, 0);
-    }
+    if (!next) history.replaceState(null, "", location.pathname);
     display(saved);
     if (!unlink) dialog.close();
   } catch {

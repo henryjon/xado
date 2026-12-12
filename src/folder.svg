@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="72" viewBox="0 0 80 72">
+  <defs>
+    <linearGradient id="tab" gradientUnits="userSpaceOnUse" x1="0" y1="8" x2="0" y2="64">
+      <stop offset="0%" stop-color="#ffb33b"/>
+      <stop offset="100%" stop-color="#cb6511"/>
+    </linearGradient>
+    <linearGradient id="cover" gradientUnits="userSpaceOnUse" x1="21" y1="27" x2="48" y2="64">
+      <stop offset="0%" stop-color="#ffda70"/>
+      <stop offset="100%" stop-color="#ffae22"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tab)" d="M4 16a8 8 0 0 1 8-8h14c6 0 7 8 13 8h29a8 8 0 0 1 8 8v32a8 8 0 0 1-8 8H12a8 8 0 0 1-8-8Z"/>
+  <rect x="10" y="21" width="60" height="28" rx="5" fill="#fff7e2"/>
+  <path fill="url(#cover)" stroke="#ed9b20" stroke-width=".8" d="M2 34q-.5-7 7-7h62q7.5 0 7 7l-3 23q-1 7-8 7H13q-7 0-8-7Z"/>
+  <path fill="none" d="M8 28h64" stroke="#fff0a3" stroke-width="2" stroke-linecap="round"/>
+</svg>

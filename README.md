@@ -1,6 +1,11 @@
 # xado card browser
 
-This version is read-only. It displays the title and creation date of each card, newest first. Tap a row to see the original fields, deck, tags, card and note IDs, review records and fitted continuous parameters. **All cards** returns to the same position. Use **Search titles** or tap **Created** to change the order.
+Choose **Browse** or **Tree** on the home screen. Both work offline and open the same read-only card details.
+
+- **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.
+- **Tree** starts inside `xado`. Gold folders are subdecks, sorted by name. Their counts include all cards in nested decks. Blue card icons mark cards stored directly in the open deck. **Search this deck** filters the visible folder names and card titles. Use the path above the list to jump to a parent deck or **Home**.
+
+Tap a card to see its original fields, deck, tags, IDs, review records and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
 
 ## Connect the Mac and iPhone
 
@@ -19,8 +24,8 @@ Use the installed apps for [xado.hjgiles001.workers.dev](https://xado.hjgiles001
    ```
 
    Paste it into **Private sync** and click **Enable sync**. Wait for **Last synced**. This sends the first encrypted copy to your Cloudflare Worker.
-3. **iPhone.** Open xado from the Home Screen while online and tap **Sync from another device**. On the Mac click **Copy sync key**. Immediately paste into the iPhone key field using [Apple Universal Clipboard](https://support.apple.com/en-us/102430) and tap **Enable sync**. If clipboard sharing is unavailable, transfer the key privately to your own phone, for example by AirDrop. A phone that already has cards can use the database icon instead.
-4. **Verify.** Compare **Cards here** on both devices. Tap **Done** and open a familiar card. Wait for **Ready offline**. Quit xado, turn off all network connections including Wi-Fi, restart the device and open xado from its icon. Check the same card and its details. Reconnect and tap **Sync now** to check the timestamp.
+3. **iPhone.** Open xado from the Home Screen while online and tap **Browse → Sync from another device**. On the Mac click **Copy sync key**. Immediately paste into the iPhone key field using [Apple Universal Clipboard](https://support.apple.com/en-us/102430) and tap **Enable sync**. If clipboard sharing is unavailable, transfer the key privately to your own phone, for example by AirDrop. A phone that already has cards can use the database icon instead.
+4. **Verify.** Compare **Cards here** on both devices. Tap **Done** and open a familiar card in **Browse**. Wait for **Ready offline**. Quit xado, turn off all network connections including Wi-Fi, restart the device and open xado from its icon. Check the same card and its details. Reconnect and tap **Sync now** to check the timestamp.
 
 Keep the key file private and save a recovery copy in a password manager. Anyone with this key can read and replace the synced library. Paste it only in your own trusted xado app. A connected device remembers the key in IndexedDB and can copy it again. The app cannot recover a lost key from the server.
 
@@ -40,7 +45,7 @@ Open the database icon → **Backups & local storage**. **Save backup** exports 
 
 ### First import or local-only use
 
-If the Mac already has your cards, skip this step. Otherwise, run `open -R "$HOME/Documents/xado/private/xado-cards.json"` in Terminal, then select **Import cards** in the installed Mac app. In the file chooser, **Command-Shift-G** lets you enter `~/Documents/xado/private/`. If the only copy is in a local preview, use **Save backup** there first and import it into the hosted app. You can keep using xado offline without enabling sync.
+If the Mac already has your cards, skip this step. Otherwise, run `open -R "$HOME/Documents/xado/private/xado-cards.json"` in Terminal, then select **Browse → Import cards** in the installed Mac app. In the file chooser, **Command-Shift-G** lets you enter `~/Documents/xado/private/`. If the only copy is in a local preview, use **Save backup** there first and import it into the hosted app. You can keep using xado offline without enabling sync.
 
 ## Refresh the snapshot from Anki
 

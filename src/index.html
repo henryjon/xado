@@ -33,6 +33,15 @@
     <main class="frame">
       <p id="loading" role="status">Opening your cards…</p>
       <noscript>Turn on JavaScript to open your cards.</noscript>
+      <nav id="home" aria-label="Home" hidden>
+        <button id="browse" class="paper">
+          <img src="./cards.svg" width="80" height="72" alt="">Browse
+        </button>
+        <button id="tree" class="paper">
+          <img src="./folder.svg" width="80" height="72" alt="">Tree
+        </button>
+      </nav>
+      <nav id="path" aria-label="Go back to" hidden></nav>
       <section id="empty" hidden>
         <img src="./plane.svg" alt="" width="104" height="86">
         <h1>Your cards</h1>
@@ -42,7 +51,7 @@
       </section>
       <section id="list" hidden>
         <div class="heading">
-          <h1>All cards <span id="count"></span></h1>
+          <h1 id="heading" tabindex="-1"><span id="list-title">All cards</span> <span id="count"></span></h1>
           <label class="search">
             <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true">
               <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
@@ -52,7 +61,7 @@
         </div>
         <div class="paper">
           <div class="columns">
-            <span>Title</span>
+            <span id="column-title">Title</span>
             <button id="sort" title="Change date order">Created ↓</button>
           </div>
           <div id="rows"></div>
