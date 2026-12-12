@@ -1,0 +1,7 @@
+{
+  "name": "xado",
+  "compatibility_date": "2026-12-08",
+  "observability": { "enabled": true },
+  "build": { "command": "npx --yes deno@2.9.2 task test" },
+  "assets": { "directory": "./dist" }
+}
