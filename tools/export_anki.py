@@ -1,4 +1,5 @@
 """Make a private snapshot for the Xado card browser. Never opens Anki for writing."""
+import csv
 import json
 import os
 import shutil
@@ -17,6 +18,8 @@ ROOT_DECK = "xado"
 WORKSPACE = Path(__file__).resolve().parents[2]
 LEGACY = WORKSPACE / "anki_implementation"
 PRIVATE = WORKSPACE / "private"
+HISTORY = LEGACY / "data" / "competition_history"
+RETIRED_FIELDS = ("Difficulty", "Concentration")
 ANKI = Path.home() / "Library/Application Support/Anki2" / PROFILE / "collection.anki2"
 ICLOUD = Path.home() / "Library/Mobile Documents/iCloud~com~omz-software~Pythonista3/Documents/anki/for_pythonista/data"
 
@@ -24,7 +27,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(LEGACY))
 from xado.for_pythonista import profiles, sample_by_priority as sampler
 from xado.for_pythonista.get_continuous_field import state_mean
-from xado.for_pythonista.parse_anki_scheduling_data import load_touch_times
+from xado.for_pythonista.parse_anki_scheduling_data import load_touch_records
 
 
 class PlainText(HTMLParser):
@@ -129,12 +132,105 @@ def read_collection(db):
     return decks, notes, cards
 
 
-def add_ratings(decks, notes, cards, now):
+def touches_for(notes, cards):
+    # The device ledger includes Anki reviews, plus direct touches and older
+    # notes no longer in the collection. Preserve the title saved at the time.
+    events = {}
+
+    def record(nid, at, title, source):
+        key = f"{nid}/{at}"
+        previous = events.get(key)
+        if previous and previous["source"] == "Anki":
+            source = "Anki"
+        if not title:
+            title = (previous or {}).get("title") or notes.get(nid, {}).get("title", "")
+        events[key] = dict(id=key, nid=nid, at=at, title=title, source=source)
+
+    for card in cards:
+        for review in card["reviews"]:
+            record(card["nid"], review["id"], "", "Anki")
+    data = profiles.user_data_dir(PROFILE)
+    for directory in (data, ICLOUD / data.name):
+        for nid, records in load_touch_records(directory / "touch_times.csv").items():
+            for at, title in records:
+                record(nid, at, title, "Pythonista")
+    return sorted(events.values(), key=lambda e: (e["at"], e["nid"]), reverse=True)
+
+
+def rows_for(path):
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        for row in csv.DictReader(file):
+            if row["username"] == PROFILE:
+                yield row
+
+
+def comparisons_for(notes, fields):
+    # Use the active files as authority. Earlier logs also hold retired
+    # fields, original titles and before/after ratings omitted by the models.
+    comparisons = {}
+    titles = {nid: note["title"] for nid, note in notes.items()}
+    for field in dict.fromkeys([*fields, *RETIRED_FIELDS]):
+        known = {}
+        if field in fields:
+            model = sampler.load_model(field=field, username=PROFILE)
+            known = {int(key): state.get("title", "") for key, state in model["cards"].items()}
+            titles.update({nid: title for nid, title in known.items() if title and nid not in titles})
+        active = HISTORY / f"{field}_competitions.csv"
+        original = HISTORY / f"{field}.csv"
+        archived = sorted(HISTORY.glob(f"{field}_competitions.before_*.csv"), reverse=True)
+        archived += sorted(HISTORY.glob(f"{field}Params2.before_*.csv"), reverse=True)
+        for path in [active, *archived, original]:
+            if not path.is_file():
+                if path == active and field in fields:
+                    raise FileNotFoundError(f"Missing comparison history for {field}")
+                continue
+            seen = set()
+            for row in rows_for(path):
+                legacy = path == original
+                when = datetime.fromisoformat(row["timestamp"])
+                if when.utcoffset() is None:
+                    raise ValueError(f"Missing time zone in {path.name}")
+                at = round(when.timestamp() * 1000)
+
+                def participant(side):
+                    nid = int(row[side + "_note_id"])
+                    days = row.get(side + "_days_since_touch", "NA")
+                    title = row.get(side + "_title") or known.get(nid) or titles.get(nid, "")
+                    return dict(nid=nid, title=title, days=None if days == "NA" else float(days))
+
+                first = participant("higher" if legacy else "first")
+                second = participant("lower" if legacy else "second")
+                key = f"{field}/{at}/{first['nid']}/{second['nid']}"
+                if key in seen:
+                    raise ValueError(f"Ambiguous comparison in {path.name}")
+                seen.add(key)
+                outcome = "first" if row["outcome"] == "decisive" else row["outcome"]
+                item = comparisons.setdefault(key, dict(
+                    id=key, at=at, timestamp=row["timestamp"], field=field,
+                    first=first, second=second, outcome=outcome, archived=path != active,
+                ))
+                if legacy:
+                    # Preserve original titles and all legacy model diagnostics.
+                    item["legacy"] = {k: v for k, v in row.items() if k.startswith(("higher_", "lower_"))}
+                    for side, participant_data in [("first", first), ("second", second)]:
+                        if participant_data["title"]:
+                            item[side]["title"] = participant_data["title"]
+    return sorted(comparisons.values(), key=lambda e: (e["at"], e["id"]), reverse=True)
+
+
+def collect_history(library_id, notes, touches, fields):
+    return dict(format="xado-history-v1", libraryId=library_id, profile=PROFILE,
+                touches=touches, comparisons=comparisons_for(notes, fields))
+
+
+def add_ratings(decks, notes, cards, now, touches=None):
     data = profiles.user_data_dir(PROFILE)
     config = json.loads((data / "config.json").read_text())
-    for directory in (data, ICLOUD / data.name):
-        for nid, times in load_touch_times(directory / "touch_times.csv", notes).items():
-            notes[nid]["touches"].extend(times)
+    if touches is None:
+        touches = touches_for(notes, cards)
+    for event in touches:
+        if event["nid"] in notes:
+            notes[event["nid"]]["touches"].append(event["at"])
     for note in notes.values():
         note["touches"] = sorted(set(note["touches"]), reverse=True)
 
@@ -173,10 +269,12 @@ def add_ratings(decks, notes, cards, now):
     return states, config["fields"]
 
 
-def write_snapshot(snapshot, dest):
+def write_snapshot(snapshot, dest, history=None):
     # Preserve Anki's tags through rating calculations, then use xado's own
     # conversion before publishing the private file. A failure leaves it intact.
     converter = Path(__file__).with_name("convert_snapshot.ts")
+    if history is not None:
+        snapshot = {"library": snapshot, "history": history}
     tmp = tempfile.NamedTemporaryFile(dir=dest.parent, delete=False)
     try:
         with tmp:
@@ -196,7 +294,8 @@ def main():
         decks, notes, cards = read_collection(db)
     now = datetime.now().astimezone()
     now = now.replace(microsecond=now.microsecond // 1000 * 1000)
-    states, fields = add_ratings(decks, notes, cards, now)
+    touches = touches_for(notes, cards)
+    states, fields = add_ratings(decks, notes, cards, now, touches)
     PRIVATE.mkdir(mode=0o700, exist_ok=True)
     identity = PRIVATE / (profiles.user_data_dir().name + ".id")
     if not identity.exists():
@@ -209,7 +308,8 @@ def main():
         "decks": decks, "notes": list(notes.values()), "cards": cards, "states": states,
     }
     dest = PRIVATE / "xado-cards.json"
-    write_snapshot(result, dest)
+    history = collect_history(library_id, notes, touches, fields)
+    write_snapshot(result, dest, history)
     print(f"Converted {len(cards)} Anki cards, {len(notes)} notes, {len(decks)} decks, {len(states)} fitted states")
     for field in fields:
         ratings = [n["ratings"][field] for n in notes.values()]

@@ -48,10 +48,10 @@ export function database(initial = {}) {
   };
   return {
     open(name, version) {
-      if (name !== "xado-cards" || version !== 6) throw new Error("Wrong database version");
+      if (name !== "xado-cards" || version !== 7) throw new Error("Wrong database version");
       const req = { result: db };
       queueMicrotask(() => {
-        if (!stores.has("sync")) req.onupgradeneeded();
+        if (!stores.has("comparisons")) req.onupgradeneeded();
         req.onsuccess();
       });
       return req;

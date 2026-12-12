@@ -76,6 +76,8 @@ export interface Choice {
 
 export interface Conflict {
   revision: number;
+  touches: number;
+  comparisons: number;
   count: number;
   created: string;
 }
@@ -86,7 +88,7 @@ type Outcome = { conflict: Conflict } | { library: Index | null; link: Link };
 // uploaded immediately before a restart. Compare records by ID on retries.
 function sameLibrary(a: Index, b: Index) {
   if (JSON.stringify(a.data.info) !== JSON.stringify(b.data.info)) return false;
-  for (const name of ["cards", "notes", "decks", "fits"] as const) {
+  for (const name of ["cards", "notes", "decks", "fits", "touches", "comparisons"] as const) {
     const left: ReadonlyMap<number | string, unknown> = a[name];
     const right: ReadonlyMap<number | string, unknown> = b[name];
     if (left.size !== right.size) return false;
@@ -164,7 +166,15 @@ export async function syncOnce(
     if (sameLibrary(local, remote)) return done(local, version, upgrade);
     if (choice?.revision !== version) {
       const { count, created } = remote.data.info;
-      return { conflict: { revision: version, count, created } };
+      return {
+        conflict: {
+          revision: version,
+          count,
+          created,
+          touches: remote.touches.size,
+          comparisons: remote.comparisons.size,
+        },
+      };
     }
     if (choice.keep === "cloud") return done(remote, version, upgrade);
   } else {

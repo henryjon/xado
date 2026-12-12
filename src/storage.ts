@@ -1,5 +1,13 @@
-import { checkParameters, initialParameters, parameterLayout } from "./parameters.ts";
+import {
+  checkParameters,
+  decayShapes,
+  initialParameters,
+  isAllRec,
+  parameterLayout,
+} from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
+import { checkHistory, initialTouches } from "./history.ts";
+import type { HistoryData } from "./history.ts";
 import { buildTree } from "./tree.ts";
 
 export interface Card {
@@ -57,13 +65,14 @@ export interface FolderMetadata extends Note {
   states: Fit[];
 }
 
-const currentFormat = "xado-cards-v5";
-export interface Library {
+const currentFormat = "xado-cards-v6";
+export interface Library extends HistoryData {
   format:
     | "xado-cards-v1"
     | "xado-cards-v2"
     | "xado-cards-v3"
     | "xado-cards-v4"
+    | "xado-cards-v5"
     | typeof currentFormat;
   info: {
     id: string;
@@ -79,7 +88,8 @@ export interface Library {
   states: Fit[];
 }
 
-const tables = ["cards", "notes", "decks", "states"] as const;
+const baseTables = ["cards", "notes", "decks", "states"] as const;
+const tables = [...baseTables, "touches", "comparisons"] as const;
 
 function check(condition: unknown): asserts condition {
   if (!condition) throw new Error("Invalid or incomplete xado backup.");
@@ -137,13 +147,16 @@ function validate(data: Library) {
   check(
     (data?.format === "xado-cards-v1" || data?.format === "xado-cards-v2" ||
       data?.format === "xado-cards-v3" || data?.format === "xado-cards-v4" ||
-      data?.format === currentFormat) &&
+      data?.format === "xado-cards-v5" || data?.format === currentFormat) &&
       typeof data.info?.id === "string" &&
       data.info.id.length > 0,
   );
   check(typeof data.info.profile === "string" && Number.isFinite(Date.parse(data.info.created)));
-  check(tables.every((name) => Array.isArray(data[name])));
+  check(baseTables.every((name) => Array.isArray(data[name])));
   check(data.cards.length === data.info.count);
+  const history = checkHistory(
+    data.format === currentFormat ? data : { touches: [], comparisons: [] },
+  );
   const cards = new Map(data.cards.map((c) => [c.id, c]));
   const notes = new Map(data.notes.map((n) => [n.id, n]));
   const decks = new Map(data.decks.map((d) => [d.id, d]));
@@ -167,9 +180,12 @@ function validate(data: Library) {
     check(
       validId(d.id) && typeof d.name === "string" && (d.parentId === null || decks.has(d.parentId)),
     );
-    if (data.format === currentFormat) check(checkParameters(d, names, data.info.root));
+    if (data.format === currentFormat || data.format === "xado-cards-v5") {
+      check(checkParameters(d, names, data.info.root, data.format === "xado-cards-v5"));
+    }
     const meta = d.metadata;
     if (meta === undefined) continue;
+    if (data.format === currentFormat) check(!meta.tags.some(isAllRec));
     check(data.format !== "xado-cards-v1" && !sources.has(meta.id));
     checkCard(meta.scheduling);
     check(meta.scheduling.nid === meta.id && !cardIds.has(meta.scheduling.id));
@@ -196,7 +212,10 @@ function validate(data: Library) {
     if (data.format !== "xado-cards-v1" && data.format !== "xado-cards-v2") {
       check(typeof n.recurring === "boolean" && !n.tags.some(isRecTag));
     }
-    if (data.format === "xado-cards-v4" || data.format === currentFormat) {
+    if (
+      data.format === "xado-cards-v4" || data.format === "xado-cards-v5" ||
+      data.format === currentFormat
+    ) {
       check(!n.tags.some((tag) => naFields.has(tag.toLowerCase())));
     }
     check(
@@ -229,7 +248,7 @@ function validate(data: Library) {
       );
     }
   }
-  return { cards, notes, decks, fits, sources, folderSources, data };
+  return { cards, notes, decks, fits, sources, folderSources, ...history, data };
 }
 
 export type Index = ReturnType<typeof indexLibrary>;
@@ -243,7 +262,12 @@ export function indexLibrary(data: Library) {
       (field) => [field, parameterLayout(tree.root, index.decks, field)],
     ),
   );
-  return { ...index, tree, layouts };
+  return {
+    ...index,
+    tree,
+    layouts,
+    decayShapes: decayShapes(layouts.get("Priority"), tree, index.notes, index.decks, index.fits),
+  };
 }
 
 function upgradeLibrary(original: ReturnType<typeof validate>): Library {
@@ -253,16 +277,31 @@ function upgradeLibrary(original: ReturnType<typeof validate>): Library {
   const names = Object.keys(previous.info.fields);
   const fields = naTags(names);
   const upgrade = <T extends Note>(note: T) =>
-    previous.format === "xado-cards-v4"
+    previous.format === "xado-cards-v4" || previous.format === "xado-cards-v5"
       ? note
       : upgradeMetadata(note, fields, previous.format === "xado-cards-v2");
   return {
     ...previous,
     format: currentFormat,
+    touches: initialTouches(previous),
+    comparisons: [],
     notes: previous.notes.map(upgrade),
     decks: previous.decks.map((deck) => {
       const next = deck.metadata ? { ...deck, metadata: upgrade(deck.metadata) } : deck;
-      return { ...next, parameters: initialParameters(next, names, previous.info.root) };
+      const parameters = initialParameters(
+        next,
+        names,
+        previous.info.root,
+        previous.format === "xado-cards-v5",
+      );
+      if (next.metadata) {
+        return {
+          ...next,
+          parameters,
+          metadata: { ...next.metadata, tags: next.metadata.tags.filter((t) => !isAllRec(t)) },
+        };
+      }
+      return { ...next, parameters };
     }),
   };
 }
@@ -352,7 +391,7 @@ const stores = ["sync", "info", ...tables];
 
 export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("xado-cards", 6);
+    const req = indexedDB.open("xado-cards", 7);
     req.onupgradeneeded = () => {
       // Keep existing stores. The first read validates and upgrades old data.
       // This version prevents an older tab from reopening the converted database.
@@ -434,6 +473,8 @@ export function writeLocal(
       if (
         library && before && library.data.info === before.data.info &&
         library.data.cards === before.data.cards && library.data.notes === before.data.notes &&
+        library.data.touches === before.data.touches &&
+        library.data.comparisons === before.data.comparisons &&
         library.data.states === before.data.states && library.decks.size === before.decks.size &&
         library.data.decks.every((deck) => before.decks.has(deck.id))
       ) {

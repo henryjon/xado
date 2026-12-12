@@ -40,6 +40,12 @@
         <button id="tree" class="paper">
           <img src="./folder.svg" width="80" height="72" alt="">Tree
         </button>
+        <button id="touches" class="paper">
+          <img src="./touches.svg" width="80" height="72" alt="">Touches
+        </button>
+        <button id="comparisons" class="paper">
+          <img src="./comparisons.svg" width="80" height="72" alt="">Comparisons
+        </button>
       </nav>
       <nav id="path" aria-label="Go back to" hidden></nav>
       <section id="empty" hidden>
@@ -59,6 +65,15 @@
             <input type="search" id="search" placeholder="Search titles" aria-label="Search titles" autocomplete="off" spellcheck="false">
           </label>
         </div>
+        <div id="history-filters" hidden>
+          <select id="history-field" aria-label="Comparison field"></select>
+          <select id="history-scope" aria-label="Comparison history">
+            <option value="">All history</option>
+            <option value="active">Current model</option>
+            <option value="archived">Archived</option>
+          </select>
+        </div>
+        <button id="history-prompt" hidden>Import history from this device</button>
         <section id="folder-metadata" class="paper" aria-label="Folder metadata" hidden></section>
         <div class="paper">
           <div class="columns">
@@ -66,6 +81,7 @@
             <button id="sort" title="Change date order">Created ↓</button>
           </div>
           <div id="rows"></div>
+          <button id="more-history" hidden>Show more</button>
           <p id="none" role="status" hidden>No matching titles</p>
         </div>
       </section>
@@ -79,6 +95,8 @@
       <h2 id="dialog-title">Data &amp; sync</h2>
       <dl>
         <div><dt>Cards here</dt><dd id="total">—</dd></div>
+        <div><dt>Touches</dt><dd id="touch-total">—</dd></div>
+        <div><dt>Comparisons</dt><dd id="comparison-total">—</dd></div>
         <div><dt>Snapshot</dt><dd id="when">—</dd></div>
       </dl>
       <section id="sync" aria-label="Private sync">
@@ -106,11 +124,13 @@
         <dl><div><dt>Storage</dt><dd id="storage">Checking…</dd></div></dl>
         <button id="export" disabled>Save backup</button>
         <button id="import" disabled>Import cards</button>
+        <button id="import-history" disabled>Import history</button>
         <button id="remove" disabled>Remove local copy</button>
       </details>
       <p id="result" role="status"></p>
       <form method="dialog"><button>Done</button></form>
     </dialog>
+    <input type="file" id="history-file" accept="application/json,.json" hidden>
     <input type="file" id="file" accept="application/json,.json" hidden>
   </body>
 </html>

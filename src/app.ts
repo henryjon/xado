@@ -14,17 +14,9 @@ import { resolveParameter, startsPriorityTournament } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
 import type { Folder } from "./tree.ts";
 import { startOffline } from "./offline.ts";
-
-function element<T extends HTMLElement = HTMLElement>(id: string) {
-  return document.getElementById(id) as T;
-}
-
-function node<T extends keyof HTMLElementTagNameMap>(tag: T, text?: string, className?: string) {
-  const result = document.createElement(tag);
-  if (text !== undefined) result.textContent = text;
-  if (className) result.className = className;
-  return result;
-}
+import { element, node, pair, raw, timestamp } from "./ui.ts";
+import { withHistory } from "./history.ts";
+import { activityName, prepareActivity, renderActivity } from "./activity.ts";
 
 const dialog = document.querySelector("dialog")!;
 const search = element<HTMLInputElement>("search");
@@ -33,10 +25,12 @@ const save = element<HTMLButtonElement>("export");
 const remove = element<HTMLButtonElement>("remove");
 const pick = element<HTMLButtonElement>("import");
 const first = element<HTMLButtonElement>("first");
+const historyImport = element<HTMLButtonElement>("import-history");
+const historyFile = element<HTMLInputElement>("history-file");
+const historyPrompt = element<HTMLButtonElement>("history-prompt");
 const result = element("result");
 const rows = element("rows");
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-const timestamp = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });
 let db: IDBDatabase;
 let local: Local;
 let descending = true;
@@ -68,6 +62,10 @@ function renderList() {
   const library = local?.library;
   if (!library) return;
   const query = search.value.trim().toLocaleLowerCase();
+  if (activityName(renderedList)) {
+    renderActivity(library, renderedList, query, descending);
+    return;
+  }
   const matches = (name: string) => name.toLocaleLowerCase().includes(query);
   const title = (card: Card) => library.notes.get(card.nid)!.title || "Untitled";
   const folders = folder?.children.filter((child) => matches(child.name)) ?? [];
@@ -113,20 +111,6 @@ function renderList() {
   rows.replaceChildren(fragment);
 }
 
-function pair(label: string, value: string | HTMLElement) {
-  const line = node("div");
-  const dd = node("dd");
-  dd.append(value || "—");
-  line.append(node("dt", label), dd);
-  return line;
-}
-
-function raw(label: string, data: unknown) {
-  const details = node("details");
-  details.append(node("summary", label), node("pre", JSON.stringify(data, null, 2)));
-  return details;
-}
-
 function section(title: string) {
   const block = node("section", undefined, "paper");
   block.append(node("h2", title));
@@ -145,6 +129,13 @@ function metadataSections(
   card: Card,
   isFolder = false,
 ) {
+  const home = !isFolder && card.odid && index.tree.byId.has(card.odid)
+    ? index.decks.get(card.odid)!
+    : deck;
+  const priority = index.layouts.has("Priority")
+    ? resolveParameter(index, home, "Priority", isFolder ? undefined : note)
+    : undefined;
+  const forced = priority?.allRecurring && !priority.inherited && !note.recurring;
   const overview = section(isFolder ? "Folder details" : "Card details");
   const fields = node("dl");
   if (isFolder) fields.append(pair("Title", note.title), pair("Deck ID", String(deck.id)));
@@ -155,7 +146,7 @@ function metadataSections(
     pair("Note ID", String(note.id)),
     pair("Note created", timestamp.format(note.id)),
     pair("Note type", note.typeName),
-    pair("Recurring", note.recurring ? "Yes" : "No"),
+    pair("Recurring", forced ? "Yes · All recurring" : note.recurring ? "Yes" : "No"),
     pair("Last touch", note.touches.length ? timestamp.format(note.touches[0]) : ""),
   );
   if (card.odid) fields.append(pair("Home deck", index.decks.get(card.odid)!.name));
@@ -171,11 +162,10 @@ function metadataSections(
   const ratings = section("Continuous parameters");
   const scores = node("dl", undefined, "folder-scores");
   const now = Date.now();
-  const home = !isFolder && card.odid && index.tree.byId.has(card.odid)
-    ? index.decks.get(card.odid)!
-    : deck;
   for (const field of Object.keys(note.ratings)) {
-    const rating = resolveParameter(index, home, field, isFolder ? undefined : note);
+    const rating = field === "Priority"
+      ? priority!
+      : resolveParameter(index, home, field, isFolder ? undefined : note);
     const { source, fit, owner, tournament } = rating;
     const current = source && fit ? score(fit, source, now) : null;
     const entry = node("div", undefined, "rating");
@@ -194,6 +184,12 @@ function metadataSections(
     }
     if (field === "Priority" && tournament !== undefined) {
       entry.append(node("div", "Tournament · " + index.decks.get(tournament)?.name, "sub"));
+      if (source) {
+        const decay = rating.shareDecay ? "Shared decay shape" : "Individual decay";
+        entry.append(
+          node("div", rating.recurring ? "Recurring · " + decay : "Constant Priority", "sub"),
+        );
+      }
     }
     if (fit && source) {
       const touch = source.touches[0];
@@ -207,7 +203,7 @@ function metadataSections(
         );
       }
       entry.append(
-        raw("Fitted parameters", {
+        raw(fit === index.fits.get(fit.id) ? "Fitted parameters" : "Effective parameters", {
           sourceNoteId: source.id,
           current,
           atExport: source.ratings[field].source === source.id
@@ -248,21 +244,27 @@ function parameterControls(deck: Deck, index: Index) {
   controls.setAttribute("aria-label", "Folder parameters");
   controls.disabled = root || busy || !!conflict;
 
-  const switches = node("div", undefined, "one-switches");
-  for (const [field, enabled] of Object.entries(p.one)) {
+  function toggle(text: string, id: string, enabled: boolean, change: (on: boolean) => Parameters) {
     const label = node("label");
     const input = node("input");
     input.type = "checkbox";
-    input.id = "one-" + field;
+    input.id = id;
     input.setAttribute("role", "switch");
     input.checked = enabled;
-    input.onchange = () =>
-      editParameters(deck.id, {
-        ...p,
-        one: { ...p.one, [field]: input.checked },
-      }, input.id);
-    label.append(node("span", "One " + field), input);
-    switches.append(label);
+    input.onchange = () => editParameters(deck.id, change(input.checked), id);
+    label.append(node("span", text), input);
+    return label;
+  }
+  const switches = node("div", undefined, "one-switches");
+  for (const [field, enabled] of Object.entries(p.one)) {
+    switches.append(
+      toggle(
+        "One " + field,
+        "one-" + field,
+        enabled,
+        (on) => ({ ...p, one: { ...p.one, [field]: on } }),
+      ),
+    );
   }
   if (Object.keys(p.one).length) controls.append(switches);
 
@@ -291,13 +293,29 @@ function parameterControls(deck: Deck, index: Index) {
     }
     branch.append(options);
     controls.append(branch);
+    if (p.branch === "recursive") {
+      const choices = node("div", undefined, "one-switches decay-switches");
+      choices.append(
+        toggle(
+          "All recurring",
+          "all-recurring",
+          p.allRecurring,
+          (on) => ({ ...p, allRecurring: on }),
+        ),
+        toggle("Share decay", "share-decay", p.shareDecay, (on) => ({ ...p, shareDecay: on })),
+      );
+      controls.append(choices);
+    }
     const layout = index.layouts.get("Priority")!;
     const inherited = layout.inheritedFrom.get(deck.id);
     if (inherited !== undefined && inherited !== deck.id) {
       hint = "Priority is currently shared by " + index.decks.get(inherited)!.name + ".";
     } else if (p.branch === "recursive") {
       hint = "This folder competes in its parent tournament. Its contents compete separately.";
-      if (layout.sharedFreshness.has(deck.id)) hint += " Participants share freshness parameters.";
+      if (p.allRecurring) hint += " All participants are recurring.";
+      if (p.shareDecay) {
+        hint += " Recurring participants share a decay shape and keep individual totals.";
+      }
     } else if (p.branch === "one") {
       hint = "All descendants share this folder’s Priority.";
     } else {
@@ -435,7 +453,8 @@ function navigate() {
   const { library } = local;
   const route = location.hash;
   const card = library?.cards.get(Number(route.match(/^#card\/(\d+)$/)?.[1]));
-  const browsing = !card && (route === "#browse" || /^#tree(?:\/\d+)?$/.test(route));
+  const activity = activityName(route);
+  const browsing = !card && (!!activity || route === "#browse" || /^#tree(?:\/\d+)?$/.test(route));
   element("home").hidden = browsing || !!card;
   element("empty").hidden = !browsing || !!library;
   element("list").hidden = !browsing || !library;
@@ -466,12 +485,21 @@ function navigate() {
   const saved = positions.get(route);
   if (renderedList !== route || !saved) {
     renderedList = route;
-    element("list-title").textContent = folder?.name ?? "All cards";
+    element("list-title").textContent = activity || folder?.name || "All cards";
+    prepareActivity(library, route);
     element("heading").dataset.tournament = String(
       !!folder && startsPriorityTournament(library, folder.id),
     );
-    element("column-title").textContent = folder ? "Name" : "Title";
-    search.placeholder = folder ? "Search this deck" : "Search titles";
+    element("column-title").textContent = activity
+      ? (route === "#touches" ? "Touched card" : "Comparison")
+      : folder
+      ? "Name"
+      : "Title";
+    search.placeholder = activity
+      ? "Search titles or note IDs"
+      : folder
+      ? "Search this deck"
+      : "Search titles";
     search.setAttribute("aria-label", search.placeholder);
     search.value = saved?.query ?? "";
     descending = saved?.descending ?? true;
@@ -487,6 +515,10 @@ history.scrollRestoration = "manual";
 globalThis.addEventListener("popstate", navigate);
 element("browse").onclick = () => openPage("#browse");
 element("tree").onclick = () => openPage("#tree");
+element("touches").onclick = () => openPage("#touches");
+element("comparisons").onclick = () => openPage("#comparisons");
+element("history-field").onchange = renderList;
+element("history-scope").onchange = renderList;
 rows.onclick = (event) => {
   const button = (event.target as HTMLElement).closest("button");
   if (!button) return;
@@ -542,6 +574,7 @@ function updateControls() {
   remove.disabled = busy || !library;
   key.disabled = busy;
   pick.disabled = first.disabled = busy || !!conflict;
+  historyPrompt.disabled = historyImport.disabled = busy || !!conflict || !library;
   element("setup").hidden = !!link || !!conflict;
   element("linked").hidden = !link || !!conflict;
   element("conflict").hidden = !conflict;
@@ -565,7 +598,9 @@ function updateControls() {
   element("sync-state").textContent = syncStatus();
   if (conflict) {
     element("comparison").textContent = "Synced copy · " + conflict.count.toLocaleString() +
-      " cards · " + timestamp.format(Date.parse(conflict.created));
+      " cards · " + conflict.touches.toLocaleString() + " touches · " +
+      conflict.comparisons.toLocaleString() + " comparisons · " +
+      timestamp.format(Date.parse(conflict.created));
   }
 }
 
@@ -574,6 +609,8 @@ function display(next: Local) {
   local = next;
   const { library } = local;
   element("loading").hidden = true;
+  element("touch-total").textContent = (library?.touches.size ?? 0).toLocaleString();
+  element("comparison-total").textContent = (library?.comparisons.size ?? 0).toLocaleString();
   element("total").textContent = (library?.cards.size ?? 0).toLocaleString();
   element("when").textContent = library
     ? timestamp.format(Date.parse(library.data.info.created))
@@ -594,6 +631,7 @@ function display(next: Local) {
   folder = undefined;
   tree = library?.tree ?? null;
   rows.replaceChildren();
+  prepareActivity(null, "");
   navigate();
 }
 
@@ -679,12 +717,14 @@ cancel.onclick = () => {
   updateControls();
 };
 device.onclick = () => {
-  if (confirm("Replace the synced library with this device’s cards and folder settings?")) {
+  if (
+    confirm("Replace the synced library with this device’s cards, history and folder settings?")
+  ) {
     void synchronize(false, "device");
   }
 };
 cloud.onclick = () => {
-  if (confirm("Replace this device’s cards and folder settings with the synced copy?")) {
+  if (confirm("Replace this device’s cards, history and folder settings with the synced copy?")) {
     void synchronize(false, "cloud");
   }
 };
@@ -730,6 +770,37 @@ disconnect.onclick = () => {
   }
 };
 
+historyPrompt.onclick = historyImport.onclick = () => historyFile.click();
+historyFile.onchange = async () => {
+  const file = historyFile.files?.[0];
+  historyFile.value = "";
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!local.library || busy || conflict) {
+      openData();
+      result.textContent =
+        "Check sync and wait for it to finish before importing history. Your data is unchanged.";
+      return;
+    }
+    const next = indexLibrary(withHistory(local.library.data, data));
+    if (
+      confirm(
+        "Merge history into this library? You’ll have " + next.touches.size.toLocaleString() +
+          " touches and " + next.comparisons.size.toLocaleString() +
+          " comparisons. Your cards and folder settings will be kept." +
+          (local.link ? " The history will sync to linked devices." : ""),
+      )
+    ) {
+      await changeLibrary(next);
+    }
+  } catch {
+    openData();
+    result.textContent =
+      "Choose a valid xado history file for this library and profile. Your data is unchanged.";
+  }
+};
+
 upload.onchange = async () => {
   const file = upload.files?.[0];
   upload.value = "";
@@ -754,7 +825,7 @@ upload.onchange = async () => {
     (library || link) && !confirm(
       "Import " + next.cards.size + " cards from " +
         date.format(Date.parse(next.data.info.created)) +
-        " and replace the current cards and folder settings?" +
+        " and replace the current cards, history and folder settings?" +
         (link ? " This change will sync to your other devices." : ""),
     )
   ) return;
@@ -775,7 +846,7 @@ save.onclick = () => {
 remove.onclick = () => {
   if (
     confirm(
-      "Disconnect and remove all local cards? Keep a backup. Other devices won’t be affected.",
+      "Disconnect and remove local cards and history? Keep a backup. Other devices won’t be affected.",
     )
   ) {
     void changeLibrary(null);

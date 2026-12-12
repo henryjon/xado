@@ -110,7 +110,11 @@ Deno.test("Recursive enters the parent, One shares a single source and False fla
   assert.equal(resolveParameter(flat, flat.decks.get(3), "Priority").tournament, 1);
   assert.equal(startsPriorityTournament(flat, 3), true);
   const off = set(flat, 3, { branch: false });
-  assert.deepEqual(off.decks.get(3).metadata.tags, ["allrec::Priority"]);
+  assert.deepEqual(off.decks.get(3).metadata.tags, []);
+  assert.equal(off.decks.get(3).parameters.allRecurring, true);
+  assert.equal(off.decks.get(3).parameters.shareDecay, true);
+  assert.equal(off.layouts.get("Priority").allRecurring.has(3), false);
+  assert.equal(off.layouts.get("Priority").sharedFreshness.has(3), false);
   assert.equal(startsPriorityTournament(off, 3), false);
   assert.equal(card(off, 2, "Priority").tournament, 1);
   const restored = set(set(off, 3, { branch: "recursive" }), 2, { branch: "recursive" });
@@ -149,4 +153,64 @@ Deno.test("one folder edit survives offline restart, backup restore and encrypte
   } finally {
     delete globalThis.indexedDB;
   }
+});
+
+Deno.test("v5 edits survive converting allrec, switches are independent and stop at tournament boundaries", () => {
+  const base = folders().data;
+  base.format = "xado-cards-v5";
+  delete base.touches;
+  delete base.comparisons;
+  for (const d of base.decks) {
+    delete d.parameters.allRecurring;
+    delete d.parameters.shareDecay;
+  }
+  base.decks[1].parameters.one.Frog = false;
+  base.decks[1].metadata.tags.push("ALLREC::priority", "other::allrec");
+  base.decks[2].metadata.tags.push("allrec");
+  base.decks[2].parameters.branch = false;
+  const migrated = indexLibrary(base);
+  assert.equal(migrated.decks.get(2).parameters.one.Frog, false);
+  assert.deepEqual(migrated.decks.get(2).metadata.tags, ["rec::Priority", "other::allrec"]);
+  assert.equal(migrated.decks.get(3).parameters.branch, false);
+  assert.equal(migrated.decks.get(3).parameters.allRecurring, true);
+  assert.equal(card(migrated, 2, "Priority").recurring, true);
+  assert.equal(card(migrated, 2, "Priority").shareDecay, true);
+  assert.equal(migrated.notes.get(2).recurring, false);
+  const nested = set(migrated, 3, { branch: "recursive", allRecurring: false });
+  assert.equal(resolveParameter(nested, nested.decks.get(3), "Priority").recurring, true);
+  assert.equal(card(nested, 2, "Priority").recurring, false);
+  assert.equal(card(nested, 2, "Priority").shareDecay, false);
+  const independent = set(nested, 3, { allRecurring: true, shareDecay: false });
+  assert.equal(card(independent, 2, "Priority").recurring, true);
+  assert.equal(card(independent, 2, "Priority").shareDecay, false);
+  assert.throws(() => set(nested, 2, { allRecurring: "yes" }));
+  assert.throws(() => set(nested, 2, { shareDecay: 1 }));
+});
+
+Deno.test("sharing decay only pools recurring shapes while preserving individual totals and raw fits", () => {
+  const data = folders().data;
+  data.decks[2].parameters.branch = false;
+  data.notes[0].recurring = true;
+  data.states.push({ ...structuredClone(data.states[0]), nid: 2, id: "Priority/2" });
+  const second = data.states[1].state;
+  second.decay_weights_mean = [1, 2, 1, 1, 1];
+  const base = indexLibrary(data);
+  const mixed = set(base, 2, { shareDecay: true });
+  assert.equal(card(mixed, 1, "Priority").shareDecay, true);
+  assert.equal(card(mixed, 2, "Priority").shareDecay, false);
+  assert.equal(card(mixed, 2, "Priority").fit.state.freshness_independent, true);
+  const shared = set(mixed, 2, { allRecurring: true });
+  const weights = (lib, id) => card(lib, id, "Priority").fit.state.decay_weights_mean;
+  const a = weights(shared, 1), b = weights(shared, 2);
+  assert.ok(Math.abs(a.reduce((s, w) => s + w, 0) - 1) < 1e-10);
+  assert.ok(Math.abs(b.reduce((s, w) => s + w, 0) - 6) < 1e-10);
+  for (let i = 0; i < 5; i++) {
+    assert.ok(a[i] >= -1e-12 && b[i] >= -1e-12);
+    assert.ok(Math.abs(b[i] - a[i] - 1) < 1e-10);
+  }
+  assert.notDeepEqual(a, data.states[0].state.decay_weights_mean);
+  const own = set(shared, 2, { shareDecay: false });
+  assert.deepEqual(weights(own, 1), [1, 0, 0, 0, 0]);
+  assert.deepEqual(weights(own, 2), [1, 2, 1, 1, 1]);
+  assert.deepEqual(shared.data.states, own.data.states);
 });

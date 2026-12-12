@@ -1,15 +1,40 @@
 # xado card browser
 
-Choose **Browse** or **Tree** on the home screen. Both work offline and open the same read-only card details.
+All four home screen views work offline. Browse and Tree open the same read-only card details.
 
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.
 - **Tree** starts inside `xado`. Purple folders with a branching symbol start their own Priority tournament. Other folders are gold. Folders are sorted by name and their counts include all cards in nested decks. Blue card icons mark cards stored directly in the open deck. **Search this deck** filters the visible folder names and card titles. Use the path above the list to jump to a parent deck or **Home**.
+- **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source and exact time.
+- **Comparisons** shows who rated higher or whether the pair drew. Filter by field or choose **Current model** or **Archived**. Tap a row for both note IDs, the original timestamp, the touch ages used at the time and any earlier rating details.
+
+Both histories start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 
 Tap a card to see its original fields, deck, tags, IDs, review records and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
 
+## Import private history once
+
+Publishing the app makes the new screens available. Each device can immediately show the touches already saved with its cards. The complete history lives in a separate private file on the Mac.
+
+1. After the updated app has deployed, reopen the installed Mac app online and wait for **Last synced** if linked. Make sure **Touches** and **Comparisons** appear on the home screen.
+2. Open **Comparisons → Import history from this device**. You can also use the database icon → **Backups & local storage → Import history**.
+3. In the Mac file picker press **Command-Shift-G**, enter `~/Documents/xado/private/xado-history.json`, press Return and choose **Open**. Confirm the merge. This keeps the current cards, folder settings and individual Recurring flags. Importing the same history twice keeps one copy of each event.
+4. Check the counts under the database icon and wait for **Last synced**. On the linked iPhone, reopen the installed app online and tap **Sync now** if needed. Compare both counts. After **Ready offline**, disconnect from the network and check both histories again following a restart.
+
+The file contains plain personal data. Keep it outside Git and the web server. Linked devices share the history through the same encrypted sync as the cards. Only a matching library ID and profile can import this file. **Import cards** restores an entire library and can replace edits.
+
+To refresh only the history from the original sources, run the following on the Mac and repeat the merge above.
+
+```sh
+python3 "$HOME/Documents/xado/web/tools/export_history.py"
+```
+
+The exporter combines Anki reviews with the profile’s local and iCloud Pythonista touch logs, matching note ID and millisecond time. It reads the profile’s comparison logs and keeps both participants, result, field, timestamp and days since touch. Saved titles and original rating details survive when available. Other titles come from the fitted model or the current note. **N/A** means the comparison did not use a touch age.
+
+The current comparison logs take precedence. Matching rows from older logs add original titles and ratings. Events found only in older logs or snapshots, including retired fields and removed comparisons, appear as **Archived**. They stay outside the current models. The importer distinguishes different pairs compared in the same second.
+
 ## Recurring cards and folders
 
-Open a card or expand **All folder details** in Tree to see **Recurring**. The app converts the standalone `rec` tag to a boolean `recurring` field and removes that tag. A card or folder with the tag gets **Yes**. The rest get **No**. This setting belongs to each record individually and is independent of Priority tournaments.
+Open a card or expand **All folder details** in Tree to see **Recurring**. The app converts the standalone `rec` tag to a boolean `recurring` field and removes that tag. A card or folder with the tag gets **Yes**. The rest get **No**. The individual setting is preserved when a Priority tournament temporarily makes everyone recurring.
 
 Existing devices, earlier backups and older synced copies upgrade automatically. The setting survives later syncs and backup restores without needing the original tag.
 
@@ -33,9 +58,14 @@ Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mi
 
 The root `xado` always hosts the top tournament. Its settings are fixed. **One** takes precedence over subfolders for the same field. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **One** stays gold.
 
-On upgrade, xado uses each folder's local N/A settings to initialise the switches. A folder with its own Priority starts at **Recursive** if it had `rec::Priority` or `allrec::Priority`, otherwise **One**. A folder without its own Priority starts at **False**. Subsequent edits use the saved Branch setting. The original `rec::Priority` stays in the import history and is hidden from the tag list. The `allrec::Priority` tag remains visible and stored even when Branch changes. It marks tournaments that share freshness parameters.
+On upgrade, xado uses each folder's local N/A settings to initialise the switches. A folder with its own Priority starts at **Recursive** if it had `rec::Priority` or `allrec::Priority`, otherwise **One**. A folder without its own Priority starts at **False**. Subsequent edits use the saved Branch setting. The original `rec::Priority` stays in the import history and is hidden from the tag list. The app converts `allrec::Priority` to two independent switches and removes that folder tag. Both start on for previously tagged folders. Existing Branch and One choices survive the upgrade.
 
-Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. Changing a switch reuses existing fitted scores. A newly selected source with no fitted score shows **Unrated** until a fit is available. The app preserves the imported history and does not retrain the model.
+**Recursive** folders offer two extra switches. Switching away from Recursive hides them and suspends their effect. Their settings return when the tournament runs again.
+
+- **All recurring** treats every participant in this Priority tournament as recurring, including any subfolder competing as one entry. A nested tournament controls its own participants. Turning this off restores each participant's individual choice.
+- **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. The imported shared curves already follow the Python model. When grouping previously independent curves, xado averages their zero-sum offsets and limits the common shape to keep all weights nonnegative. This is a preview using existing fits. The original fits remain available in details.
+
+Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. Changing a switch reuses existing fitted scores. A newly selected source without a fit, or a newly recurring participant with no fitted decay weights, shows **Unrated** until a fit is available. The app preserves the imported history and does not retrain the model.
 
 ### When a rating is N/A
 
@@ -73,7 +103,7 @@ Xado syncs the entire library when it changes. If both devices make independent 
 
 ## Local data and backups
 
-Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata and switch settings. It excludes the sync key. Keep backups private and separate from the key. **Import cards** restores a backup. Importing an older backup or a new Anki export replaces your current folder settings. A replacement requires confirmation and syncs to other linked devices. To view a backup separately, disconnect that device first.
+Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches and comparisons. It excludes the sync key. Keep backups private and separate from the key. **Import cards** restores a backup. Importing an older backup or a new Anki export replaces your current folder settings. A replacement requires confirmation and syncs to other linked devices. To view a backup separately, disconnect that device first.
 
 **Disconnect this device** clears the saved key and stops sync here. **Remove local copy** also erases this device’s cards. Both leave the encrypted server copy and other devices alone. Disconnecting does not revoke other copies of the key. The server holds the latest snapshot, so keep independent backups.
 
@@ -93,13 +123,13 @@ python3 "$HOME/Documents/xado/web/tools/export_anki.py"
 
 This reads the local **User 1** collection and Xado’s model files. It does not contact AnkiWeb or run an Anki audit. The Python exporter needs the adjacent `anki_implementation` directory and Deno. It uses the same local conversion as the app to write the latest backup format. It copies the SQLite collection and any write-ahead log into a temporary directory before reading them. The export includes all cards in the exact `xado` deck and descendants, retaining deck paths, empty decks and all queue states. It preserves the original fields and metadata even when the screen displays a plain-text copy of an HTML title or note. Card creation uses the Anki card ID’s millisecond timestamp. The note’s creation time is shown separately.
 
-The exporter uses the existing tournament layout and format-18 per-note model states, including decay weights, covariance, original scores, source note IDs and timestamps. Touches combine linked Anki reviews and available Pythonista touch logs. Inherited scores use the representative’s touch age. An untouched note uses seven days. An inapplicable parameter is **N/A**, and a missing fit is **Unrated**. The full cross-card training matrix and media binaries are outside this card browser.
+The exporter uses the existing tournament layout and format-18 per-note model states, including decay weights, covariance, original scores, source note IDs and timestamps. Full exports include the same touch and comparison history as the separate history file. Inherited scores use the representative’s touch age. An untouched note uses seven days. An inapplicable parameter is **N/A**, and a missing fit is **Unrated**. The full cross-card training matrix and media binaries are outside this card browser.
 
 Each export atomically replaces `private/xado-cards.json`. Keep `private/user_1.id` with it so later exports retain the same library ID. The private directory sits outside the Git repository, web build and service worker cache. If you need an older snapshot, copy it before regenerating. Import the new snapshot on one connected device.
 
 ## Sync design
 
-IndexedDB version 6 uses the `xado-cards-v5` backup format. Each deck stores its switches in `parameters.one` and its Priority mode in `parameters.branch`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, import or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+IndexedDB version 7 uses the `xado-cards-v6` backup format. The `touches` and `comparisons` stores retain history independently of live card IDs. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, import or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 
@@ -156,6 +186,6 @@ Python resolves `--directory` relative to the folder where you started it. From 
 The browser app in `src/` uses TypeScript, CSS, local SVG and PNG assets, and a service worker. The sync endpoint lives in `worker/index.js`. The Deno build has no third-party packages. From this directory on the Mac, run
 
 - `deno task start` to type-check, build and serve the local preview.
-- `deno task test` to rebuild and test offline caching, backup validation, the IndexedDB upgrade, encrypted transfers, conflicts and retries against in-memory SQLite. Run the device checklist as well.
+- `deno task test` to rebuild and test offline caching, backup validation, the IndexedDB upgrade, tournament settings, history imports and filtering, encrypted transfers, conflicts and retries against in-memory SQLite. Run the device checklist as well.
 
 The build hashes the app files into the service worker revision. Installed copies check for updates on launch, returning to the foreground and reconnecting. A complete download activates automatically. A failed update leaves the previous version usable.

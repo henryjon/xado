@@ -14,3 +14,7 @@ xado-cards*.json
 *_model.json
 __pycache__/
 xado-sync-key*.txt
+
+xado-history*.json
+touch_times.csv
+*_competitions*.csv
