@@ -7,3 +7,9 @@
 .dev.vars.*
 .wrangler/
 node_modules/
+private/
+xado-cards*.json
+*.anki2*
+*.apkg
+*_model.json
+__pycache__/

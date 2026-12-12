@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="theme-color" content="#e3f2ff">
+    <meta name="theme-color" content="#ffffff">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="xado">
@@ -15,49 +16,69 @@
     <script type="module" src="./app.js"></script>
   </head>
   <body>
-    <main>
-      <div class="welcome">
-        <div class="flight" aria-hidden="true">
-          <svg viewBox="0 0 520 200" fill="none">
-            <path d="M18 135c32 31 124 50 131 6 5-37-61-20-24 17 20 20 60 13 106-29"
-                  stroke="#83afe4" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="6 9"/>
-            <path d="M141 37Q144 53 156 54Q143 56 141 71Q139 56 126 54Q139 52 141 37Z" fill="#ffbb42"/>
-            <path d="M384 96Q387 115 401 116Q386 118 384 135Q381 118 367 116Q381 114 384 96Z" fill="#629fff"/>
-            <path d="M362 43Q363 52 372 53Q364 54 362 64Q361 54 353 53Q361 52 362 43Z" fill="#ffbb42"/>
-            <circle cx="184" cy="30" r="4" fill="#a8cdfb"/>
-            <circle cx="428" cy="81" r="4.5" fill="#97c2fb"/>
-          </svg>
-          <img src="./plane.svg" alt="" width="180" height="150">
-        </div>
-        <h1>welcome to <span>xado</span></h1>
-        <button id="status" type="button" aria-haspopup="dialog">
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <circle cx="10" cy="10" r="9" fill="currentColor"/>
-            <path id="tick" d="m6 10 2.8 2.8L14 7.3" stroke="white" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <span id="label" role="status">Checking offline access…</span>
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="m6 4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <header>
+      <div class="frame bar">
+        <div class="brand"><img src="./plane.svg" alt="" width="39" height="33">xado</div>
+        <button id="status" aria-haspopup="dialog">
+          <span id="label" role="status">Checking…</span>
+        </button>
+        <button id="manage" aria-label="Manage local data" title="Manage local data" aria-haspopup="dialog">
+          <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75" fill="none" aria-hidden="true">
+            <ellipse cx="12" cy="5.5" rx="8" ry="3"/>
+            <path d="M4 5.5v13c0 4 16 4 16 0v-13M4 12c0 4 16 4 16 0"/>
           </svg>
         </button>
-        <noscript>Turn on JavaScript to set up offline access.</noscript>
       </div>
+    </header>
+    <main class="frame">
+      <p id="loading" role="status">Opening your cards…</p>
+      <noscript>Turn on JavaScript to open your cards.</noscript>
+      <section id="empty" hidden>
+        <img src="./plane.svg" alt="" width="104" height="86">
+        <h1>Your cards</h1>
+        <p>Choose your private xado file to start browsing.<br>Cards are saved on this device.</p>
+        <button id="first" class="primary">Import cards</button>
+      </section>
+      <section id="list" hidden>
+        <div class="heading">
+          <h1>All cards <span id="count"></span></h1>
+          <label class="search">
+            <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true">
+              <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+            </svg>
+            <input type="search" id="search" placeholder="Search titles" aria-label="Search titles" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+        <div class="paper">
+          <div class="columns">
+            <span>Title</span>
+            <button id="sort" title="Change date order">Created ↓</button>
+          </div>
+          <div id="rows"></div>
+          <p id="none" role="status" hidden>No matching titles</p>
+        </div>
+      </section>
+      <article id="detail" hidden>
+        <button id="back">‹ &nbsp; All cards</button>
+        <h1 id="title" tabindex="-1"></h1>
+        <div id="metadata"></div>
+      </article>
     </main>
-    <dialog aria-labelledby="details-title">
-      <h2 id="details-title">Offline access</h2>
-      <p id="description">Checking the app files and local storage on this device.</p>
+    <dialog aria-labelledby="dialog-title">
+      <h2 id="dialog-title">Local data</h2>
+      <p id="description">Checking offline access…</p>
       <dl>
-        <div><dt>Test ID</dt><dd id="record">Checking…</dd></div>
         <div><dt>Storage</dt><dd id="storage">Checking…</dd></div>
+        <div><dt>Cards</dt><dd id="total">—</dd></div>
+        <div><dt>Snapshot</dt><dd id="when">—</dd></div>
       </dl>
-      <p>Open xado again after a restart. The same test ID means your local data survived.</p>
-      <div class="actions">
-        <button id="export" type="button" disabled>Save backup</button>
-        <button id="restore" type="button" disabled>Restore</button>
-        <input id="file" type="file" accept="application/json,.json" hidden>
-      </div>
+      <p>Your cards stay in this app on this device. Import the same file on your other device.</p>
+      <button id="import" class="primary" disabled>Import cards</button>
+      <button id="export" disabled>Save backup</button>
+      <button id="remove" disabled>Remove local copy</button>
       <p id="result" role="status"></p>
       <form method="dialog"><button>Done</button></form>
     </dialog>
+    <input type="file" id="file" accept="application/json,.json" hidden>
   </body>
 </html>

@@ -6,6 +6,7 @@ const files = [
   "index.html",
   "style.css",
   "app.ts",
+  "offline.ts",
   "storage.ts",
   "manifest.webmanifest",
   "icon-180.png",

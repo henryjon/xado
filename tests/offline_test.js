@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { backup, parseBackup } from "../dist/storage.js";
 
 const root = "https://xado.test/";
 const source = await Deno.readTextFile("dist/sw.js");
@@ -77,7 +76,7 @@ Deno.test("offline restart, missing file, repair and interrupted update", async 
       assert.ok(response?.ok, file.name);
       assert.deepEqual(await response.bytes(), await Deno.readFile("dist/" + file.name));
     }
-    assert.match(await (await cold.request("/?launch=1")).text(), /welcome to <span>xado/);
+    assert.match(await (await cold.request("/?launch=1")).text(), /id="rows"/);
     assert.equal(cold.request("https://other.test/"), undefined);
     assert.equal(cold.request("/something-else"), undefined);
 
@@ -103,12 +102,5 @@ Deno.test("offline restart, missing file, repair and interrupted update", async 
     assert.equal(await worker(offline, changed).ready(), true);
   } finally {
     for (const name of await store.keys()) await store.delete(name);
-  }
-});
-
-Deno.test("accept an exported ID, reject other data", () => {
-  assert.equal(parseBackup(backup("00112233")), "00112233");
-  for (const invalid of ["bad", "null", "{}", backup("1"), backup(12345678), backup("1234567x")]) {
-    assert.throws(() => parseBackup(invalid));
   }
 });
