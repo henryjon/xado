@@ -544,7 +544,7 @@ function showPath(current?: Folder) {
     : current?.parent;
   for (let parent = origin; parent; parent = parent.parent) parents.push(parent);
   for (const parent of parents.reverse()) {
-    const button = node("button", parent.parent ? parent.name : "Tree");
+    const button = node("button", parent.parent ? parent.name : "Browse");
     button.onclick = () => backTo(folderRoute(parent));
     path.append(button);
   }
@@ -618,7 +618,7 @@ function navigate() {
       : workflows.includes(previous)
       ? previous[1].toUpperCase() + previous.slice(2)
       : "All cards";
-    back.textContent = "‹  " + (origin ? origin.name || "Tree" : title);
+    back.textContent = "‹  " + (origin ? origin.name || "Browse" : title);
     back.onclick = () =>
       backTo(origin ? folderRoute(origin) : workflows.includes(previous) ? previous : "#browse");
     renderCard(note, library);
@@ -656,7 +656,8 @@ function navigate() {
   const saved = positions.get(route);
   if (renderedList !== route || !saved) {
     renderedList = route;
-    element("list-title").textContent = activity || (folder ? folder.name || "Tree" : "All cards");
+    element("list-title").textContent = activity ||
+      (folder ? folder.name || "Browse" : "All cards");
     if (folder?.parent) markRecurring(element("list-title"), library, deck?.metadata);
     prepareActivity(library, route);
     element("heading").dataset.tournament = String(

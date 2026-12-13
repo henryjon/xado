@@ -7,7 +7,7 @@ import { setRecurring } from "../dist/editor.js";
 import { markRecurring } from "../dist/ui.js";
 import { fixture, fixtureDeck } from "./fixture.js";
 
-Deno.test("Home links to Tree, Data and Settings with All cards in the navigation bar", async () => {
+Deno.test("Home links to Browse, Data and Settings with All cards in the navigation bar", async () => {
   const html = await Deno.readTextFile("dist/index.html");
   const buttons = (name) => {
     const nav = html.split('aria-label="' + name + '"')[1].split("</nav>")[0];
@@ -21,6 +21,7 @@ Deno.test("Home links to Tree, Data and Settings with All cards in the navigatio
     "settings",
     "tree",
   ]);
+  assert.match(html, /<button id="tree"[^>]*>\s*<img [^>]*>Browse\s*<\/button>/);
   const navigation = html.split('<div id="navigation"')[1].split("</div>")[0];
   assert.match(
     navigation,

@@ -6,7 +6,7 @@ import { prepare } from "../dist/contract.js";
 import { qualifiedRule, relativeRule } from "../dist/rules.js";
 import { fixture, fixtureDeck } from "./fixture.js";
 
-Deno.test("Tree lists immediate children, empty decks and direct cards exactly once", () => {
+Deno.test("Browse lists immediate children, empty decks and direct cards exactly once", () => {
   const data = fixture();
   data.decks.push(
     fixtureDeck(3, 2, "xado::Child::Nested"),
