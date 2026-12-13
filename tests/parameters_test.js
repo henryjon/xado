@@ -281,9 +281,11 @@ Deno.test("Recurring switches preserve individual choices and original metadata 
   const independent = set(cardOff, 2, { allRecurring: false });
   assert.equal(card(independent, 1, "Priority").recurring, false);
   assert.equal(resolveParameter(independent, independent.decks.get(3), "Priority").recurring, true);
-  const withMetadata = setRecurring(independent, independent.decks.get(4), true);
+  assert.throws(() => setRecurring(independent, independent.decks.get(4), true), /Branch/);
+  const uniform = set(independent, 4, { branch: "one" });
+  const withMetadata = setRecurring(uniform, uniform.decks.get(4), true);
   assert.equal(withMetadata.decks.get(4).metadata.recurring, true);
-  assert.deepEqual(withMetadata.decks.get(4).parameters, independent.decks.get(4).parameters);
+  assert.deepEqual(withMetadata.decks.get(4).parameters, uniform.decks.get(4).parameters);
   assert.deepEqual(withMetadata.data.touches, base.data.touches);
   assert.deepEqual(withMetadata.data.comparisons, base.data.comparisons);
 });

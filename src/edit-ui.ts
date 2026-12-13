@@ -24,6 +24,7 @@ import {
   toggle,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
+import { modeFor } from "./parameters.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
 import { element, node } from "./ui.ts";
 
@@ -95,8 +96,10 @@ export function edit(index: Index, actions: Actions, selected?: Deck, card?: Car
   const tags = input(
     note?.tags.filter((t) => !folder || !/^rep$|^rec::priority$/i.test(t)).join(" "),
   );
-  const recurring = switchControl("Recurring", !!note?.recurring),
-    suspended = toggle("Suspend in Contract", card?.queue === -1);
+  const recurring = !folder || modeFor(deck, "Priority")
+    ? switchControl("Recurring", !!note?.recurring)
+    : undefined;
+  const suspended = toggle("Suspend in Contract", card?.queue === -1);
   const destination = folderPicker(index, selected);
   const metadata = [
     label("Notes", notes),
@@ -104,8 +107,8 @@ export function edit(index: Index, actions: Actions, selected?: Deck, card?: Car
     label("Domain", domain),
     label("Show after", after),
     label("Tags · separate with spaces", tags),
-    recurring.control,
   ];
+  if (recurring) metadata.push(recurring.control);
   const controls: HTMLElement[] = [label("Title", title)];
   if (capture) {
     controls.push(
@@ -146,7 +149,7 @@ export function edit(index: Index, actions: Actions, selected?: Deck, card?: Car
         url: url.value,
         domain: domain.value,
         tags: tags.value.trim().split(/\s+/).filter(Boolean),
-        recurring: recurring.el.checked,
+        recurring: recurring?.el.checked ?? note?.recurring ?? false,
         suspended: suspended.el.checked,
         deck: Number(destination.value),
       };

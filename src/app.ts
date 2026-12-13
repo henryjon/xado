@@ -10,7 +10,7 @@ import {
 import type { Card, Deck, Fit, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
-import { resolveParameter, startsPriorityTournament } from "./parameters.ts";
+import { modeFor, resolveParameter, startsPriorityTournament } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
 import type { Folder } from "./tree.ts";
 import { folderLabel, folderPath, itemTitle, tournamentLabel } from "./tree.ts";
@@ -210,15 +210,18 @@ function metadataSections(
   for (const tag of shownTags) tags.append(node("span", tag, "tag"));
   fields.append(pair("Tags", shownTags.length ? tags : ""));
   for (const [key, value] of Object.entries(note.fields)) {
+    if (isFolder && Object.hasOwn(note.ratings, key)) continue;
     if (key !== "Title") fields.append(pair(key, key === "Notes" ? note.body || value : value));
   }
   if (!isFolder) overview.append(recurringControl(index, home, note));
   overview.append(fields);
 
+  const visible = Object.keys(note.ratings).filter((field) => !isFolder || modeFor(deck, field));
+  if (!visible.length) return { blocks: [overview] };
   const ratings = section("Continuous parameters");
   const scores = node("dl", undefined, "folder-scores");
   const now = Date.now();
-  for (const field of Object.keys(note.ratings)) {
+  for (const field of visible) {
     const rating = resolveParameter(index, home, field, isFolder ? undefined : note);
     const { source, fit, owner, tournament } = rating;
     const current = source && fit ? score(fit, source, now) : null;
@@ -226,15 +229,13 @@ function metadataSections(
     const display = current === null ? (source || owner ? "Unrated" : "N/A") : current.toFixed(4);
     if (isFolder) {
       const value = node("span", display);
-      if (rating.localNA) value.append(node("small", "N/A locally"));
-      else if (rating.inherited) value.append(node("small", "Inherited"));
+      if (rating.inherited) value.append(node("small", "Inherited"));
       scores.append(pair(field, value));
     }
     entry.append(node("span", field), node("strong", display));
     if (source || owner) {
       const origin = rating.inherited ? "Inherited from " + folderLabel(index, owner!) : "Direct";
-      const label = rating.localNA ? "N/A locally · " + origin : origin;
-      entry.append(node("div", label, "sub"));
+      entry.append(node("div", origin, "sub"));
     }
     if (field === "Priority" && tournament !== undefined) {
       const name = tournamentLabel(index, index.decks.get(tournament)!.name);
@@ -446,8 +447,8 @@ function renderFolder(deck: Deck | undefined, index: Index, expanded: boolean) {
   if (deck.metadata) {
     heading.append(node("h2", itemTitle(index, deck.metadata) || "Folder metadata"));
   }
-  heading.append(recurringControl(index, deck));
-  panel.append(heading);
+  if (modeFor(deck, "Priority")) heading.append(recurringControl(index, deck));
+  if (heading.children.length) panel.append(heading);
   if (!deck.metadata) {
     panel.append(controls);
     return;
@@ -468,7 +469,9 @@ function renderFolder(deck: Deck | undefined, index: Index, expanded: boolean) {
   const grid = node("div", undefined, "metadata");
   grid.append(...blocks);
   details.append(node("summary", "All folder details"), grid);
-  panel.append(controls, scores, details);
+  panel.append(controls);
+  if (scores) panel.append(scores);
+  panel.append(details);
 }
 
 function folderRoute(deck: Folder) {

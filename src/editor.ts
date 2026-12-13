@@ -1,6 +1,6 @@
 import { indexLibrary } from "./storage.ts";
 import type { Card, Deck, Index, Note } from "./storage.ts";
-import { resolveParameter } from "./parameters.ts";
+import { modeFor, resolveParameter } from "./parameters.ts";
 import { qualifiedRule } from "./rules.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
@@ -118,6 +118,9 @@ export function setRecurring(index: Index, target: Note | Deck, recurring: boole
     return indexLibrary({ ...index.data, notes });
   }
   const { data } = ensureFolder(index, target);
+  if (!modeFor(target, "Priority")) {
+    throw new Error("Set Branch to Uniform or Recursive before changing Recurring.");
+  }
   const decks = data.decks.map((d) =>
     d.id === target.id
       ? {
@@ -141,6 +144,7 @@ export function editFolder(index: Index, deck: Deck, edit: Edit) {
   }
   const metadata = editNote(m, {
     ...edit,
+    recurring: modeFor(deck, "Priority") ? edit.recurring : m.recurring,
     tags: [...edit.tags, ...m.tags.filter((t) => /^(rep|rec::priority)$/i.test(t))],
   });
   return indexLibrary({

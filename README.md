@@ -72,7 +72,7 @@ The original migration combined Anki reviews with the profile’s Pythonista tou
 
 ## Recurring cards and folders
 
-Use the **Recurring** switch in card details or beside the folder title in **Tree**. It saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
+Use the **Recurring** switch in card details or beside the folder title in **Tree**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
 
 The switch shows the individual preference, originally set from the standalone `rec` tag. If **All recurring** is active for the tournament, everyone in it stays recurring until that option is turned off. You can still change each participant’s saved preference. A folder’s own **Recurring** switch applies to its entry in the parent tournament. **All recurring** controls the participants inside the folder.
 
@@ -90,7 +90,7 @@ If sync is enabled, open the updated app on both devices. The migration syncs au
 
 ### Folder parameters
 
-Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mint** to give the folder a single score for that field. All cards below it share the score. Each switch is independent. **Branch** controls Priority.
+Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mint** to show that score in the folder summary and **All folder details**. All cards below it share the score. Each switch is independent. **Priority** appears when **Branch** is **Uniform** or **Recursive**.
 
 | Branch | How Priority works |
 | --- | --- |
@@ -111,7 +111,7 @@ Changes save immediately on the device, including offline, and sync automaticall
 
 ### When a rating is N/A
 
-A field with no rating source shows **N/A**. A field with a source and no fitted score shows **Unrated**. For a folder marked **N/A locally**, the displayed score comes from a parent. Open **All folder details** to see which one.
+A field with no rating source shows **N/A**. A field with a source and no fitted score shows **Unrated**. If a parent supplies a score for an enabled folder parameter, the summary marks it **Inherited**. Open **All folder details** to see which parent supplies it.
 
 Xado removes `na::<field>` tags for configured fields when upgrading older libraries. The rating’s empty source already records N/A. If the rating has a source, `localNA: true` preserves the folder’s own setting alongside that source. Other tags remain unchanged.
 

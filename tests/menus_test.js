@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { edit, timing } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
-import { indexLibrary } from "../dist/storage.js";
+import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { fixture } from "./fixture.js";
 
 Deno.test("Data and Settings each have their own home button and submenu", async () => {
@@ -248,6 +248,40 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
     assert.deepEqual(options(), [["1", "No folder"], ["2", "Child"], ["3", "Child::Inside"]]);
     timing(index, {}, index.notes.get(2), deck);
     assert.deepEqual(options().slice(2), [["3", "Lock Child::Inside"], ["2", "Lock Child"]]);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Edit folder hides Recurring with Branch off and retains the saved choice", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => {};
+  dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    let index = indexLibrary(fixture());
+    const actions = { save: (_, apply) => index = apply() };
+    const recurring = () => dialog.all.find((el) => el.role === "switch");
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const open = (branch) => {
+      index = updateParameters(index, 2, { ...index.decks.get(2).parameters, branch });
+      edit(index, actions, index.decks.get(2), undefined, true);
+    };
+    open("one");
+    recurring().checked = true;
+    await submit();
+    open(false);
+    assert.equal(recurring(), undefined);
+    dialog.all.find((el) => el.tag === "textarea").value = "Changed notes";
+    await submit();
+    assert.equal(index.decks.get(2).metadata.body, "Changed notes");
+    assert.equal(index.decks.get(2).metadata.recurring, true);
+    edit(index, actions, index.decks.get(2), index.cards.get(101));
+    assert.ok(recurring());
+    open("recursive");
+    assert.equal(recurring().checked, true);
   } finally {
     globalThis.document = previous;
   }
