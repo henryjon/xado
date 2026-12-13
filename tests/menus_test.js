@@ -366,6 +366,49 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
   }
 });
 
+Deno.test("Contract can choose either card without saving a touch or changing the library", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const data = fixture();
+    for (const note of data.notes) {
+      note.title = "Task " + note.id;
+      note.fields.Url = "https://example.org/" + note.id;
+    }
+    const index = indexLibrary(data);
+    const before = structuredClone(index.data);
+    let saves = 0, route;
+    contractView(root, {
+      save: (_, change) => {
+        saves++;
+        return change();
+      },
+      go: (path) => route = path,
+    })(index);
+    for (const [side, letter] of ["A", "B"].entries()) {
+      await find("Strong priority").onclick();
+      const box = root.all.find((el) => el.className === "choices").children[side];
+      const title = box.all.find((el) => el.tag === "h2").textContent;
+      const note = index.data.notes.find((note) => note.title === title);
+      await find("Choose " + letter + " (no touch)").onclick();
+      assert.ok(find("No touch recorded") && !find("Touch saved"));
+      assert.ok(find(title) && find(note.fields.Url));
+      await find("Go to item").onclick();
+      assert.equal(route, "#card/" + note.id);
+      await find("New contract").onclick();
+      assert.ok(find("Choose a preset"));
+      assert.equal(saves, 0);
+      assert.deepEqual(index.data, before);
+    }
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("Home Add saves to a top-level inbox and keeps the destination optional", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");

@@ -96,7 +96,10 @@ export function contractView(root: HTMLElement, actions: Actions) {
   // Returning to a preset keeps its eligible choices until a contract is chosen.
   const offered = new Map<string, number[]>();
   let locationStatus = "";
-  let completed: { nid: number; title: string; url: string; copied: boolean } | undefined;
+  let choosing = false;
+  let completed:
+    | { nid: number; title: string; url: string; copied: boolean; touched: boolean }
+    | undefined;
   let current: Index;
   return function render(index: Index) {
     current = index;
@@ -110,7 +113,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       );
     }
     if (completed) {
-      const result = panel("Touch saved");
+      const result = panel(completed.touched ? "Touch saved" : "No touch recorded");
       result.append(
         markRecurring(node("p", completed.title), index, index.notes.get(completed.nid)),
       );
@@ -266,19 +269,37 @@ export function contractView(root: HTMLElement, actions: Actions) {
         const body = note.body || note.fields.Notes;
         if (body) box.append(node("p", body, "body-text"));
         box.append(node("p", needs.join(" · ") || "No discrete requirements", "sub"));
-        const choose = button("Choose " + letter, async () => {
-          const url = note.fields.Url?.trim() || "";
-          const copying = url && navigator.clipboard
-            ? navigator.clipboard.writeText(url).then(() => true, () => false)
-            : false;
-          const next = await actions.save(index, () => touch(index, note.id));
-          completed = { nid: note.id, title: note.title, url, copied: await copying };
-          render(next);
-          scrollTo(0, 0);
-        }, "action primary");
+        const choose = async (recordTouch: boolean) => {
+          if (choosing) return;
+          choosing = true;
+          try {
+            const url = note.fields.Url?.trim() || "";
+            const copying = url && navigator.clipboard
+              ? navigator.clipboard.writeText(url).then(() => true, () => false)
+              : false;
+            const next = recordTouch
+              ? await actions.save(index, () => touch(index, note.id))
+              : index;
+            completed = {
+              nid: note.id,
+              title: note.title,
+              url,
+              copied: await copying,
+              touched: recordTouch,
+            };
+            render(current === index ? next : current);
+            scrollTo(0, 0);
+          } finally {
+            choosing = false;
+          }
+        };
         box.append(
-          bar(choose, button("Excuses", () => excuses([item], filters, refresh))),
           bar(
+            button("Choose " + letter, () => choose(true), "action primary"),
+            button("Choose " + letter + " (no touch)", () => choose(false)),
+          ),
+          bar(
+            button("Excuses", () => excuses([item], filters, refresh)),
             button("Backdate or lock", () => timing(index, actions, note, deck)),
             button("Edit", () => edit(index, actions, deck, note)),
           ),
