@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
-import { edit } from "../dist/edit-ui.js";
+import { edit, timing } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary } from "../dist/storage.js";
 import { fixture } from "./fixture.js";
@@ -41,7 +41,7 @@ class Element {
     this.children = children;
   }
   get all() {
-    return [this, ...this.children.flatMap((c) => c.all)];
+    return [this, ...this.children.flatMap((c) => c.all ?? [])];
   }
 }
 
@@ -65,6 +65,7 @@ Deno.test("Data shows sampling probabilities and CSV export without starting a C
     const labels = () => root.all.map((el) => el.textContent);
     tournamentTablesPage(root, index, {});
     assert.ok(labels().includes("Tournament tables") && labels().includes("Export all as CSV"));
+    assert.ok(labels().includes("Overall") && !labels().includes("xado"));
     assert.ok(labels().includes("ln P · Normal") && !labels().includes("ln P · Missing"));
     assert.ok(labels().includes("Edit Contract presets"));
     assert.equal(root.all.filter((el) => el.tag === "tr").length, 3);
@@ -165,6 +166,31 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
   }
 });
 
+Deno.test("card destinations and lock scopes omit the root and keep nested folder IDs", () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.decks.push({ id: 3, parentId: 2, name: "xado::Child::Inside" });
+    data.cards[1].did = 3;
+    const index = indexLibrary(data);
+    const deck = index.decks.get(3);
+    const options = () =>
+      dialog.all.filter((el) => el.tag === "option").map((el) => [
+        el.value,
+        el.textContent,
+      ]);
+    edit(index, {}, deck, index.cards.get(102));
+    assert.deepEqual(options(), [["1", "No folder"], ["2", "Child"], ["3", "Child::Inside"]]);
+    timing(index, {}, index.notes.get(2), deck);
+    assert.deepEqual(options().slice(2), [["3", "Lock Child::Inside"], ["2", "Lock Child"]]);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Edit folder confirms the full branch count and cancellation makes no changes", async () => {
   const previous = globalThis.document, confirm = globalThis.confirm;
   const dialog = new Element("dialog");
@@ -180,6 +206,7 @@ Deno.test("Edit folder confirms the full branch count and cancellation makes no 
     const actions = { save: (_, apply, fields) => changes.push({ next: apply(), fields }) };
     const remove = () => dialog.all.find((el) => el.textContent === "Delete folder");
     edit(index, actions, index.decks.get(1), undefined, true);
+    assert.ok(!dialog.open);
     assert.equal(remove(), undefined);
     dialog.close();
     edit(index, actions, index.decks.get(2), undefined, true);
@@ -191,7 +218,7 @@ Deno.test("Edit folder confirms the full branch count and cancellation makes no 
       return false;
     };
     await remove().onclick();
-    assert.match(prompt, /xado::Child/);
+    assert.match(prompt, /Delete “Child”/);
     assert.match(prompt, /2 cards and 1 subfolder/);
     assert.equal(changes.length, 0);
     assert.ok(dialog.open);

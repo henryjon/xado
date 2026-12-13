@@ -5,7 +5,7 @@ All six home screen views work offline after installation. Changes save on this 
 - **Contract** draws tasks from your Priority tournaments.
 - **Competitions** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.
-- **Tree** starts inside `xado`. Purple folders with a branching symbol start their own Priority tournament. Other folders are gold. Folders are sorted by name and their counts include all cards in nested decks. Blue card icons mark cards stored directly in the open deck. **Search this deck** filters the visible folder names and card titles. Use the path above the list to jump to a parent deck or **Home**.
+- **Tree** opens directly onto your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
 - **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
 - **Settings** opens separate screens for **Requirements** and **Contract presets**.
 
@@ -25,7 +25,7 @@ Both histories start with the newest event. Tap **Date** to reverse the order. S
 
 Tap the gear on the home screen. Use **Settings** above either screen to return to the two buttons.
 
-- **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules.
+- **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Enter one folder path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, availability and optional limits based on reference cards or folders.
 
 Settings are part of your library. Changes work offline and sync with linked devices. The one-time settings importer has been retired. To recover settings, sync from a device that has them or restore a complete backup that includes them. Keep backups, tournament exports and your sync key private.
@@ -55,9 +55,9 @@ Open **Tournament tables and model fits** and select a field for ranks, means an
 
 ## Card and folder editing
 
-Use **New card** in Browse or Tree. In Tree you can also create a child folder and edit the current folder's metadata. Open **Edit card** from a card, or **Edit** during Contract or Competitions, to change the title, notes, URL, domain, tags, recurring flag, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
+Use **New card** in Browse or Tree. Choose **No folder** to put a card directly in Tree. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Competitions, to change the title, notes, URL, domain, tags, recurring flag, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
 
-To delete a folder, open it in **Tree** and choose **Edit folder → Delete folder**. Check the full folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows. The root `xado` folder is protected.
+To delete a folder, open it in **Tree** and choose **Edit folder → Delete folder**. Check the folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows.
 
 Deleting a card or folder keeps past touches and comparisons for history and model fitting. The confirmation lists any affected Contract presets and requirements. Replace missing references in **Settings → Contract presets** and review folder paths in **Settings → Requirements**.
 
@@ -79,7 +79,9 @@ Existing devices and older synced copies upgrade automatically. The setting surv
 
 ## Folder metadata
 
-Open **Tree** to see the current folder’s title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. Legacy note types and raw Anki records remain in backups and are hidden from the detail screens. Folders without a representative remain accessible. Folder counts include ordinary cards in subfolders.
+Open a folder in **Tree** to see its title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings. The app keeps the original path keys in backups and synced records so existing rules, history and fitted scores continue to work.
+
+Legacy note types and raw Anki records remain in backups and are hidden from the detail screens. Folders without a representative remain accessible.
 
 When you reopen the updated app, it automatically moves each unique `REP` card’s metadata into its deck. This also happens when downloading an older synced copy. The REP entries disappear from Browse, Tree and the active card and note tables. The original note IDs on the folders keep inherited scores linked to the right history. The Anki collection and original export are unchanged.
 
@@ -95,7 +97,7 @@ Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mi
 | **Uniform** | The folder competes as one entry. All descendants share its Priority. |
 | **Recursive** | The folder competes as one entry in its parent tournament and runs a separate tournament for its contents. |
 
-The root `xado` always hosts the top tournament. Its settings are fixed. **Uniform** overrides nested Priority settings. The One switches do the same for their respective fields. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
+**Overall** identifies the top tournament in Competitions and tournament tables. **Uniform** overrides nested Priority settings. The One switches do the same for their respective fields. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
 
 On upgrade, xado uses each folder's local N/A settings to initialise the switches. A folder with its own Priority starts at **Recursive** if it had `rec::Priority` or `allrec::Priority`, otherwise **Uniform**. A folder without its own Priority starts at **False**. Subsequent edits use the saved Branch setting. The original `rec::Priority` stays in the folder metadata and is hidden from the tag list. The app converts `allrec::Priority` to two independent switches and removes that folder tag. Both start on for previously tagged folders. Existing Branch and One switch choices survive the upgrade.
 

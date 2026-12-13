@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { indexLibrary } from "../dist/storage.js";
-import { buildTree } from "../dist/tree.js";
+import { buildTree, folderLabel, folderPath, itemTitle, tournamentLabel } from "../dist/tree.js";
+import { addFolder, editFolder, ensureFolder, setRecurring } from "../dist/editor.js";
+import { prepare } from "../dist/contract.js";
+import { qualifiedRule, relativeRule } from "../dist/rules.js";
 import { fixture } from "./fixture.js";
 
 Deno.test("Tree lists immediate children, empty decks and direct cards exactly once", () => {
@@ -16,7 +19,7 @@ Deno.test("Tree lists immediate children, empty decks and direct cards exactly o
   data.cards[1].did = 3;
   const original = structuredClone(data);
   const { root, byId } = buildTree(indexLibrary(data));
-  assert.equal(root.name, "xado");
+  assert.equal(root.name, "");
   assert.deepEqual(root.children.map((d) => d.name), ["Child", "Group 2", "Group 10"]);
   assert.deepEqual(root.cards.map((c) => c.id), [101]);
   assert.equal(root.total, 2);
@@ -29,6 +32,70 @@ Deno.test("Tree lists immediate children, empty decks and direct cards exactly o
   assert.deepEqual(byId.get(3).cards.map((c) => c.id), [102]);
   assert.deepEqual([...byId.values()].flatMap((d) => d.cards), data.cards);
   assert.deepEqual(data, original);
+});
+
+Deno.test("the top level is unnamed and cannot be edited even with a legacy REP", () => {
+  const data = fixture();
+  data.format = "xado-cards-v1";
+  data.notes[0].tags = ["REP"];
+  data.cards[0].did = 1;
+  data.cards[1].did = 1;
+  const index = indexLibrary(data);
+  const top = index.decks.get(index.tree.root.id);
+  assert.ok(top.metadata);
+  assert.equal(folderPath(index, top.name), "");
+  assert.equal(folderLabel(index, top), "No folder");
+  assert.equal(tournamentLabel(index, top.name), "Overall");
+  assert.throws(() => ensureFolder(index, top), /root/);
+  assert.throws(() => setRecurring(index, top, true), /root/);
+  assert.throws(() => editFolder(index, top, {}), /root/);
+  const selection = prepare(index);
+  assert.ok(!selection.folders.has(top.id));
+  assert.ok(selection.available.has(2));
+  const next = addFolder(index, top, "inbox");
+  const inbox = next.data.decks.at(-1);
+  assert.equal(folderLabel(next, inbox), "inbox");
+  const nested = addFolder(next, inbox, "next");
+  assert.equal(folderLabel(nested, nested.data.decks.at(-1)), "inbox::next");
+  assert.deepEqual(nested.decks.get(top.id), top);
+});
+
+Deno.test("relative and imported paths match the same subtree without changing saved records", () => {
+  const data = fixture();
+  data.decks.push({ id: 3, parentId: 2, name: "xado::Child::Inside" });
+  data.cards[1].did = 3;
+  const rule = {
+    name: "Example",
+    decks: ["Child::Inside"],
+    tags: [],
+    description: "",
+    outside: false,
+    detector: "manual",
+    implies: [],
+  };
+  data.info.settings = { rules: [rule], presets: [], historical: [], homes: [] };
+  const index = indexLibrary(data);
+  const old = qualifiedRule(index, rule);
+  assert.deepEqual(old.decks, ["xado::Child::Inside"]);
+  assert.deepEqual(relativeRule(index, old), rule);
+  assert.deepEqual(qualifiedRule(index, old), old);
+  assert.deepEqual(prepare(index).items.get(2).needs, ["Example"]);
+  assert.deepEqual(prepare(index).items.get(1).needs, []);
+  assert.deepEqual(index.data.info.settings.rules[0].decks, ["Child::Inside"]);
+  assert.equal(folderPath(index, "xado::Child::xado::Inside"), "Child::xado::Inside");
+  assert.equal(folderPath(index, "xado2::Inside"), "xado2::Inside");
+  const rep = ensureFolder(index, index.decks.get(3)).decks.get(3).metadata;
+  const copy = indexLibrary({
+    ...index.data,
+    decks: index.data.decks.map((d) =>
+      d.id === 3 ? { ...d, metadata: { ...rep, title: d.name } } : d
+    ),
+  });
+  assert.equal(itemTitle(copy, copy.decks.get(3).metadata), "Child::Inside");
+  assert.equal(
+    itemTitle(copy, { ...copy.notes.get(2), title: "xado::a literal card title" }),
+    "xado::a literal card title",
+  );
 });
 
 Deno.test("filtered cards use the original deck inside xado or the current one inside xado", () => {

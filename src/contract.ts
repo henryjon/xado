@@ -1,7 +1,8 @@
 import { score } from "./storage.ts";
 import type { Card, Deck, Index, Note } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
-import { context, matches } from "./rules.ts";
+import { context, matches, qualifiedRule } from "./rules.ts";
+import { itemTitle } from "./tree.ts";
 import type { Context, Preset, Rule } from "./rules.ts";
 import { parseAfter } from "./editor.ts";
 
@@ -33,7 +34,7 @@ export function requirements(rules: Rule[], deck: Deck, note: Note) {
 }
 
 export function prepare(index: Index, now = Date.now()) {
-  const rules = index.data.info.settings?.rules ?? [];
+  const rules = index.data.info.settings?.rules.map((rule) => qualifiedRule(index, rule)) ?? [];
   const fields = Object.keys(index.data.info.fields);
   const items = new Map<number, Item>();
   const folders = new Map<number, Item>();
@@ -58,7 +59,7 @@ export function prepare(index: Index, now = Date.now()) {
   for (const folder of index.tree.byId.values()) {
     const deck = index.decks.get(folder.id);
     if (!deck) continue;
-    if (deck.metadata) add(deck, deck.metadata);
+    if (folder.parent && deck.metadata) add(deck, deck.metadata);
     for (const card of folder.cards) add(deck, index.notes.get(card.nid)!, card);
   }
   return { index, items, folders, rules, blocked, available, now };
@@ -162,7 +163,7 @@ export function distribution(
           ". Update this preset in Settings → Contract presets.",
       );
     }
-    return { ...b, value: ref.values[b.field], title: ref.note.title };
+    return { ...b, value: ref.values[b.field], title: itemTitle(index, ref.note) };
   });
   function allows(item: Item) {
     if (item.needs.some((n) => states.get(n) === false)) return false;

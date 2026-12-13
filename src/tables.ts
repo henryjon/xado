@@ -5,6 +5,7 @@ import type { Distribution, Item } from "./contract.ts";
 import { features, labels } from "./model.ts";
 import { bar, button, label, select } from "./actions.ts";
 import { node } from "./ui.ts";
+import { itemTitle, tournamentLabel } from "./tree.ts";
 
 type Cell = string | number;
 type Groups = Map<string, Cell[][]>;
@@ -15,9 +16,12 @@ function csvCell(value: Cell) {
   if (/^\s*[=+@-]/.test(value)) value = "'" + value;
   return '"' + value.replaceAll('"', '""') + '"';
 }
-function download(headers: string[], groups: Groups) {
+function download(index: Index, headers: string[], groups: Groups) {
   const rows: Cell[][] = [["Tournament", ...headers]];
-  for (const [name, values] of groups) for (const row of values) rows.push([name, ...row]);
+  for (const [name, values] of groups) {
+    const tournament = tournamentLabel(index, name);
+    for (const row of values) rows.push([tournament, ...row]);
+  }
   const text = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
   const a = node("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
@@ -25,11 +29,11 @@ function download(headers: string[], groups: Groups) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-function tables(headers: string[], groups: Groups) {
+function tables(index: Index, headers: string[], groups: Groups) {
   const root = node("div");
   const options = [...groups.keys()].sort((a, b) => a.localeCompare(b));
   if (!options.length) return node("p", "No participants.");
-  const picker = select(options.map((name) => [name, name]), options[0]);
+  const picker = select(options.map((name) => [name, tournamentLabel(index, name)]), options[0]);
   const wrap = node("div", undefined, "table-view");
   function draw() {
     const table = node("table"), head = node("tr");
@@ -48,7 +52,10 @@ function tables(headers: string[], groups: Groups) {
   }
   picker.onchange = draw;
   root.append(
-    bar(label("Tournament", picker), button("Export all as CSV", () => download(headers, groups))),
+    bar(
+      label("Tournament", picker),
+      button("Export all as CSV", () => download(index, headers, groups)),
+    ),
     wrap,
   );
   draw();
@@ -81,18 +88,19 @@ export function samplingTables(
   const groups: Groups = new Map();
   for (const [name, rows] of items) {
     const sorted = [...rows.values()].sort((a, b) =>
-      value(b, sort) - value(a, sort) || a.note.title.localeCompare(b.note.title)
+      value(b, sort) - value(a, sort) ||
+      itemTitle(index, a.note).localeCompare(itemTitle(index, b.note))
     );
     groups.set(
       name,
       sorted.map((i) => [
-        i.note.title,
+        itemTitle(index, i.note),
         ...fields.map((f) => i.card || modeFor(i.deck, f) ? i.values[f] : ""),
         ...columns.map((c) => Number.isFinite(value(i, c)) ? value(i, c) : "−∞"),
       ]),
     );
   }
-  return tables(["Title", ...fields, ...columns.map((c) => "ln P · " + c)], groups);
+  return tables(index, ["Title", ...fields, ...columns.map((c) => "ln P · " + c)], groups);
 }
 export function estimate(fit: Fit, days: number | null) {
   const s = fit.state;
@@ -116,12 +124,17 @@ export function modelTables(index: Index, field: string) {
     const rows = groups.get(player.tournament) ?? [];
     const fit = index.fits.get(field + "/" + player.nid);
     const value = fit && estimate(fit, 0);
-    rows.push([0, value?.mean ?? "—", value?.sigma ?? "—", index.sources.get(player.nid)!.title]);
+    rows.push([
+      0,
+      value?.mean ?? "—",
+      value?.sigma ?? "—",
+      itemTitle(index, index.sources.get(player.nid)!),
+    ]);
     groups.set(player.tournament, rows);
   }
   for (const rows of groups.values()) {
     rows.sort((a, b) => Number(b[1]) - Number(a[1]) || String(a[3]).localeCompare(String(b[3])));
     rows.forEach((row, i) => row[0] = i + 1);
   }
-  return tables(["Rank", "Mu", "Sigma", "Title"], groups);
+  return tables(index, ["Rank", "Mu", "Sigma", "Title"], groups);
 }

@@ -7,6 +7,7 @@ import { atHome, context } from "./rules.ts";
 import { edit, timing } from "./edit-ui.ts";
 import { lock, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
+import { folderLabel } from "./tree.ts";
 import { node, timestamp } from "./ui.ts";
 
 function session(): Session {
@@ -256,7 +257,10 @@ export function contractView(root: HTMLElement, actions: Actions) {
         const { deck, card, note, needs } = item;
         const box = panel();
         const letter = k === 0 ? "A" : "B";
-        box.append(node("div", deck.name, "sub"), node("h2", note.title || "Untitled"));
+        box.append(
+          node("div", folderLabel(index, deck), "sub"),
+          node("h2", note.title || "Untitled"),
+        );
         const body = note.body || note.fields.Notes;
         if (body) box.append(node("p", body, "body-text"));
         box.append(node("p", needs.join(" · ") || "No discrete requirements", "sub"));
@@ -318,9 +322,14 @@ export function contractView(root: HTMLElement, actions: Actions) {
     if (locked.length) {
       const section = details("Temporary lockouts · " + locked.length);
       for (const l of locked) {
-        const title = l.kind === "deck"
-          ? index.decks.get(l.id)?.name
-          : index.notes.get(l.id)?.title;
+        const deck = index.decks.get(l.id);
+        const title = l.kind === "note"
+          ? index.notes.get(l.id)?.title ?? "Missing card"
+          : l.id === index.tree.root.id
+          ? "All cards"
+          : deck
+          ? folderLabel(index, deck)
+          : "Missing folder";
         section.append(
           bar(
             node("span", title + " · " + timestamp.format(l.until)),
@@ -339,7 +348,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
         ...history.map((t) =>
           node(
             "p",
-            t.title + " · " + s.items.get(t.nid)!.deck.name + " · " + timestamp.format(t.at),
+            t.title + " · " + folderLabel(index, s.items.get(t.nid)!.deck) + " · " +
+              timestamp.format(t.at),
           )
         ),
       ),

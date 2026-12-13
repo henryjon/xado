@@ -1,5 +1,6 @@
 import type { Index } from "./storage.ts";
 import type { Comparison, Participant, Touch } from "./history.ts";
+import { folderPath } from "./tree.ts";
 import { element, node, pair, raw, timestamp } from "./ui.ts";
 
 export function activityName(route: string) {
@@ -31,12 +32,19 @@ export function prepareActivity(index: Index | null, route: string) {
 
 type Event = Touch | Comparison;
 
+function eventTitle(index: Index, p: Participant | Touch) {
+  const title = p.title || index.sources.get(p.nid)?.title || "Note " + p.nid;
+  if (index.notes.has(p.nid)) return title;
+  return folderPath(index, title) || "Top level";
+}
+
 function eventDetails(event: Event, index: Index) {
   const fields = node("dl");
   function note(id: number) {
     const source = index.sources.get(id);
     const folder = index.folderSources.get(id);
-    return String(id) + (folder ? " · " + folder.name : source ? "" : " · No longer in library");
+    const path = folder && folderPath(index, folder.name);
+    return String(id) + (path ? " · " + path : source ? "" : " · No longer in library");
   }
   if ("nid" in event) {
     fields.append(
@@ -47,7 +55,7 @@ function eventDetails(event: Event, index: Index) {
   } else {
     const side = (name: string, p: Participant) => {
       fields.append(
-        pair(name, p.title || "Untitled"),
+        pair(name, eventTitle(index, p)),
         pair("Note ID", note(p.nid)),
         pair("Touch age", p.days === null ? "N/A" : p.days + (p.days === 1 ? " day" : " days")),
       );
@@ -85,7 +93,7 @@ function eventRow(event: Event, index: Index) {
   time.dateTime = new Date(event.at).toISOString();
   if ("nid" in event) {
     line.append(node("span", event.source, "event-label"), time);
-    const title = event.title || index.sources.get(event.nid)?.title || "Note " + event.nid;
+    const title = eventTitle(index, event);
     summary.append(line, node("span", title.replace(/<br\s*\/?>/gi, " "), "event-title"));
   } else {
     line.append(node("span", event.field, "event-label"));
@@ -97,7 +105,7 @@ function eventRow(event: Event, index: Index) {
       const won = event.outcome === side;
       const text = event.outcome === "draw" ? "Draw" : won ? "Higher" : "Lower";
       const row = node("span", undefined, "contestant" + (won ? " higher" : ""));
-      row.append(node("small", text), node("span", participant.title || "Note " + participant.nid));
+      row.append(node("small", text), node("span", eventTitle(index, participant)));
       summary.append(row);
     }
   }

@@ -1,3 +1,6 @@
+import type { Index } from "./storage.ts";
+import { folderPath } from "./tree.ts";
+
 export interface Rule {
   name: string;
   description: string;
@@ -82,6 +85,22 @@ export function checkSettings(settings: Settings, fields: string[]) {
     );
   }
 }
+// Edit relative paths, preserving the old qualified form for sync and matching.
+// A rule that explicitly covered the entire library must survive editing.
+export function relativeRule(index: Index, rule: Rule): Rule {
+  return { ...rule, decks: rule.decks.map((path) => folderPath(index, path) || "/") };
+}
+
+export function qualifiedRule(index: Index, rule: Rule): Rule {
+  const root = index.data.info.root;
+  const decks = rule.decks.map((path) => {
+    if (path === "/") return root;
+    if (path === root || path.startsWith(root + "::")) return path;
+    return root + "::" + path;
+  });
+  return { ...rule, decks };
+}
+
 // A rule is a private, declarative predicate. No user code is executed.
 export function matches(rule: Rule, deck: string, tags: string[]) {
   if (rule.tags.some((t) => tags.includes(t))) return true;

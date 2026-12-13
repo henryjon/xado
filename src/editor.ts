@@ -1,6 +1,7 @@
 import { indexLibrary } from "./storage.ts";
 import type { Card, Deck, Index, Note } from "./storage.ts";
 import { resolveParameter } from "./parameters.ts";
+import { qualifiedRule } from "./rules.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
 export function home(index: Index, card: Card) {
@@ -129,6 +130,7 @@ export function setRecurring(index: Index, target: Note | Deck, recurring: boole
 }
 
 export function editFolder(index: Index, deck: Deck, edit: Edit) {
+  if (deck.id === index.tree.root.id) throw new Error("Cannot edit the root.");
   if (!edit.title.trim() || !Number.isFinite(parseAfter(edit.after))) {
     throw new Error("Provide a title and a valid ShowAfter date.");
   }
@@ -195,8 +197,9 @@ export function planFolderDeletion(index: Index, id: number) {
     subfolderCount: decks.length - 1,
     presets: settings?.presets.filter((p) => p.bounds.some((b) => removed.has(b.nid)))
       .map((p) => p.label) ?? [],
-    requirements: settings?.rules.filter((r) => r.decks.some((name) => names.has(name)))
-      .map((r) => r.name) ?? [],
+    requirements:
+      settings?.rules.filter((r) => qualifiedRule(index, r).decks.some((name) => names.has(name)))
+        .map((r) => r.name) ?? [],
     apply,
   };
 }
@@ -313,6 +316,7 @@ export function duration(text: string) {
 
 // Folders with no legacy representative acquire an identity when first edited.
 export function ensureFolder(index: Index, deck: Deck) {
+  if (deck.id === index.tree.root.id) throw new Error("Cannot edit the root.");
   if (deck.metadata) return index;
   const { note, card } = fresh(index, newId(index), deck.id, deck.name.split("::").at(-1)!);
   const metadata = { ...note, scheduling: card, states: [] };

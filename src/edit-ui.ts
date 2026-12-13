@@ -23,6 +23,7 @@ import {
   toggle,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
+import { folderLabel, itemTitle } from "./tree.ts";
 import { element, node } from "./ui.ts";
 
 function deleteFolderButton(index: Index, actions: Actions, deck: Deck) {
@@ -31,7 +32,7 @@ function deleteFolderButton(index: Index, actions: Actions, deck: Deck) {
     const count = (n: number, name: string) =>
       n.toLocaleString() + " " + name + (n === 1 ? "" : "s");
     const lines = [
-      "Delete “" + deck.name + "” and all its contents?",
+      "Delete “" + folderLabel(index, deck) + "” and all its contents?",
       "This includes " + count(plan.cardCount, "card") + " and " +
       count(plan.subfolderCount, "subfolder") + " in total.",
       "Touches and comparisons will remain. The deletion syncs to linked devices and cannot be undone.",
@@ -62,8 +63,10 @@ function deleteFolderButton(index: Index, actions: Actions, deck: Deck) {
 }
 
 export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, folder = false) {
+  if (folder && deck.id === index.tree.root.id) return;
   const note = folder ? deck.metadata : card && index.notes.get(card.nid);
-  const title = input(note?.title ?? (folder ? deck.name.split("::").at(-1) : ""));
+  const shownTitle = note ? itemTitle(index, note) : folder ? deck.name.split("::").at(-1)! : "";
+  const title = input(shownTitle);
   title.required = true;
   const notes = area(note?.body || note?.fields.Notes || "");
   const url = input(note?.fields.Url);
@@ -79,7 +82,7 @@ export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, fo
   const decks = index.data.decks.filter((d) => index.tree.byId.has(d.id)).sort((a, b) =>
     a.name.localeCompare(b.name)
   );
-  const destination = select(decks.map((d) => [d.id, d.name]), deck.id);
+  const destination = select(decks.map((d) => [d.id, folderLabel(index, d)]), deck.id);
   const controls = [
     label("Title", title),
     label("Notes", notes),
@@ -106,7 +109,7 @@ export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, fo
         deleteCard(index, card.id), Object.keys(index.data.info.fields));
       element<HTMLDialogElement>("edit-dialog").close();
     }, "action danger")
-    : folder && deck.id !== index.tree.root.id
+    : folder
     ? deleteFolderButton(index, actions, deck)
     : undefined;
   modal(
@@ -114,7 +117,7 @@ export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, fo
     controls,
     () => {
       const data = {
-        title: title.value,
+        title: note && title.value === shownTitle ? note.title : title.value,
         notes: notes.value,
         after: after.value,
         url: url.value,
@@ -144,7 +147,9 @@ export function newFolder(index: Index, actions: Actions, parent: Deck) {
   name.required = true;
   modal(
     "New folder",
-    [node("p", parent.name), label("Name", name)],
+    parent.id === index.tree.root.id
+      ? [label("Name", name)]
+      : [node("p", folderLabel(index, parent)), label("Name", name)],
     () => actions.save(index, () => addFolder(index, parent, name.value)),
     "Create folder",
   );
@@ -159,8 +164,8 @@ export function timing(
 ) {
   const when = input("1h", "30m, 2h, 1d, 1w");
   const scopes: [string, string][] = [["back", "Record a past touch"], ["note", "Lock this card"]];
-  for (let f = index.tree.byId.get(deck.id); f; f = f.parent ?? undefined) {
-    scopes.push([String(f.id), "Lock " + index.decks.get(f.id)!.name]);
+  for (let f = index.tree.byId.get(deck.id); f?.parent; f = f.parent) {
+    scopes.push([String(f.id), "Lock " + folderLabel(index, index.decks.get(f.id)!)]);
   }
   const kind = select(scopes, "note");
   modal("Touch or lock temporarily", [

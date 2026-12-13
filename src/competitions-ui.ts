@@ -8,6 +8,7 @@ import { edit } from "./edit-ui.ts";
 import { home } from "./editor.ts";
 import { modelTables } from "./tables.ts";
 import type { Index } from "./storage.ts";
+import { folderLabel, itemTitle, tournamentLabel } from "./tree.ts";
 import { node, timestamp } from "./ui.ts";
 
 function outcomes(p: number[], lower: boolean) {
@@ -25,7 +26,7 @@ function changes(index: Index, after: Question, before: Question, lower: boolean
   for (const side of ["first", "second"] as const) {
     const s = before[side];
     lines.push(
-      (side === "first" ? "A" : "B") + " · " + index.sources.get(s.nid)!.title + " · " +
+      (side === "first" ? "A" : "B") + " · " + itemTitle(index, index.sources.get(s.nid)!) + " · " +
         ageLabel(s.days),
       score(s) + " → " + score(after[side]),
     );
@@ -49,7 +50,11 @@ function changes(index: Index, after: Question, before: Question, lower: boolean
   );
   return lines.join("\n");
 }
-function rankedList(rows: RankedTournament[], start: (row: RankedTournament) => void) {
+function rankedList(
+  index: Index,
+  rows: RankedTournament[],
+  start: (row: RankedTournament) => void,
+) {
   const list = node("div", undefined, "paper uncertainty-list");
   const header = node("div", undefined, "uncertainty-row uncertainty-head");
   for (const title of ["Field", "Tournament", "Uncertainty", "Parameters"]) {
@@ -57,16 +62,17 @@ function rankedList(rows: RankedTournament[], start: (row: RankedTournament) => 
   }
   list.append(header);
   for (const row of rows) {
+    const name = tournamentLabel(index, row.tournament);
     const score = row.score.toFixed(6);
     const choice = button("", () => start(row), "uncertainty-row");
     choice.setAttribute(
       "aria-label",
-      "Start " + row.field + " in " + row.tournament + ", uncertainty " + score + ", " +
+      "Start " + row.field + " in " + name + ", uncertainty " + score + ", " +
         row.parameters + " parameters",
     );
     choice.append(
       node("span", row.field),
-      node("span", row.tournament),
+      node("span", name),
       node("span", score),
       node("span", String(row.parameters)),
     );
@@ -197,7 +203,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
         render(index);
       }));
     }
-    if (rows.length) root.append(rankedList(rows, start));
+    if (rows.length) root.append(rankedList(index, rows, start));
     else if (!failures.length) {
       root.append(node("p", "No tournament has two eligible participants."));
     }
@@ -205,7 +211,8 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
   async function ask(index: Index, skip?: Question) {
     const token = ++generation;
     roundComplete = false;
-    progress = "Fitting " + active + " and choosing a pair in " + tournament + "…";
+    progress = "Fitting " + active + " and choosing a pair in " +
+      tournamentLabel(index, tournament) + "…";
     error = "";
     question = null;
     render(index);
@@ -328,7 +335,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
         }),
       ),
     );
-    root.append(node("div", tournament, "sub"));
+    root.append(node("div", tournamentLabel(index, tournament), "sub"));
     if (feedback) {
       root.append(details("Last answer saved · model refitted", node("p", feedback, "body-text")));
     }
@@ -358,8 +365,8 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       const box = panel();
       const letter = side === "first" ? "A" : "B";
       box.append(
-        node("div", (folder ? "Folder · " : "") + deck.name, "sub"),
-        node("h2", note.title || "Untitled"),
+        node("div", (folder ? "Folder · " : "") + folderLabel(index, deck), "sub"),
+        node("h2", itemTitle(index, note) || "Untitled"),
       );
       if (days !== null) box.append(node("strong", ageLabel(days), "age"));
       if (note.body || note.fields.Notes) {

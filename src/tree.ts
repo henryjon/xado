@@ -1,4 +1,27 @@
-import type { Card, Deck, Library } from "./storage.ts";
+import type { Card, Deck, Index, Library, Note } from "./storage.ts";
+
+// Backups and model fits use the original qualified names as stable keys.
+// Only remove a leading path component, never a matching word deeper down.
+export function folderPath(index: Index, name: string) {
+  const root = index.data.info.root;
+  if (name === root) return "";
+  return name.startsWith(root + "::") ? name.slice(root.length + 2) : name;
+}
+
+export function folderLabel(index: Index, deck: Deck) {
+  return folderPath(index, deck.name) || "No folder";
+}
+
+export function tournamentLabel(index: Index, name: string) {
+  return folderPath(index, name) || "Overall";
+}
+
+// Imported representative notes sometimes use their full path as the title.
+export function itemTitle(index: Index, note: Note) {
+  return index.folderSources.has(note.id) && note.title.startsWith(index.data.info.root + "::")
+    ? folderPath(index, note.title)
+    : note.title;
+}
 
 export interface Folder {
   id: number;
@@ -15,7 +38,7 @@ export function buildTree(library: { data: Library }) {
   const rootDeck = decks.find((d) => d.name === info.root);
   const root: Folder = {
     id: rootDeck?.id ?? 0,
-    name: info.root || "xado",
+    name: "",
     parent: null,
     children: [],
     cards: [],
