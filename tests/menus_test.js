@@ -3,7 +3,7 @@ import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { edit, timing } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
-import { fixture } from "./fixture.js";
+import { fixture, fixtureDeck } from "./fixture.js";
 
 Deno.test("Data and Settings each have their own home button and submenu", async () => {
   const html = await Deno.readTextFile("dist/index.html");
@@ -203,7 +203,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   try {
     const data = fixture();
-    data.decks.push({ id: 3, parentId: 2, name: "xado::Child::inbox" });
+    data.decks.push(fixtureDeck(3, 2, "xado::Child::inbox"));
     let index = indexLibrary(data);
     const changes = [];
     const actions = {
@@ -263,8 +263,8 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   try {
     const data = fixture();
-    data.decks.push({ id: 3, parentId: 2, name: "xado::Child::Inside" });
-    data.cards[1].did = 3;
+    data.decks.push(fixtureDeck(3, 2, "xado::Child::Inside"));
+    data.notes[1].schedules[0].did = 3;
     const index = indexLibrary(data);
     const deck = index.decks.get(3);
     const options = () =>
@@ -323,8 +323,8 @@ Deno.test("Edit folder confirms the full branch count and cancellation makes no 
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   try {
     const data = fixture();
-    data.decks.push({ id: 3, parentId: 2, name: "xado::Child::Inside" });
-    data.cards[1].did = 3;
+    data.decks.push(fixtureDeck(3, 2, "xado::Child::Inside"));
+    data.notes[1].schedules[0].did = 3;
     const index = indexLibrary(data);
     const changes = [];
     const actions = { save: (_, apply, fields) => changes.push({ next: apply(), fields }) };

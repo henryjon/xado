@@ -4,19 +4,19 @@ import { buildTree, folderLabel, folderPath, itemTitle, tournamentLabel } from "
 import { addFolder, editFolder, ensureFolder, setRecurring } from "../dist/editor.js";
 import { prepare } from "../dist/contract.js";
 import { qualifiedRule, relativeRule } from "../dist/rules.js";
-import { fixture } from "./fixture.js";
+import { fixture, fixtureDeck } from "./fixture.js";
 
 Deno.test("Tree lists immediate children, empty decks and direct cards exactly once", () => {
   const data = fixture();
   data.decks.push(
-    { id: 3, parentId: 2, name: "xado::Child::Nested" },
-    { id: 4, parentId: 1, name: "xado::Group 10" },
-    { id: 5, parentId: 1, name: "xado::Group 2" },
-    { id: 6, parentId: 5, name: "xado::Group 2::Nested" },
+    fixtureDeck(3, 2, "xado::Child::Nested"),
+    fixtureDeck(4, 1, "xado::Group 10"),
+    fixtureDeck(5, 1, "xado::Group 2"),
+    fixtureDeck(6, 5, "xado::Group 2::Nested"),
   );
   data.decks.reverse();
-  data.cards[0].did = 1;
-  data.cards[1].did = 3;
+  data.notes[0].schedules[0].did = 1;
+  data.notes[1].schedules[0].did = 3;
   const original = structuredClone(data);
   const { root, byId } = buildTree(indexLibrary(data));
   assert.equal(root.name, "");
@@ -34,12 +34,12 @@ Deno.test("Tree lists immediate children, empty decks and direct cards exactly o
   assert.deepEqual(data, original);
 });
 
-Deno.test("the top level is unnamed and cannot be edited even with a legacy REP", () => {
+Deno.test("the top level is unnamed and cannot be edited even when it has metadata", () => {
   const data = fixture();
-  data.format = "xado-cards-v1";
-  data.notes[0].tags = ["REP"];
-  data.cards[0].did = 1;
-  data.cards[1].did = 1;
+  for (const note of data.notes) note.schedules[0].did = 1;
+  data.decks[0].metadata = { ...data.notes.shift(), states: data.states };
+  data.states = [];
+  data.info.count = 1;
   const index = indexLibrary(data);
   const top = index.decks.get(index.tree.root.id);
   assert.ok(top.metadata);
@@ -62,8 +62,8 @@ Deno.test("the top level is unnamed and cannot be edited even with a legacy REP"
 
 Deno.test("relative and imported paths match the same subtree without changing saved records", () => {
   const data = fixture();
-  data.decks.push({ id: 3, parentId: 2, name: "xado::Child::Inside" });
-  data.cards[1].did = 3;
+  data.decks.push(fixtureDeck(3, 2, "xado::Child::Inside"));
+  data.notes[1].schedules[0].did = 3;
   const rule = {
     name: "Example",
     decks: ["Child::Inside"],
@@ -100,10 +100,10 @@ Deno.test("relative and imported paths match the same subtree without changing s
 
 Deno.test("filtered cards use the original deck inside xado or the current one inside xado", () => {
   const data = fixture();
-  data.decks.push({ id: 9, name: "Outside", parentId: null });
-  data.cards[0].odid = 2;
-  data.cards[0].did = 9;
-  data.cards[1].odid = 9;
+  data.decks.push(fixtureDeck(9, null, "Outside"));
+  data.notes[0].schedules[0].odid = 2;
+  data.notes[0].schedules[0].did = 9;
+  data.notes[1].schedules[0].odid = 9;
   const { root, byId } = buildTree(indexLibrary(data));
   assert.equal(byId.has(9), false);
   assert.deepEqual(root.children[0].cards, indexLibrary(data).data.notes);

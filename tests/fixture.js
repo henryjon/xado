@@ -1,6 +1,15 @@
+export function fixtureDeck(id, parentId, name) {
+  return {
+    id,
+    parentId,
+    name,
+    parameters: { one: {}, branch: false, allRecurring: false, shareDecay: false },
+  };
+}
+
 export function fixture() {
   return {
-    format: "xado-cards-v4",
+    format: "xado-cards-v8",
     info: {
       id: "sample",
       profile: "Example",
@@ -9,18 +18,12 @@ export function fixture() {
       root: "xado",
       fields: { Priority: {} },
     },
-    decks: [{ id: 1, name: "xado", parentId: null }, { id: 2, name: "xado::Child", parentId: 1 }],
-    cards: [1, 2].map((id) => ({
-      id: 100 + id,
-      nid: id,
-      did: 2,
-      odid: 0,
-      template: "Task",
-      mod: 123,
-      reviews: [],
-    })),
+    decks: [fixtureDeck(1, null, "xado"), fixtureDeck(2, 1, "xado::Child")],
+    touches: [{ id: "1/86400000", nid: 1, at: 86400000, title: "Same", source: "Library" }],
+    comparisons: [],
     notes: [1, 2].map((id) => ({
       id,
+      schedules: [{ did: 2, odid: 0, template: "Task", mod: 123, queue: 0, reviews: [] }],
       title: "Same",
       fields: { Title: "Same", Notes: "<br>", ShowAfter: "" },
       tags: [],
@@ -41,31 +44,5 @@ export function fixture() {
         last_rated: null,
       },
     }],
-  };
-}
-
-// Build an older snapshot to exercise the automatic upgrade and restore paths.
-export function asLegacy(data, version) {
-  const cards = [];
-  let next = 100;
-  function legacy({ schedules, ...note }, folder = false) {
-    for (const schedule of schedules) {
-      const row = { ...schedule, id: ++next, nid: note.id };
-      if (folder) return { ...note, scheduling: row };
-      cards.push(row);
-    }
-    return note;
-  }
-  const notes = data.notes.map((n) => legacy(n));
-  const decks = data.decks.map((d) =>
-    d.metadata ? { ...d, metadata: legacy(d.metadata, true) } : d
-  );
-  return {
-    ...data,
-    format: "xado-cards-v" + version,
-    info: { ...data.info, count: cards.length },
-    cards,
-    notes,
-    decks,
   };
 }

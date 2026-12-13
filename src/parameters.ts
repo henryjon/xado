@@ -9,39 +9,11 @@ export interface Parameters {
   shareDecay: boolean;
 }
 
-export function isAllRec(tag: string) {
-  return /^allrec(?:::priority)?$/i.test(tag);
-}
-
-// Read the local setting, even if an ancestor supplies the displayed score.
-// v5 already contains user edits, so keep its Branch and One choices.
-export function initialParameters(
-  deck: Deck,
-  fields: string[],
-  root: string,
-  keepSettings = false,
-): Parameters {
-  const meta = deck.metadata;
-  const allrec = !!meta?.tags.some(isAllRec);
-  const flags = { allRecurring: allrec, shareDecay: allrec };
-  if (keepSettings) return { ...deck.parameters!, ...flags };
-  const enabled = (field: string) => {
-    const rating = meta?.ratings[field];
-    return deck.name !== root && !!rating && rating.source !== null && !rating.localNA;
-  };
-  const one = Object.fromEntries(
-    fields.filter((f) => f !== "Priority").map((f) => [f, enabled(f)]),
-  );
-  const recursive = allrec || meta?.tags.some((tag) => /^rec::priority$/i.test(tag));
-  const branch = !enabled("Priority") ? false : recursive ? "recursive" : "one";
-  return { one, branch, ...flags };
-}
-
-export function checkParameters(deck: Deck, fields: string[], root: string, legacy = false) {
+export function checkParameters(deck: Deck, fields: string[], root: string) {
   const p = deck.parameters;
   if (!p || !p.one || ![false, "one", "recursive"].includes(p.branch)) return false;
   if ((!fields.includes("Priority") || deck.name === root) && p.branch) return false;
-  if (!legacy && (typeof p.allRecurring !== "boolean" || typeof p.shareDecay !== "boolean")) {
+  if (typeof p.allRecurring !== "boolean" || typeof p.shareDecay !== "boolean") {
     return false;
   }
   const others = fields.filter((f) => f !== "Priority");
@@ -50,7 +22,7 @@ export function checkParameters(deck: Deck, fields: string[], root: string, lega
 }
 
 export function modeFor(deck: Deck, field: string): Branch {
-  const settings = deck.parameters!;
+  const settings = deck.parameters;
   if (field === "Priority") return settings.branch;
   return settings.one[field] ? "one" : false;
 }
@@ -85,8 +57,8 @@ export function parameterLayout(root: Folder, decks: Map<number, Deck>, field: s
         inheritedFrom.set(id, id);
       } else {
         tournamentForDeck.set(id, id);
-        if (deck.parameters!.shareDecay) sharedFreshness.add(id);
-        if (deck.parameters!.allRecurring) allRecurring.add(id);
+        if (deck.parameters.shareDecay) sharedFreshness.add(id);
+        if (deck.parameters.allRecurring) allRecurring.add(id);
       }
     }
   }

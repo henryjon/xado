@@ -61,9 +61,7 @@ async function unseal(body: ArrayBuffer, key: CryptoKey, revision: number) {
     const iv = new Uint8Array(body.slice(0, 12));
     const data = await crypto.subtle.decrypt(algorithm(iv, revision), key, body.slice(12));
     const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"));
-    const snapshot = await new Response(stream).json();
-    const library = indexLibrary(snapshot);
-    return { library, upgrade: library.data.format !== snapshot.format };
+    return indexLibrary(await new Response(stream).json());
   } catch {
     throw new SyncError("Could not verify the synced copy. Your local cards are unchanged.");
   }
@@ -146,24 +144,19 @@ export async function syncOnce(
   }
 
   const { response, version } = await call(local ? link.revision : 0);
-  const done = (library: Index | null, revision: number, upgrade = false) => ({
+  const done = (library: Index | null, revision: number) => ({
     library,
-    link: { ...link, revision, pending: false, upgrade, checked: Date.now() },
+    link: { secret: link.secret, revision, pending: false, checked: Date.now() },
   });
   if (version !== (local ? link.revision : 0)) {
     if (response.status !== 200) throw new SyncError("Incomplete sync response. Retry later.");
-    // Save a downloaded legacy library locally before publishing its upgrade.
-    const { library: remote, upgrade } = await unseal(
-      await response.arrayBuffer(),
-      encryption,
-      version,
-    );
-    if (!local) return done(remote, version, upgrade);
+    const remote = await unseal(await response.arrayBuffer(), encryption, version);
+    if (!local) return done(remote, version);
     if (remote.data.info.id !== local.data.info.id) {
       throw new SyncError("This key belongs to a different library. No cards were replaced.");
     }
-    if (!link.pending) return done(remote, version, upgrade);
-    if (sameLibrary(local, remote)) return done(local, version, upgrade);
+    if (!link.pending) return done(remote, version);
+    if (sameLibrary(local, remote)) return done(local, version);
     if (choice?.revision !== version) {
       const { count, created } = remote.data.info;
       return {
@@ -176,10 +169,10 @@ export async function syncOnce(
         },
       };
     }
-    if (choice.keep === "cloud") return done(remote, version, upgrade);
+    if (choice.keep === "cloud") return done(remote, version);
   } else {
     if (response.status !== 204) throw new SyncError("Unexpected response from the sync service.");
-    if (!local || (!link.pending && !link.upgrade && version > 0)) return done(local, version);
+    if (!local || (!link.pending && version > 0)) return done(local, version);
   }
 
   const upload = await seal(local, encryption, version + 1);

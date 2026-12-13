@@ -12,19 +12,26 @@ import { problem } from "../dist/competitions.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
-import { asLegacy, fixture } from "./fixture.js";
+import { fixture, fixtureDeck } from "./fixture.js";
 
 function folders() {
   const data = fixture();
   const fields = ["Frog", "Capacity", "Mint", "Priority"];
   const rating = (source) => ({ source, atExport: null });
   data.info.fields = Object.fromEntries(fields.map((field) => [field, {}]));
-  data.decks.push({ id: 3, parentId: 2, name: "xado::Child::Inside" }, {
-    id: 4,
-    parentId: 3,
-    name: "xado::Child::Inside::Empty",
-  });
-  data.cards[1].did = 3;
+  data.decks.push(
+    fixtureDeck(3, 2, "xado::Child::Inside"),
+    fixtureDeck(4, 3, "xado::Child::Inside::Empty"),
+  );
+  for (const d of data.decks) {
+    d.parameters = {
+      one: { Frog: d.id === 2, Capacity: false, Mint: false },
+      branch: [2, 3].includes(d.id) ? "recursive" : false,
+      allRecurring: d.id === 3,
+      shareDecay: d.id === 3,
+    };
+  }
+  data.notes[1].schedules[0].did = 3;
   for (const note of data.notes) {
     note.ratings = {
       Frog: rating(10),
@@ -40,12 +47,12 @@ function folders() {
       tags,
       title: "Folder " + id,
       states: [],
-      scheduling: { ...data.cards[0], id: 1000 + id, nid: id, did: id === 10 ? 2 : 3 },
+      schedules: [{ ...data.notes[0].schedules[0], did: id === 10 ? 2 : 3 }],
       ratings: { Frog: frog, Capacity: rating(null), Mint: rating(null), Priority: rating(id) },
     };
   }
   data.decks[1].metadata = metadata(10, ["rec::Priority"], rating(10));
-  data.decks[2].metadata = metadata(20, ["allrec::Priority"], { ...rating(10), localNA: true });
+  data.decks[2].metadata = metadata(20, [], { ...rating(10), localNA: true });
   return indexLibrary(data);
 }
 
@@ -185,13 +192,13 @@ Deno.test("folder deletion protects the root and counts nested and empty folders
 });
 
 Deno.test("folder deletion keeps surviving notes, filtered cards and similarly named siblings", () => {
-  const data = asLegacy(folders().data, 7);
+  const data = folders().data;
   data.decks.push({ ...data.decks[3], id: 5, parentId: 1, name: "xado::Child 2" });
   // One note has an additional template outside the deleted branch. Its
   // filtered placement is inside the branch, while the other note is outside.
-  data.cards.push({ ...data.cards[0], id: 105, did: 2, odid: 5 });
-  data.info.count++;
-  data.cards[1] = { ...data.cards[1], did: 5, odid: 3 };
+  const schedules = data.notes[0].schedules;
+  schedules.push({ ...schedules[0], did: 2, odid: 5 });
+  Object.assign(data.notes[1].schedules[0], { did: 5, odid: 3 });
   const base = indexLibrary(data);
   const plan = planFolderDeletion(base, 2);
   assert.equal(plan.cardCount, 1); // The note with a surviving template stays active.
@@ -210,27 +217,13 @@ Deno.test("folder deletion keeps surviving notes, filtered cards and similarly n
   assert.equal(base.notes.get(1).ratings.Frog.source, 10);
 });
 
-Deno.test("v5 edits survive converting allrec, switches are independent and stop at tournament boundaries", () => {
-  const base = asLegacy(folders().data, 5);
-  delete base.touches;
-  delete base.comparisons;
-  for (const d of base.decks) {
-    delete d.parameters.allRecurring;
-    delete d.parameters.shareDecay;
-  }
-  base.decks[1].parameters.one.Frog = false;
-  base.decks[1].metadata.tags.push("ALLREC::priority", "other::allrec");
-  base.decks[2].metadata.tags.push("allrec");
-  base.decks[2].parameters.branch = false;
-  const migrated = indexLibrary(base);
-  assert.equal(migrated.decks.get(2).parameters.one.Frog, false);
-  assert.deepEqual(migrated.decks.get(2).metadata.tags, ["rec::Priority", "other::allrec"]);
-  assert.equal(migrated.decks.get(3).parameters.branch, false);
-  assert.equal(migrated.decks.get(3).parameters.allRecurring, true);
-  assert.equal(card(migrated, 2, "Priority").recurring, true);
-  assert.equal(card(migrated, 2, "Priority").shareDecay, true);
-  assert.equal(migrated.notes.get(2).recurring, false);
-  const nested = set(migrated, 3, { branch: "recursive", allRecurring: false });
+Deno.test("recurrence and decay switches are independent and stop at tournament boundaries", () => {
+  const parent = set(folders(), 2, { allRecurring: true, shareDecay: true });
+  const shared = set(parent, 3, { branch: false });
+  assert.equal(card(shared, 2, "Priority").recurring, true);
+  assert.equal(card(shared, 2, "Priority").shareDecay, true);
+  assert.equal(shared.notes.get(2).recurring, false);
+  const nested = set(shared, 3, { branch: "recursive", allRecurring: false });
   assert.equal(resolveParameter(nested, nested.decks.get(3), "Priority").recurring, true);
   assert.equal(card(nested, 2, "Priority").recurring, false);
   assert.equal(card(nested, 2, "Priority").shareDecay, false);

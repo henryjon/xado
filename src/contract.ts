@@ -187,7 +187,7 @@ export function distribution(
     if (parent && rep && !allows(rep)) return;
     // Uniform keeps a local draw. Descendants share the same Priority
     // score, even through another branch.
-    const group = !!parent && !!rep && !!deck.parameters?.branch;
+    const group = !!parent && !!rep && !!deck.parameters.branch;
     const t: Table = !parent || group ? { deck, entries: [] } : parent;
     if (t !== parent) tables.push(t);
     for (const note of folder.cards) {

@@ -28,7 +28,7 @@ import { runFit } from "../dist/fitting.js";
 import { estimate } from "../dist/tables.js";
 import { syncOnce } from "../dist/sync.js";
 import { server } from "./server.js";
-import { asLegacy, fixture } from "./fixture.js";
+import { fixture } from "./fixture.js";
 import { database } from "./indexed_db.js";
 
 const rule = {
@@ -333,17 +333,15 @@ Deno.test("automatic location yields to the preset and explicit availability tak
   assert.equal(local(away, new Map([[rule.name, true]])), true);
 });
 
-Deno.test("v6 upgrades preserve both activity tables and a malformed current fit is rejected", () => {
+Deno.test("backups preserve activity and settings and reject a malformed fit", () => {
   const initial = configured();
   const field = "Priority";
   const { question } = runFit({ field, input: problem(initial, field), exclude: [], ask: true });
   const entry = answer(initial, field, question, "draw");
   const { data } = touch(initial, 1);
-  const old = { ...asLegacy(data, 6), comparisons: [entry] };
-  delete old.info.settings;
-  const loaded = readBackup(JSON.stringify(old));
-  assert.equal(loaded.data.format, "xado-cards-v8");
-  assert.deepEqual(loaded.data.touches, old.touches);
+  const loaded = readBackup(JSON.stringify({ ...data, comparisons: [entry] }));
+  assert.deepEqual(loaded.data.info.settings, data.info.settings);
+  assert.deepEqual(loaded.data.touches, data.touches);
   assert.deepEqual(loaded.data.comparisons, [entry]);
   loaded.data.info.models = { Priority: { loss: "invalid", count: 1, at: Date.now(), draw: 0 } };
   assert.throws(() => readBackup(JSON.stringify(loaded.data)), /Invalid/);

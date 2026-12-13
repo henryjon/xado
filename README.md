@@ -68,25 +68,19 @@ Deletions sync to linked devices. There is no undo. You can save a backup first 
 
 Touches and comparisons are part of the local library. Linked devices share them through encrypted sync. Check both counts using the database icon. To set up a new device, use **Sync from another device**.
 
-The original migration combined Anki reviews with the profile’s Pythonista touch logs, matching note ID and millisecond time. Each comparison keeps both participants, the result, field, timestamp and days since touch. **N/A** means the comparison did not use a touch age. Events found only in older logs or snapshots, including retired fields and removed comparisons, appear as **Archived** and stay outside the current models.
+The touch log includes Anki reviews and Pythonista touches matched by Note ID and millisecond time. Each comparison keeps both participants, the result, field, timestamp and days since touch. **N/A** means the comparison did not use a touch age. Events found only in older logs or snapshots, including retired fields and removed comparisons, appear as **Archived** and stay outside the current models.
 
 ## Recurring cards and folders
 
 Use the **Recurring** switch in card details or beside the folder title in **Tree**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
 
-The switch shows the individual preference, originally set from the standalone `rec` tag. If **All recurring** is active for the tournament, everyone in it stays recurring until that option is turned off. You can still change each participant’s saved preference. A folder’s own **Recurring** switch applies to its entry in the parent tournament. **All recurring** controls the participants inside the folder.
-
-Existing devices and older synced copies upgrade automatically. The setting survives later syncs and backup restores without needing the original tag.
+The switch shows the individual preference. If **All recurring** is active for the tournament, everyone in it stays recurring until that option is turned off. You can still change each participant’s saved preference. A folder’s own **Recurring** switch applies to its entry in the parent tournament. **All recurring** controls the participants inside the folder.
 
 ## Folder metadata
 
 Open a folder in **Tree** to see its title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings. The app keeps the original path keys in backups and synced records so existing rules, history and fitted scores continue to work.
 
-Backups retain legacy note types, scheduling details and reviews. The detail screens hide those fields. Folders without a representative remain accessible.
-
-When you reopen the updated app, it automatically moves each unique `REP` card’s metadata into its deck. This also happens when downloading an older synced copy. The REP entries disappear from Browse, Tree and the active notes table. The original note IDs on the folders keep inherited scores linked to the right history. The Anki collection and original export are unchanged.
-
-If sync is enabled, open the updated app on both devices. The migration syncs automatically. Older versions cannot read the new format. If two REP cards point to the same folder, xado stops the conversion before replacing any local data.
+Folder metadata has its own Note ID so inherited scores stay linked to the right history. Backups retain note types, scheduling details and reviews. The detail screens hide those fields.
 
 ### Folder parameters
 
@@ -100,8 +94,6 @@ Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mi
 
 **Overall** identifies the top tournament in Rate and tournament tables. **Uniform** overrides nested Priority settings. The One switches do the same for their respective fields. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
 
-On upgrade, xado uses each folder's local N/A settings to initialise the switches. A folder with its own Priority starts at **Recursive** if it had `rec::Priority` or `allrec::Priority`, otherwise **Uniform**. A folder without its own Priority starts at **False**. Subsequent edits use the saved Branch setting. The original `rec::Priority` stays in the folder metadata and is hidden from the tag list. The app converts `allrec::Priority` to two independent switches and removes that folder tag. Both start on for previously tagged folders. Existing Branch and One switch choices survive the upgrade.
-
 **Recursive** folders offer two extra switches. Switching away from Recursive hides them and suspends their effect. Their settings return when the tournament runs again.
 
 - **All recurring** treats every participant in this Priority tournament as recurring, including any subfolder competing as one entry. A nested tournament controls its own participants. Turning this off restores each participant's individual choice.
@@ -112,8 +104,6 @@ Changes save immediately on the device, including offline, and sync automaticall
 ### When a rating is N/A
 
 A field with no rating source shows **N/A**. A field with a source and no fitted score shows **Unrated**. If a parent supplies a score for an enabled folder parameter, the summary marks it **Inherited**. Open **All folder details** to see which parent supplies it.
-
-Xado removes `na::<field>` tags for configured fields when upgrading older libraries. The rating’s empty source already records N/A. If the rating has a source, `localNA: true` preserves the folder’s own setting alongside that source. Other tags remain unchanged.
 
 ## Connect the Mac and iPhone
 
@@ -147,23 +137,21 @@ Xado syncs the entire library when it changes. If both devices make independent 
 
 Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.
 
-**Restore backup** accepts complete backups in `xado-cards-v8`, `xado-cards-v7` and `xado-cards-v6` format with both history tables. Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including folder settings, and syncs to linked devices. A v6 backup predates private settings. Restoring it will remove the current requirements, presets and home locations. Choose a v7 or v8 backup that includes your settings to recover them. To view a backup separately, disconnect that device first.
+**Restore backup** accepts only complete `xado-cards-v8` backups with both history tables. Older files are rejected before confirmation and leave the current library unchanged. Save a fresh backup from a device with your latest data.
 
-The one-time migration from Anki and Pythonista is complete. Standalone card files and history files are retired. Earlier installed libraries and synced copies still upgrade automatically. Save a fresh backup from the updated app for recovery.
+Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including settings, and syncs to linked devices. If the backup lacks private settings, restoring it removes existing requirements, presets and saved home locations. To view a backup separately, disconnect that device first.
 
 **Disconnect this device** clears the saved key and stops sync here. **Remove local copy** also erases this device’s cards and history. Both leave the encrypted server copy and other devices alone. Disconnecting does not revoke other copies of the key. The server holds the latest snapshot, so keep independent backups.
 
 **Ready offline** checks the installed app files. **Persistent** means the browser granted additional storage protection. **Best effort** means the browser can reclaim space. Clearing website data can erase the local copy. Anyone with access to the unlocked app can see local data. [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/)
 
-## Upgrading to one ID per task
+## Task identity
 
 The Note ID identifies each task in Browse, Tree, Contract, Rate, Requirements and history. Each task keeps its scheduling data and reviews together. If an old Anki note had multiple templates, it appears once and retains every schedule. The first unsuspended template determines the active folder. If all templates were suspended, the task stays suspended.
 
-Before updating, let both devices sync and save a backup. After deploying, reopen xado online on both devices. The app upgrades each local database automatically and syncs the new format. Wait for **Last synced** and **Ready offline** on both before making edits. Earlier versions cannot read the new format. Old bookmarks whose number no longer matches a note open Browse.
-
 ## Sync design
 
-IndexedDB version 9 uses the `xado-cards-v8` backup format. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores reference Note IDs and retain history after deletion. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+Xado opens IndexedDB version 9 and uses `xado-cards-v8` for backups and synced copies. It refuses older formats without rewriting them. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores reference Note IDs and retain history after deletion. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 
@@ -220,6 +208,6 @@ Python resolves `--directory` relative to the folder where you started it. From 
 The browser app in `src/` uses TypeScript, CSS, local SVG and PNG assets, and a service worker. The sync endpoint lives in `worker/index.js`. The Deno build has no third-party packages. From this directory on the Mac, run
 
 - `deno task start` to type-check, build and serve the local preview.
-- `deno task test` to rebuild and test offline caching, backup validation, the IndexedDB upgrade, tournament settings, private rule matching, Contract sampling, offline worker refits, edits, history preservation and filtering, encrypted transfers, conflicts and retries against in-memory SQLite. Run the device checklist as well.
+- `deno task test` to rebuild and test offline caching, backup validation, IndexedDB persistence, tournament settings, private rule matching, Contract sampling, offline worker refits, edits, history preservation and filtering, encrypted transfers, conflicts and retries against in-memory SQLite. Run the device checklist as well.
 
 The build hashes the app files into the service worker revision. Installed copies check for updates on launch, returning to the foreground and reconnecting. A complete download activates automatically. A failed update leaves the previous version usable.

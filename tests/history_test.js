@@ -27,7 +27,7 @@ function exampleBackup() {
       outcome: archived ? "draw" : "second",
     };
   }
-  const data = indexLibrary(fixture()).data;
+  const data = fixture();
   data.notes[0].touches.unshift(at);
   return {
     ...data,
@@ -46,14 +46,14 @@ function exampleBackup() {
   };
 }
 
-Deno.test("older installed libraries upgrade their reviews and touch timestamps", () => {
-  const old = fixture();
-  old.cards[0].reviews = [{ id: 86400000 }];
-  old.notes[1].touches = [12345];
-  const base = indexLibrary(old);
-  assert.equal(base.touches.size, 2);
-  assert.equal(base.touches.get("1/86400000").source, "Anki");
-  assert.equal(base.touches.get("2/12345").source, "Library");
+Deno.test("opening a library preserves the touch log independently of reviews and timestamps", () => {
+  const data = fixture();
+  data.notes[0].schedules[0].reviews = [{ id: 86400000 }];
+  data.notes[1].touches = [12345];
+  const base = indexLibrary(data);
+  assert.equal(base.touches.size, 1);
+  assert.equal(base.touches.get("1/86400000").source, "Library");
+  assert.deepEqual(base.notes.get(2).touches, [12345]);
 });
 
 Deno.test("full backups preserve settings, deleted participants and comparisons in the same second", () => {
@@ -79,7 +79,7 @@ Deno.test("full backups preserve settings, deleted participants and comparisons 
 
 Deno.test("restore rejects standalone card and history files, invalid events and duplicates", () => {
   const { touches, comparisons } = exampleBackup();
-  assert.throws(() => readBackup(JSON.stringify(fixture())));
+  assert.throws(() => readBackup(JSON.stringify({ notes: fixture().notes })));
   assert.throws(() => readBackup(JSON.stringify({ touches, comparisons })));
   for (
     const corrupt of [

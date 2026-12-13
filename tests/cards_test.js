@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
-import { indexLibrary, loadLocal, openLibrary, score, writeLocal } from "../dist/storage.js";
-
+import {
+  indexLibrary,
+  loadLocal,
+  openLibrary,
+  readBackup,
+  score,
+  writeLocal,
+} from "../dist/storage.js";
 import { database } from "./indexed_db.js";
 import { fixture } from "./fixture.js";
 
@@ -22,9 +28,8 @@ Deno.test("reject broken snapshots before starting a database write", () => {
   for (
     const corrupt of [
       (x) => x.format = "other",
-      (x) => x.cards.pop(),
-      (x) => x.cards[1].id = x.cards[0].id,
-      (x) => x.cards[0].nid = 999,
+      (x) => x.notes.pop(),
+      (x) => x.notes[0].schedules[0].did = 999,
       (x) => x.decks.pop(),
       (x) => x.states.pop(),
       (x) => x.states[0].state.decay_timescales_days[0] = 0,
@@ -39,19 +44,24 @@ Deno.test("reject broken snapshots before starting a database write", () => {
 });
 
 Deno.test("each note appears once and preserves the reviews from all its templates", () => {
-  const old = fixture();
-  old.cards[0].queue = -1;
-  old.cards[0].reviews = [{ id: 300, cid: 101 }];
-  old.cards.push({ ...old.cards[0], id: 103, did: 1, queue: 0, reviews: [{ id: 400, cid: 103 }] });
-  old.info.count++;
-  const current = indexLibrary(old);
+  const data = fixture();
+  const schedules = data.notes[0].schedules;
+  schedules[0].did = 1;
+  schedules[0].reviews = [{ id: 400 }];
+  schedules.push({ ...schedules[0], did: 2, queue: -1, reviews: [{ id: 300 }] });
+  const current = readBackup(JSON.stringify(data));
   assert.equal(current.data.info.count, 2);
   assert.equal(current.tree.root.total, 2);
   assert.deepEqual(current.tree.root.cards, [current.notes.get(1)]);
-  assert.deepEqual(current.notes.get(1).schedules.map((s) => s.reviews), [[{ id: 400 }], [{
-    id: 300,
-  }]]);
-  assert.ok(current.touches.has("1/300") && current.touches.has("1/400"));
+  assert.deepEqual(current.notes.get(1).schedules, schedules);
+});
+
+Deno.test("restore only accepts complete backups in the current format", () => {
+  const data = fixture();
+  assert.deepEqual(readBackup(JSON.stringify(data)).data, data);
+  for (const format of ["xado-cards-v6", "xado-cards-v7", "unknown", undefined]) {
+    assert.throws(() => readBackup(JSON.stringify({ ...data, format })), /complete xado backup/);
+  }
 });
 
 Deno.test("current snapshots require unique notes with identifier-free schedules", () => {
@@ -65,17 +75,29 @@ Deno.test("current snapshots require unique notes with identifier-free schedules
       (d) => d.cards = [],
     ]
   ) {
-    const { data } = indexLibrary(fixture());
+    const data = fixture();
     corrupt(data);
     assert.throws(() => indexLibrary(data), /Invalid/);
   }
 });
 
-Deno.test("upgrade a v1 import, reject stale writes, keep secrets out of backups", async () => {
-  const original = indexLibrary(fixture()).data;
-  const { info, cards, notes, decks, states } = fixture();
-  globalThis.indexedDB = database({ info: [info], cards, notes, decks, states });
+Deno.test("opening an unsupported local database aborts before changing its version", async () => {
+  globalThis.indexedDB = database(8);
   try {
+    await assert.rejects(openLibrary(), { name: "VersionError" });
+    await assert.rejects(openLibrary(), { name: "VersionError" });
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});
+
+Deno.test("reopen local data, reject stale writes and keep secrets out of backups", async () => {
+  const original = fixture();
+  globalThis.indexedDB = database();
+  try {
+    const first = await openLibrary();
+    await writeLocal(first, await loadLocal(first), indexLibrary(original), null);
+    first.close();
     const db = await openLibrary();
     const before = await loadLocal(db);
     assert.deepEqual(before.library.data, original);

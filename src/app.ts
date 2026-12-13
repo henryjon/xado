@@ -1,8 +1,8 @@
 import {
+  currentFormat,
   loadLocal,
   openLibrary,
   readBackup,
-  RepError,
   score,
   updateParameters,
   writeLocal,
@@ -282,7 +282,7 @@ function renderCard(note: Note, index: Index) {
 }
 
 function parameterControls(deck: Deck, index: Index) {
-  const p = deck.parameters!;
+  const p = deck.parameters;
   const controls = node("fieldset", undefined, "parameters");
   controls.id = "parameter-controls";
   controls.setAttribute("aria-label", "Folder parameters");
@@ -723,7 +723,6 @@ function syncStatus() {
       : "Before adding cards, enter the private key from your other device or restore a backup.";
   }
   if (link.pending) return "Changes saved here. Waiting to upload.";
-  if (link.upgrade) return "Library upgraded. The next sync will update the shared copy.";
   if (!link.revision) return "Connected. Waiting for cards from your other device.";
   return "Last synced · " + timestamp.format(link.checked);
 }
@@ -760,7 +759,7 @@ function updateControls() {
   manage.setAttribute("aria-label", manage.title);
   element("sync").dataset.state = warning
     ? "warning"
-    : link?.revision && !link.pending && !link.upgrade
+    : link?.revision && !link.pending
     ? "synced"
     : "";
   element("sync-state").textContent = syncStatus();
@@ -867,7 +866,7 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
     }
     conflict = null;
     const unchanged = local.link?.revision === outcome.link.revision && !local.link.pending &&
-      !local.link.upgrade && local.library === outcome.library;
+      local.library === outcome.library;
     // Avoid writing to disk every minute when nothing changed.
     if (unchanged) local.link = outcome.link;
     else display(await writeLocal(db, local, outcome.library, outcome.link));
@@ -959,7 +958,7 @@ backupFile.onchange = async () => {
     next = readBackup(await file.text());
   } catch {
     result.textContent =
-      "Choose a complete xado backup with cards and history. Your local data is unchanged.";
+      `Restore requires a complete ${currentFormat} backup. Your local data is unchanged.`;
     return;
   }
   if (busy || conflict) {
@@ -1018,8 +1017,8 @@ async function main() {
     db = await openLibrary();
     display(await loadLocal(db));
   } catch (error) {
-    element("loading").textContent = error instanceof RepError
-      ? error.message
+    element("loading").textContent = error instanceof DOMException && error.name === "VersionError"
+      ? "This version of xado cannot open the database on this device. Your local data is unchanged."
       : "Could not open your local database. Check website storage and reopen xado.";
     return;
   }

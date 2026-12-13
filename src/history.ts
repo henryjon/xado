@@ -1,5 +1,3 @@
-import type { Library, Note } from "./storage.ts";
-
 export interface Touch {
   id: string;
   nid: number;
@@ -71,23 +69,4 @@ export function checkHistory(data: HistoryData) {
     comparisons.set(c.id, c);
   }
   return { touches, comparisons };
-}
-
-// Older libraries have touch timestamps on surviving notes and folder REPs.
-// The separate log can also keep events for participants that no longer exist.
-export function initialTouches(data: Library): Touch[] {
-  const touches = new Map<string, Touch>();
-  const add = (n: Note, at: number, source: Touch["source"]) => {
-    const id = n.id + "/" + at;
-    touches.set(id, { id, nid: n.id, at, title: n.title, source });
-  };
-  function collect(note: Note) {
-    for (const at of note.touches) add(note, at, "Library");
-    for (const schedule of note.schedules) {
-      for (const review of schedule.reviews) add(note, review.id, "Anki");
-    }
-  }
-  for (const note of data.notes) collect(note);
-  for (const deck of data.decks) if (deck.metadata) collect(deck.metadata);
-  return [...touches.values()];
 }

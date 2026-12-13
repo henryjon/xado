@@ -1,12 +1,6 @@
-import {
-  checkParameters,
-  decayShapes,
-  initialParameters,
-  isAllRec,
-  parameterLayout,
-} from "./parameters.ts";
+import { checkParameters, decayShapes, parameterLayout } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
-import { checkHistory, initialTouches } from "./history.ts";
+import { checkHistory } from "./history.ts";
 import type { HistoryData } from "./history.ts";
 import { checkSettings } from "./rules.ts";
 import type { Historical, Lockout, Settings } from "./rules.ts";
@@ -25,7 +19,7 @@ export interface Deck {
   name: string;
   parentId: number | null;
   metadata?: FolderMetadata;
-  parameters?: Parameters;
+  parameters: Parameters;
 }
 export interface Rating {
   source: number | null;
@@ -70,7 +64,7 @@ export interface FolderMetadata extends Note {
   states: Fit[];
 }
 
-const currentFormat = "xado-cards-v8";
+export const currentFormat = "xado-cards-v8";
 export interface Library extends HistoryData {
   format: typeof currentFormat;
   info: {
@@ -93,24 +87,7 @@ export interface Library extends HistoryData {
   states: Fit[];
 }
 
-// Only old imports and backups have a separate table for Anki scheduling.
-interface LegacySchedule extends Schedule {
-  id: number;
-  nid: number;
-  reviews: { id: number; cid?: number }[];
-}
-type LegacyNote = Omit<Note, "schedules">;
-interface LegacyLibrary extends Omit<Library, "format" | "notes" | "decks"> {
-  format: `xado-cards-v${1 | 2 | 3 | 4 | 5 | 6 | 7}`;
-  cards: LegacySchedule[];
-  notes: LegacyNote[];
-  decks: (Omit<Deck, "metadata"> & {
-    metadata?: LegacyNote & { scheduling: LegacySchedule; states: Fit[] };
-  })[];
-}
-
-const baseTables = ["notes", "decks", "states"] as const;
-const tables = [...baseTables, "touches", "comparisons"] as const;
+const tables = ["notes", "decks", "states", "touches", "comparisons"] as const;
 
 function check(condition: unknown): asserts condition {
   if (!condition) throw new Error("Invalid or incomplete xado backup.");
@@ -120,43 +97,6 @@ function validId(value: number) {
   return Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000;
 }
 
-export class RepError extends Error {}
-
-function isRep(note: Note) {
-  return note.tags.some((tag) => tag.toLowerCase() === "rep");
-}
-
-// Tags such as rec::Priority and allrec::Priority configure ratings separately.
-function isRecTag(tag: string) {
-  return tag.toLowerCase() === "rec";
-}
-
-function naTags(fields: string[]) {
-  return new Map(fields.map((field) => ["na::" + field.toLowerCase(), field]));
-}
-
-// Only consume exact tags for configured fields. An ancestor can supply a
-// score even when this folder does not participate in that field itself.
-function upgradeMetadata<T extends Note>(
-  note: T,
-  fields: Map<string, string>,
-  readRecurringTag: boolean,
-): T {
-  const recurring = readRecurringTag ? note.tags.some(isRecTag) : note.recurring;
-  const ratings = { ...note.ratings };
-  const tags: string[] = [];
-  for (const tag of note.tags) {
-    if (isRecTag(tag)) continue;
-    const field = fields.get(tag.toLowerCase());
-    if (field === undefined) {
-      tags.push(tag);
-    } else if (ratings[field].source !== null) {
-      ratings[field] = { ...ratings[field], localNA: true };
-    }
-  }
-  return { ...note, tags, recurring, ratings };
-}
-
 function homeDeck(schedule: Schedule, decks: Map<number, Deck>, root: string) {
   const original = decks.get(schedule.odid);
   return original && (original.name === root || original.name.startsWith(root + "::"))
@@ -164,19 +104,16 @@ function homeDeck(schedule: Schedule, decks: Map<number, Deck>, root: string) {
     : schedule.did;
 }
 
-function validate(
-  data: Library,
-  format: Library["format"] | LegacyLibrary["format"] = data.format,
-) {
-  const full = format === "xado-cards-v6" || format === "xado-cards-v7" || format === currentFormat;
-  check(data.format === currentFormat && !("cards" in data));
+function validate(data: Library) {
+  if (data?.format !== currentFormat) {
+    throw new Error(`Expected a complete xado backup in ${currentFormat} format.`);
+  }
+  check(!("cards" in data));
   check(typeof data.info?.id === "string" && data.info.id.length > 0);
   check(typeof data.info.profile === "string" && Number.isFinite(Date.parse(data.info.created)));
-  check(baseTables.every((name) => Array.isArray(data[name])));
+  check(tables.every((name) => Array.isArray(data[name])));
   check(data.notes.length === data.info.count);
-  const history = checkHistory(
-    full ? data : { touches: [], comparisons: [] },
-  );
+  const history = checkHistory(data);
   const notes = new Map(data.notes.map((n) => [n.id, n]));
   const decks = new Map(data.decks.map((d) => [d.id, d]));
   const fits = new Map(data.states.map((s) => [s.id, s]));
@@ -185,7 +122,7 @@ function validate(
       decks.size === data.decks.length && fits.size === data.states.length,
   );
   const names = Object.keys(data.info.fields);
-  const naFields = naTags(names);
+  const naFields = new Set(names.map((name) => "na::" + name.toLowerCase()));
   check(names.length > 0);
   if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
   if (data.info.models !== undefined) {
@@ -217,13 +154,10 @@ function validate(
     check(
       validId(d.id) && typeof d.name === "string" && (d.parentId === null || decks.has(d.parentId)),
     );
-    if (full || format === "xado-cards-v5") {
-      check(checkParameters(d, names, data.info.root, format === "xado-cards-v5"));
-    }
+    check(checkParameters(d, names, data.info.root));
     const meta = d.metadata;
     if (meta === undefined) continue;
-    if (full) check(!meta.tags.some(isAllRec));
-    check(format !== "xado-cards-v1" && !sources.has(meta.id));
+    check(!sources.has(meta.id));
     check(
       meta.schedules.length === 1 && homeDeck(meta.schedules[0], decks, data.info.root) === d.id,
     );
@@ -235,9 +169,8 @@ function validate(
       fits.set(state.id, state);
     }
   }
-  check(sources.size > 0 || (full && data.decks.some((d) => d.name === data.info.root)));
+  check(sources.size > 0 || data.decks.some((d) => d.name === data.info.root));
   for (const n of sources.values()) {
-    check(format === "xado-cards-v1" || folderSources.has(n.id) || !isRep(n));
     check(!("scheduling" in n) && Array.isArray(n.schedules) && n.schedules.length > 0);
     for (const s of n.schedules) {
       check(
@@ -249,13 +182,12 @@ function validate(
     check(validId(n.id) && typeof n.title === "string" && typeof n.typeName === "string");
     check(n.body === undefined || typeof n.body === "string");
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
-    if (format !== "xado-cards-v1" && format !== "xado-cards-v2") {
-      check(typeof n.recurring === "boolean" && !n.tags.some(isRecTag));
-    }
-    if (
-      format === "xado-cards-v4" || format === "xado-cards-v5" || full
-    ) {
-      check(!n.tags.some((tag) => naFields.has(tag.toLowerCase())));
+    check(typeof n.recurring === "boolean");
+    const folder = folderSources.has(n.id);
+    for (const tag of n.tags) {
+      const key = tag.toLowerCase();
+      check(key !== "rec" && !naFields.has(key));
+      check(folder ? key !== "allrec" && key !== "allrec::priority" : key !== "rep");
     }
     check(
       Object.values(n.fields).every((v) => typeof v === "string") &&
@@ -292,8 +224,8 @@ function validate(
 
 export type Index = ReturnType<typeof indexLibrary>;
 
-export function indexLibrary(data: Library | LegacyLibrary) {
-  const index = validate(data.format === currentFormat ? data : upgradeLibrary(data));
+export function indexLibrary(data: Library) {
+  const index = validate(data);
   const tree = buildTree(index);
   const layouts = new Map(
     Object.keys(index.data.info.fields).map(
@@ -308,88 +240,8 @@ export function indexLibrary(data: Library | LegacyLibrary) {
   };
 }
 
-// Older on-device and synced copies still upgrade automatically. A file
-// restore must include both history tables so a card-only file cannot erase them.
 export function readBackup(text: string): Index {
-  const data = JSON.parse(text);
-  if (
-    data?.format !== currentFormat && data?.format !== "xado-cards-v7" &&
-    data?.format !== "xado-cards-v6"
-  ) {
-    throw new Error("Expected a complete xado backup.");
-  }
-  return indexLibrary(data);
-}
-
-function upgradeLibrary(legacy: LegacyLibrary): Library {
-  const { format, cards, notes, decks, ...rest } = legacy;
-  check(
-    /^xado-cards-v[1-7]$/.test(format) && Array.isArray(cards) && cards.length === rest.info.count,
-  );
-  const seen = new Set<number>();
-  function schedule(row: LegacySchedule, noteId: number): Schedule {
-    const { id, nid, reviews, ...fields } = row;
-    check(validId(id) && !seen.has(id) && nid === noteId);
-    seen.add(id);
-    return {
-      ...fields,
-      reviews: reviews.map(({ cid: _cid, ...event }) => event),
-    };
-  }
-  const byNote = new Map(notes.map((n) => [n.id, [] as Schedule[]]));
-  for (const row of cards) {
-    const group = byNote.get(row.nid);
-    check(group);
-    group.push(schedule(row, row.nid));
-  }
-  const data: Library = {
-    ...rest,
-    format: currentFormat,
-    info: { ...rest.info, count: notes.length },
-    notes: notes.map((n) => {
-      const schedules = byNote.get(n.id)!;
-      schedules.sort((a, b) => Number(a.queue === -1) - Number(b.queue === -1));
-      return { ...n, schedules };
-    }),
-    decks: decks.map(({ metadata, ...deck }) => {
-      if (!metadata) return deck;
-      const { scheduling, ...note } = metadata;
-      return { ...deck, metadata: { ...note, schedules: [schedule(scheduling, note.id)] } };
-    }),
-  };
-  if (format === "xado-cards-v6" || format === "xado-cards-v7") return data;
-  const original = validate(data, format);
-  const previous = format === "xado-cards-v1" ? moveRepresentatives(original) : data;
-  const names = Object.keys(previous.info.fields);
-  const fields = naTags(names);
-  const upgrade = <T extends Note>(note: T) =>
-    format === "xado-cards-v4" || format === "xado-cards-v5"
-      ? note
-      : upgradeMetadata(note, fields, format === "xado-cards-v1" || format === "xado-cards-v2");
-  return {
-    ...previous,
-    format: currentFormat,
-    touches: initialTouches(previous),
-    comparisons: [],
-    notes: previous.notes.map(upgrade),
-    decks: previous.decks.map((deck) => {
-      const next = deck.metadata ? { ...deck, metadata: upgrade(deck.metadata) } : deck;
-      const parameters = initialParameters(
-        next,
-        names,
-        previous.info.root,
-        format === "xado-cards-v5",
-      );
-      if (next.metadata) {
-        return {
-          ...next,
-          parameters,
-          metadata: { ...next.metadata, tags: next.metadata.tags.filter((t) => !isAllRec(t)) },
-        };
-      }
-      return { ...next, parameters };
-    }),
-  };
+  return indexLibrary(JSON.parse(text));
 }
 
 export function updateParameters(library: Index, id: number, parameters: Parameters): Index {
@@ -401,42 +253,6 @@ export function updateParameters(library: Index, id: number, parameters: Paramet
     ...library.data,
     decks: library.data.decks.map((d) => d.id === id ? { ...d, parameters } : d),
   });
-}
-
-// Validate before moving anything so a failed migration cannot partially
-// delete a representative or its fitted history.
-function moveRepresentatives(original: ReturnType<typeof validate>): Library {
-  const { data } = original;
-  const metadata = new Map<number, FolderMetadata>();
-  const moved = new Set<number>();
-  const byNote = new Map<number, Fit[]>();
-  for (const fit of data.states) {
-    const group = byNote.get(fit.nid) ?? [];
-    group.push(fit);
-    byNote.set(fit.nid, group);
-  }
-  for (const note of data.notes) {
-    if (!isRep(note)) continue;
-    const deck = homeDeck(note.schedules[0], original.decks, data.info.root);
-    if (metadata.has(deck) || note.schedules.length !== 1) {
-      throw new RepError(
-        "Ambiguous REP cards. Check that each folder has at most one REP and that no REP is shared across folders. Your data is unchanged.",
-      );
-    }
-    const states = byNote.get(note.id) ?? [];
-    states.sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-    metadata.set(deck, { ...note, states });
-    moved.add(note.id);
-  }
-  return {
-    ...data,
-    info: { ...data.info, count: data.notes.length - moved.size },
-    decks: data.decks.map((deck) =>
-      metadata.has(deck.id) ? { ...deck, metadata: metadata.get(deck.id)! } : deck
-    ),
-    notes: data.notes.filter((note) => !moved.has(note.id)),
-    states: data.states.filter((state) => !moved.has(state.nid)),
-  };
 }
 
 // Port of get_continuous_field.state_mean. Use the source note's touches
@@ -455,8 +271,6 @@ export interface Link {
   secret: string;
   revision: number;
   pending: boolean;
-  // A format upgrade must yield to newer remote data, unlike an offline edit.
-  upgrade?: boolean;
   checked: number;
 }
 
@@ -468,55 +282,17 @@ export interface Local {
 
 const stores = ["sync", "info", ...tables];
 
-// Run the conversion inside the version-change transaction. A failed validation
-// or write rolls back the data, schema and sync checkpoint together.
-function migrateLocal(db: IDBDatabase, tx: IDBTransaction, fail: (error: unknown) => void) {
-  const info = tx.objectStore("info").getAll();
-  const rows = ["cards", ...tables].map((name) => [name, tx.objectStore(name).getAll()] as const);
-  const sync = tx.objectStore("sync");
-  // IndexedDB executes these requests in order. The final callback can still
-  // issue writes and schema changes before the upgrade transaction commits.
-  const read = sync.get("current");
-  read.onsuccess = () => {
-    try {
-      if (info.result.length) {
-        check(info.result.length === 1);
-        const { format = "xado-cards-v1", ...details } = info.result[0];
-        const records = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
-        const { data } = indexLibrary({ ...records, format, info: details } as LegacyLibrary);
-        tx.objectStore("info").put({ ...data.info, format: data.format });
-        for (const name of tables) {
-          if (data[name] === records[name]) continue;
-          const table = tx.objectStore(name);
-          table.clear();
-          for (const row of data[name]) table.add(row);
-        }
-        const link = read.result?.link;
-        sync.put({
-          id: "current",
-          stamp: crypto.randomUUID(),
-          link: link ? { ...link, upgrade: true } : null,
-        });
-      } else {
-        check(rows.every(([, req]) => req.result.length === 0));
-      }
-      db.deleteObjectStore("cards");
-    } catch (error) {
-      fail(error);
-      tx.abort();
-    }
-  };
-}
-
 export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open("xado-cards", 9);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      for (const name of stores) {
-        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: "id" });
+    req.onupgradeneeded = (event) => {
+      // Only initialise new installations. Leave unsupported databases untouched.
+      if (event.oldVersion !== 0) {
+        req.transaction!.abort();
+        reject(new DOMException("Unsupported xado database version.", "VersionError"));
+        return;
       }
-      if (db.objectStoreNames.contains("cards")) migrateLocal(db, req.transaction!, reject);
+      for (const name of stores) req.result.createObjectStore(name, { keyPath: "id" });
     };
     req.onsuccess = () => {
       req.result.onversionchange = () => req.result.close();
@@ -545,7 +321,6 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
         try {
           const data = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
           const { format, ...details } = info.result[0];
-          check(format === currentFormat);
           const library = indexLibrary({ ...data, format, info: details } as Library);
           resolve({ ...local, library });
         } catch (error) {
@@ -585,9 +360,7 @@ export function writeLocal(
       // rewriting thousands of history rows for a single touch or answer.
       const before = previous.library?.data;
       const info = tx.objectStore("info");
-      if (
-        !library || library.data.info !== before?.info || library.data.format !== before?.format
-      ) {
+      if (!library || library.data.info !== before?.info) {
         info.clear();
         if (library) info.add({ ...library.data.info, format: library.data.format });
       }

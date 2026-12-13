@@ -1,18 +1,9 @@
 // Minimal asynchronous IndexedDB test double. Commit all object stores together.
-export function database(initial = {}) {
-  let stores = new Map(
-    Object.entries(initial).map(([name, rows]) => [
-      name,
-      new Map(rows.map((row) => [row.id, row])),
-    ]),
-  );
-  let upgraded = false;
+export function database(initialVersion = 0) {
+  let stores = new Map();
+  let version = initialVersion;
   const db = {
     close() {},
-    deleteObjectStore(name) {
-      if (!stores.delete(name)) throw new Error("Missing store");
-    },
-    objectStoreNames: { contains: (name) => stores.has(name) },
     createObjectStore(name) {
       if (stores.has(name)) throw new Error("Existing store");
       stores.set(name, new Map());
@@ -53,24 +44,25 @@ export function database(initial = {}) {
     },
   };
   return {
-    snapshot: () => structuredClone(stores),
-    open(name, version) {
-      if (name !== "xado-cards" || version !== 9) throw new Error("Wrong database version");
+    open(name, target) {
+      if (name !== "xado-cards" || target !== 9) throw new Error("Wrong database version");
       const req = { result: db };
       queueMicrotask(() => {
-        if (upgraded) return req.onsuccess();
-        const before = stores;
-        stores = structuredClone(before);
-        const tx = req.transaction = db.transaction([], "versionchange");
-        tx.onabort = () => {
-          stores = before;
-          req.onerror();
-        };
-        tx.oncomplete = () => {
-          upgraded = true;
-          req.onsuccess();
-        };
-        req.onupgradeneeded();
+        if (version !== target) {
+          let aborted = false;
+          req.transaction = {
+            abort() {
+              aborted = true;
+            },
+          };
+          req.onupgradeneeded({ oldVersion: version });
+          if (aborted) {
+            req.error = new DOMException("Open aborted", "AbortError");
+            return req.onerror();
+          }
+          version = target;
+        }
+        req.onsuccess();
       });
       return req;
     },

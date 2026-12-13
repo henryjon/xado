@@ -43,6 +43,17 @@ Deno.test("empty phone never uploads, Mac seeds once, phone pulls the full encry
   assert.deepEqual(received.library.data, changed.data);
 });
 
+Deno.test("unsupported synced data cannot replace a local library or trigger an upload", async () => {
+  using host = await server(secret);
+  const local = library("on device");
+  const original = structuredClone(local.data);
+  const unsupported = { ...fixture(), format: "xado-cards-v7" };
+  await syncOnce({ data: unsupported }, start, undefined, host.fetch);
+  await assert.rejects(syncOnce(local, empty, undefined, host.fetch), /verify/);
+  assert.deepEqual(local.data, original);
+  assert.equal(host.db.prepare("SELECT revision FROM library").get().revision, 1);
+});
+
 Deno.test("wrong credentials, cross-origin requests and bad ciphertext cannot replace cards", async () => {
   using host = await server(secret);
   assert.equal(normalizeKey(" " + secret.toUpperCase() + "\n"), secret);
