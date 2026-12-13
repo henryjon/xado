@@ -186,13 +186,7 @@ export function newFolder(index: Index, actions: Actions, parent: Deck) {
   );
 }
 
-export function timing(
-  index: Index,
-  actions: Actions,
-  note: Note,
-  deck: Deck,
-  afterSave?: (i: Index) => void,
-) {
+export function timing(index: Index, actions: Actions, note: Note, deck: Deck) {
   const when = input("1h", "30m, 2h, 1d, 1w");
   const scopes: [string, string][] = [["back", "Record a past touch"], ["note", "Lock this card"]];
   for (let f = index.tree.byId.get(deck.id); f?.parent; f = f.parent) {
@@ -209,7 +203,7 @@ export function timing(
     ),
   ], async () => {
     const ms = duration(when.value);
-    const next = await actions.save(
+    await actions.save(
       index,
       () =>
         kind.value === "back" ? touch(index, note.id, Date.now() - ms) : lock(index, {
@@ -218,7 +212,6 @@ export function timing(
           until: Date.now() + ms,
         }),
     );
-    afterSave?.(next);
   });
 }
 export function cardActions(index: Index, actions: Actions, card: Card) {

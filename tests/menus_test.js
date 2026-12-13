@@ -133,6 +133,35 @@ Deno.test("tables follow the last Contract's filters and preset only for the sam
   }
 });
 
+Deno.test("Contract keeps eligible choices when revisiting a preset until a card is chosen", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const click = (text) => find(text).onclick();
+    const drew = () => root.all.some((el) => el.textContent?.startsWith("Draw β"));
+    contractView(root, { save: (_, change) => change() })(indexLibrary(fixture()));
+    await click("Strong priority");
+    assert.ok(drew() && find("Choose A") && find("Choose B"));
+    assert.ok(!find("Resample") && find("Excuses for both"));
+    await click("Change preset");
+    await click("Weak priority");
+    assert.ok(drew());
+    await click("Reset session");
+    await click("Strong priority");
+    assert.ok(!drew() && find("Choose A") && find("Choose B"));
+    await click("Choose A");
+    await click("New contract");
+    await click("Strong priority");
+    assert.ok(drew());
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("Go to item opens the touched card even when both Contract titles match", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };

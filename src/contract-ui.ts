@@ -68,7 +68,7 @@ export function tournamentTablesPage(root: HTMLElement, index: Index, actions: A
   root.append(samplingTables(index, metrics, sort, unrestricted));
 }
 
-function excuses(items: Item[], filters: Session, draw: () => void) {
+function excuses(items: Item[], filters: Session, refresh: () => void) {
   const names = [...new Set(items.flatMap((i) => i.needs))];
   const needs = names.map((name) => ({ name, ...toggle(name, false) }));
   const limits = Object.keys(items[0].values).map((field) => {
@@ -87,12 +87,14 @@ function excuses(items: Item[], filters: Session, draw: () => void) {
         filters.limits.set(l.field, Math.min(l.value, filters.limits.get(l.field) ?? Infinity));
       }
     }
-    draw();
-  }, "Apply and resample");
+    refresh();
+  }, "Apply exclusions");
 }
 export function contractView(root: HTMLElement, actions: Actions) {
   let filters = session();
-  let selected = "", keep: number[] = [];
+  let selected = "";
+  // Returning to a preset keeps its eligible choices until a contract is chosen.
+  const offered = new Map<string, number[]>();
   let locationStatus = "";
   let completed: { cardId?: number; title: string; url: string; copied: boolean } | undefined;
   let current: Index;
@@ -113,6 +115,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       if (completed.url) result.append(node("p", completed.copied ? "URL copied" : completed.url));
       const tools = bar(button("New contract", () => {
         completed = undefined;
+        offered.clear();
         reset();
       }, "action primary"));
       const { cardId } = completed;
@@ -135,7 +138,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
       filters.nearHome,
     );
     function reset() {
-      keep = [];
       selected = "";
       locationStatus = "";
       filters = session();
@@ -149,7 +151,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
     if (selected) {
       toolbar.append(button("Change preset", () => {
         selected = "";
-        keep = [];
         refresh();
       }));
     }
@@ -226,7 +227,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
       " bits";
     if (!preset || errors.has(selected)) {
       selected = "";
-      keep = [];
       const pick = panel("Choose a preset");
       for (const p of presets) {
         const d = metrics.get(p.label);
@@ -243,9 +243,9 @@ export function contractView(root: HTMLElement, actions: Actions) {
         root.append(button("Edit Contract presets", () => actions.go("#presets")));
       }
     } else {
-      const result = offer(s, preset, filters, keep);
+      const result = offer(s, preset, filters, offered.get(selected));
       const { items, base } = result;
-      keep = items.map((i) => i.note.id);
+      offered.set(selected, items.map((i) => i.note.id));
       root.append(node("h2", selected), node("p", stats(base), "sub"));
       for (const b of base.bounds) {
         root.append(
@@ -277,11 +277,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         box.append(
           bar(choose, button("Excuses", () => excuses([item], filters, refresh))),
           bar(
-            button("Backdate or lock", () =>
-              timing(index, actions, note, deck, (next) => {
-                keep = [];
-                render(next);
-              })),
+            button("Backdate or lock", () => timing(index, actions, note, deck)),
             button("Edit", () => edit(index, actions, deck, card)),
           ),
           details(
@@ -299,14 +295,9 @@ export function contractView(root: HTMLElement, actions: Actions) {
         );
       }
       root.append(pair);
-      const tools = bar(button("Resample", () => {
-        keep = [];
-        refresh();
-      }));
       if (items.length === 2) {
-        tools.append(button("Excuses for both", () => excuses(items, filters, refresh)));
+        root.append(bar(button("Excuses for both", () => excuses(items, filters, refresh))));
       }
-      root.append(tools);
       if (result.betas.length) {
         root.append(
           node("div", "Draw β · " + result.betas.map((b) => b.toFixed(4)).join(" → "), "sub"),
