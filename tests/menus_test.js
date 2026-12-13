@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
+import { settingsPage } from "../dist/requirements-ui.js";
+import { indexLibrary } from "../dist/storage.js";
+import { fixture } from "./fixture.js";
+
+Deno.test("Data and Settings each have their own home button and submenu", async () => {
+  const html = await Deno.readTextFile("dist/index.html");
+  const buttons = (name) => {
+    const nav = html.split('aria-label="' + name + '"')[1].split("</nav>")[0];
+    return [...nav.matchAll(/<button id="([^"]+)"/g)].map((match) => match[1]);
+  };
+  assert.deepEqual(buttons("Home").sort(), [
+    "browse",
+    "competitions",
+    "contract",
+    "data",
+    "settings",
+    "tree",
+  ]);
+  assert.deepEqual(buttons("Data"), ["tables", "comparisons", "touches"]);
+  assert.deepEqual(buttons("Settings"), ["requirements", "presets"]);
+  assert.match(html, /src="\.\/settings\.svg"/);
+  assert.equal(html.match(/type="file"/g).length, 1);
+  assert.match(html, /type="file" id="backup-file"/);
+});
+
+class Element {
+  constructor(tag) {
+    this.tag = tag;
+    this.children = [];
+  }
+  append(...children) {
+    this.children.push(...children);
+  }
+  replaceChildren(...children) {
+    this.children = children;
+  }
+  get all() {
+    return [this, ...this.children.flatMap((c) => c.all)];
+  }
+}
+
+Deno.test("Data shows sampling probabilities and CSV export without starting a Contract", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    const preset = { label: "Normal", entropy: 2, available: [], unavailable: [], bounds: [] };
+    data.info.settings = {
+      rules: [],
+      presets: [
+        preset,
+        { ...preset, label: "Missing", bounds: [{ field: "Priority", op: "<=", nid: 99 }] },
+      ],
+      homes: [],
+      historical: [],
+    };
+    const index = indexLibrary(data);
+    const root = new Element("section");
+    const labels = () => root.all.map((el) => el.textContent);
+    tournamentTablesPage(root, index, {});
+    assert.ok(labels().includes("Tournament tables") && labels().includes("Export all as CSV"));
+    assert.ok(labels().includes("ln P · Normal") && !labels().includes("ln P · Missing"));
+    assert.ok(labels().includes("Edit Contract presets"));
+    assert.equal(root.all.filter((el) => el.tag === "tr").length, 3);
+    assert.equal(labels().filter((s) => s === "-0.6931").length, 2);
+    assert.ok(!labels().includes("Choose a preset"));
+    contractView(root, {})(index);
+    assert.ok(labels().includes("Choose a preset"));
+    assert.ok(!labels().includes("Tournament tables"));
+    tournamentTablesPage(root, indexLibrary(fixture()), {});
+    assert.ok(labels().includes("ln P · Strong priority"));
+    assert.ok(labels().includes("ln P · Weak priority"));
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("tables follow the last Contract's filters and preset only for the same library", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  const scroll = globalThis.scrollTo;
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.notes[0].title = "A";
+    data.notes[0].tags = ["tools"];
+    data.notes[1].title = "B";
+    const preset = { label: "All", entropy: 2, available: [], unavailable: [], bounds: [] };
+    data.info.settings = {
+      rules: [{
+        name: "Tools",
+        description: "",
+        tags: ["tools"],
+        decks: [],
+        outside: false,
+        detector: "manual",
+        implies: [],
+      }],
+      presets: [preset, { ...preset, label: "No tools", unavailable: ["Tools"] }],
+      homes: [],
+      historical: [],
+    };
+    const index = indexLibrary(data);
+    const root = new Element("section");
+    const click = (name) => root.all.find((el) => el.textContent === name).onclick();
+    const titles = () =>
+      root.all.filter((el) => el.tag === "tr").slice(1).map((row) => row.children[0].textContent);
+    contractView(root, {})(index);
+    await click("No tools");
+    tournamentTablesPage(root, index, {});
+    assert.deepEqual(titles(), ["B", "A"]);
+    await click("Reset table view");
+    assert.deepEqual(titles(), ["A", "B"]);
+
+    contractView(root, {})(index);
+    root.all.find((el) => el.tag === "select").value = "no";
+    await click("Apply");
+    tournamentTablesPage(root, index, {});
+    assert.deepEqual(titles(), ["B"]);
+    tournamentTablesPage(root, indexLibrary(data), {});
+    assert.deepEqual(titles(), ["A", "B"]);
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("each settings page shows only its own editor and never offers a file picker", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    const root = new Element("section");
+    for (const route of ["#requirements", "#presets"]) {
+      settingsPage(root, indexLibrary(data), {}, route);
+      assert.ok(!root.all.some((el) => el.tag === "input" || el.tag === "button"));
+    }
+    data.info.settings = {
+      rules: [{
+        name: "Rule A",
+        description: "",
+        tags: ["sample"],
+        decks: [],
+        outside: false,
+        detector: "manual",
+        implies: [],
+      }],
+      presets: [{ label: "Preset B", entropy: 3, available: [], unavailable: [], bounds: [] }],
+      homes: [],
+      historical: [],
+    };
+    const index = indexLibrary(data);
+    const labels = () => root.all.map((el) => el.textContent);
+    settingsPage(root, index, {}, "#requirements");
+    assert.ok(labels().includes("New requirement") && labels().includes("Rule A"));
+    assert.ok(!labels().includes("New preset") && !labels().includes("Preset B · 3 bits"));
+    settingsPage(root, index, {}, "#presets");
+    assert.ok(labels().includes("New preset") && labels().includes("Preset B · 3 bits"));
+    assert.ok(!labels().includes("New requirement") && !labels().includes("Rule A"));
+  } finally {
+    globalThis.document = previous;
+  }
+});

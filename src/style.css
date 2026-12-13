@@ -66,9 +66,9 @@ header {
   padding-block: 1.5rem;
 }
 #home { min-height: calc(85svh - var(--bar)); align-content: center; }
-#settings-menu h1 { margin-top: .5rem; }
+.submenu h1 { margin-top: .5rem; }
 #settings-menu .tiles { width: min(100%, 39rem); }
-#settings-menu button { font-size: clamp(.94rem, 4vw, 1.27rem); }
+.submenu .tiles button { font-size: clamp(.94rem, 4vw, 1.27rem); }
 .tiles button {
   display: flex;
   flex-direction: column;
@@ -78,7 +78,7 @@ header {
   min-height: clamp(7rem, 19svh, 10rem);
   padding: 1rem .5rem;
   border-radius: 1.4rem;
-  font-size: clamp(1.2rem, 5vw, 1.45rem);
+  font-size: clamp(1rem, 5vw, 1.45rem);
   font-weight: 650;
   letter-spacing: -.03em;
   box-shadow: 0 7px 22px #243f6f09, 0 2px 4px #243f6f04;
@@ -89,15 +89,13 @@ header {
   filter: drop-shadow(0 4px 4px #25437817);
 }
 #home #contract {
-  grid-column: 1/-1; flex-direction: row; min-height: 6rem;
   background: linear-gradient(115deg, #e5efff, #fff); color: #174fbd;
 }
-#contract img { max-width: 4rem; }
 @media (min-width: 681px) {
-  #home { grid-template-columns: repeat(12, minmax(0, 1fr)); width: min(100%, 55rem); }
-  #home button { grid-column: span 3; }
-  #home #contract, #home button:nth-child(-n+3) { grid-column: span 4; flex-direction: column; }
-  #home button:nth-child(n+4) { font-size: clamp(1.04rem, 2.45vw, 1.27rem); }
+  #home, #data-menu .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, 55rem); }
+}
+@media (max-width: 680px) {
+  #tables { grid-column: 1/-1; flex-direction: row; min-height: 6rem; }
 }
 #path {
   display: flex;

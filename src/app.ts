@@ -22,7 +22,7 @@ import type { Actions } from "./actions.ts";
 import { cardActions, edit, newFolder } from "./edit-ui.ts";
 import { ensureFolder, setRecurring } from "./editor.ts";
 import { settingsPage } from "./requirements-ui.ts";
-import { contractView } from "./contract-ui.ts";
+import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { competitionsView } from "./competitions-ui.ts";
 
 const dialog = document.querySelector("dialog")!;
@@ -505,10 +505,11 @@ function showPath(current?: Folder) {
   const home = node("button", "Home");
   home.onclick = goHome;
   path.replaceChildren(home);
-  if (settingsSections.includes(location.hash)) {
-    const settings = node("button", "Settings");
-    settings.onclick = () => backTo("#settings");
-    path.append(settings);
+  const menu = menus.find((m) => m.pages.includes(location.hash));
+  if (menu) {
+    const parent = node("button", menu.title);
+    parent.onclick = () => backTo(menu.route);
+    path.append(parent);
   }
   const parents: Folder[] = [];
   for (let parent = current?.parent; parent; parent = parent.parent) parents.push(parent);
@@ -521,7 +522,11 @@ function showPath(current?: Folder) {
 
 const work = element("workspace");
 const settingsSections = ["#requirements", "#presets"];
-const workflows = ["#contract", "#competitions", ...settingsSections];
+const menus = [
+  { route: "#settings", title: "Settings", pages: settingsSections },
+  { route: "#data", title: "Data", pages: ["#tables", "#comparisons", "#touches"] },
+];
+const workflows = ["#contract", "#competitions", "#tables", ...settingsSections];
 let view: { route: string; id: string; render: (index: Index) => void } | undefined;
 function showWorkspace(route: string, index: Index) {
   if (view?.route !== route || view.id !== index.data.info.id) {
@@ -531,6 +536,8 @@ function showWorkspace(route: string, index: Index) {
       ? contractView(root, actions)
       : route === "#competitions"
       ? competitionsView(root, actions)
+      : route === "#tables"
+      ? (i: Index) => tournamentTablesPage(root, i, actions)
       : (i: Index) => settingsPage(root, i, actions, route);
     view = { route, id: index.data.info.id, render };
   }
@@ -542,8 +549,8 @@ function navigate() {
   const route = location.hash;
   const card = library?.cards.get(Number(route.match(/^#card\/(\d+)$/)?.[1]));
   const activity = activityName(route);
-  const menu = route === "#settings";
-  element("settings-menu").hidden = !menu;
+  const menu = menus.some((m) => m.route === route);
+  for (const m of menus) element(m.route.slice(1) + "-menu").hidden = route !== m.route;
   const workflow = workflows.includes(route);
   const browsing = !card &&
     (workflow || !!activity || route === "#browse" || /^#tree(?:\/\d+)?$/.test(route));
@@ -636,13 +643,10 @@ function navigate() {
 history.scrollRestoration = "manual";
 globalThis.addEventListener("popstate", navigate);
 element("brand").onclick = goHome;
-for (const route of ["#settings", ...workflows]) {
+const menuRoutes = menus.flatMap((m) => [m.route, ...m.pages]);
+for (const route of ["#browse", "#tree", "#contract", "#competitions", ...menuRoutes]) {
   element(route.slice(1)).onclick = () => openPage(route);
 }
-element("browse").onclick = () => openPage("#browse");
-element("tree").onclick = () => openPage("#tree");
-element("touches").onclick = () => openPage("#touches");
-element("comparisons").onclick = () => openPage("#comparisons");
 element("history-field").onchange = renderList;
 element("history-scope").onchange = renderList;
 rows.onclick = (event) => {

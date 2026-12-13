@@ -1,18 +1,25 @@
 # xado
 
-The seven home screen views work offline after installation. Changes save on this device first.
+All six home screen views work offline after installation. Changes save on this device first.
 
 - **Contract** draws tasks from your Priority tournaments.
 - **Competitions** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
-- **Settings** opens separate screens for **Requirements** and **Contract presets**.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.
 - **Tree** starts inside `xado`. Purple folders with a branching symbol start their own Priority tournament. Other folders are gold. Folders are sorted by name and their counts include all cards in nested decks. Blue card icons mark cards stored directly in the open deck. **Search this deck** filters the visible folder names and card titles. Use the path above the list to jump to a parent deck or **Home**.
-- **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source and exact time.
-- **Comparisons** shows who rated higher or whether the pair drew. Filter by field or choose **Current model** or **Archived**. Tap a row for both note IDs, the original timestamp, the touch ages used at the time and any earlier rating details.
-
-Both histories start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
+- **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
+- **Settings** opens separate screens for **Requirements** and **Contract presets**.
 
 Tap a card to see its fields, deck, tags, IDs and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
+
+## Data
+
+Tap **Data** on the home screen. Use **Data** above any of these views to return to the menu. The database icon in the header still opens **Data & sync** for backups and device sync.
+
+- **Tournament tables** shows each entry’s scores and the natural log of its overall sampling probability for each preset. Folder probabilities include all eligible descendants. Choose a tournament or export all tables to one CSV. If you just left Contract, the tables use its temporary filters and sort by the selected preset. **Reset table view** clears those choices. They also clear when the library changes or you restart xado.
+- **Comparisons** shows who rated higher or whether the pair drew. Filter by field or choose **Current model** or **Archived**. Tap a row for both note IDs, the original timestamp, the touch ages used at the time and any earlier rating details.
+- **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source and exact time.
+
+Both histories start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 
 ## Settings
 
@@ -31,7 +38,7 @@ Choose a preset to draw up to two distinct cards. Each row gives the eligible co
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. Set availability manually if location is unavailable.
 - **Choose A** or **Choose B** saves a touch and tries to copy the card URL. **Backdate or lock** can log a previous touch or temporarily exclude a card or folder. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. An eligible candidate stays in place while its replacement is drawn. **Resample** replaces both. **Reset session** clears temporary filters. Timed lockouts survive closing and sync to linked devices.
-- **Tournament tables** shows scores and the natural log of each entry's overall sampling probability across presets. A folder's probability includes all eligible descendants. Choose the tournament or export all tables to one CSV. The list also includes live cards and touches from the last 48 hours.
+- **Live cards** and **Touched in the last 48 hours** remain available below the draw. Open **Data → Tournament tables** for sampling probabilities across presets.
 
 ## Competitions
 

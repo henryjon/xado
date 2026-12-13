@@ -13,6 +13,8 @@ const files = [
   "competitions-ui.ts",
   "requirements-ui.ts",
   "competitions.svg",
+  "data.svg",
+  "tables.svg",
   "requirements.svg",
   "settings.svg",
   "offline.ts",

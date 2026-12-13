@@ -2,7 +2,7 @@ import { bar, button, details, label, message, modal, panel, select, toggle } fr
 import type { Actions } from "./actions.ts";
 import type { Index } from "./storage.ts";
 import { defaultPresets, distribution, offer, prepare } from "./contract.ts";
-import type { Distribution, Item, Session } from "./contract.ts";
+import type { Distribution, Item, Selection, Session } from "./contract.ts";
 import { atHome, context } from "./rules.ts";
 import { edit, timing } from "./edit-ui.ts";
 import { lock, touch } from "./editor.ts";
@@ -14,6 +14,59 @@ function session(): Session {
     !(navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent));
   return { laptop, overrides: new Map(), limits: new Map() };
 }
+
+function presetResults(s: Selection, filters: Session) {
+  const saved = s.index.data.info.settings?.presets;
+  const presets = saved?.length ? saved : defaultPresets;
+  const metrics = new Map<string, Distribution>();
+  const errors = new Map<string, string>();
+  for (const p of presets) {
+    try {
+      metrics.set(p.label, distribution(s, p, filters));
+    } catch (error) {
+      errors.set(p.label, message(error));
+    }
+  }
+  return { presets, metrics, errors };
+}
+
+// Keep only the inputs while navigating away from a draw. A new library
+// snapshot, including one received by sync, starts with fresh availability.
+const lastContract = new WeakMap<Index, { filters: Session; selected: string }>();
+
+export function tournamentTablesPage(root: HTMLElement, index: Index, actions: Actions) {
+  const s = prepare(index);
+  const recent = lastContract.get(index);
+  const filters = recent?.filters ?? session();
+  const { metrics, errors } = presetResults(s, filters);
+  const unrestricted = distribution(s, defaultPresets[0], filters);
+  root.replaceChildren(
+    node("h1", "Tournament tables"),
+    node(
+      "p",
+      "Each ln P column shows the natural log of the sampling probability for that preset. Folder probabilities include all eligible descendants. −∞ means excluded.",
+    ),
+  );
+  if (recent) {
+    const order = recent.selected ? " Sorted by " + recent.selected + "." : "";
+    root.append(bar(
+      node("span", "Using your latest Contract settings." + order, "sub"),
+      button("Reset table view", () => {
+        lastContract.delete(index);
+        tournamentTablesPage(root, index, actions);
+      }),
+    ));
+  }
+  for (const [name, error] of errors) {
+    root.append(node("p", name + " · " + error, "notice"));
+  }
+  if (errors.size) {
+    root.append(button("Edit Contract presets", () => actions.go("#presets")));
+  }
+  const sort = recent?.selected || metrics.keys().next().value || "";
+  root.append(samplingTables(index, metrics, sort, unrestricted));
+}
+
 function excuses(items: Item[], filters: Session, draw: () => void) {
   const names = [...new Set(items.flatMap((i) => i.needs))];
   const needs = names.map((name) => ({ name, ...toggle(name, false) }));
@@ -44,6 +97,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
   let current: Index;
   return function render(index: Index) {
     current = index;
+    lastContract.delete(index);
     root.replaceChildren(node("h1", "Contract"));
     const { settings } = index.data.info;
     if (!settings) {
@@ -64,7 +118,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       return;
     }
     const s = prepare(index);
-    const presets = settings?.presets.length ? settings.presets : defaultPresets;
+    const { presets, metrics, errors } = presetResults(s, filters);
     const preset = presets.find((p) => p.label === selected);
     const states = context(
       s.rules,
@@ -84,15 +138,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
     function refresh() {
       render(index);
       scrollTo(0, 0);
-    }
-    const metrics = new Map<string, Distribution>();
-    const errors = new Map<string, string>();
-    for (const p of presets) {
-      try {
-        metrics.set(p.label, distribution(s, p, filters));
-      } catch (error) {
-        errors.set(p.label, message(error));
-      }
     }
     const toolbar = bar();
     if (selected) {
@@ -259,20 +304,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
         );
       }
     }
-    const unrestricted = distribution(s, defaultPresets[0], filters);
-    const charts = details("Tournament tables");
-    charts.ontoggle = () => {
-      if (charts.open && charts.childElementCount === 1) {
-        charts.append(
-          node(
-            "p",
-            "Natural log of the overall probability per preset. Folder rows include all eligible descendants. −∞ means excluded.",
-          ),
-          samplingTables(index, metrics, selected || presets[0].label, unrestricted),
-        );
-      }
-    };
-    root.append(charts);
+    if (
+      selected || filters.overrides.size || filters.limits.size || filters.nearHome !== undefined
+    ) {
+      lastContract.set(index, { filters, selected });
+    }
     const locked = (index.data.info.lockouts ?? []).filter((l) => l.until > s.now);
     if (locked.length) {
       const section = details("Temporary lockouts · " + locked.length);
@@ -303,6 +339,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         ),
       ),
     );
+    const unrestricted = distribution(s, defaultPresets[0], filters);
     const live = unrestricted.leaves.map((e) => e.item).filter((i) =>
       i.note.tags.some((t) => t.toLowerCase() === "live")
     );
