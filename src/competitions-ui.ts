@@ -305,7 +305,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     }
     current = index;
     const info = index.data.info;
-    root.replaceChildren(node("h1", "Competitions"));
+    root.replaceChildren(node("h1", "Rate"));
     if (error) root.append(node("p", error, "notice"));
     if (progress) {
       const status = node("p", progress);

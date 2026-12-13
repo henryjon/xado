@@ -597,7 +597,9 @@ function navigate() {
     const origin = folderAt(trail().at(-1) ?? "");
     const back = element("back");
     const previous = trail().at(-1) ?? "";
-    const title = workflows.includes(previous)
+    const title = previous === "#competitions"
+      ? "Rate"
+      : workflows.includes(previous)
       ? previous[1].toUpperCase() + previous.slice(2)
       : "All cards";
     back.textContent = "‹  " + (origin ? origin.name || "Tree" : title);

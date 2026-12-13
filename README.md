@@ -3,7 +3,7 @@
 All six home screen views work offline after installation. Changes save on this device first.
 
 - **Contract** draws tasks from your Priority tournaments.
-- **Competitions** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
+- **Rate** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.
 - **Tree** opens directly onto your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
 - **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
@@ -41,9 +41,9 @@ Choose a preset to draw up to two distinct cards. Each row gives the eligible co
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. An eligible candidate stays in place while its replacement is drawn. **Resample** replaces both. **Reset session** clears temporary filters. Timed lockouts survive closing and sync to linked devices.
 - **Live cards** and **Touched in the last 48 hours** remain available below the draw. Open **Data → Tournament tables** for sampling probabilities across presets.
 
-## Competitions
+## Rate
 
-Open **Competitions** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row, as in Python. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
+Open **Rate** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row, as in Python. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
 
 The score is total parameter variance divided by `n^power`, where `n` is the number of fitted parameters used by the tournament. The count includes the field's draw parameter, independent baseline and decay parameters, and each shared shape or deck pool once. The exponent starts at 1 on 3 November 2026 and decreases by 0.005 per local calendar day until it reaches zero. Higher scores mean more uncertainty. Opening the list computes the rankings offline without changing your library.
 
@@ -55,7 +55,7 @@ Open **Tournament tables and model fits** and select a field for ranks, means an
 
 ## Card and folder editing
 
-Use **New card** in Browse or Tree. Choose **No folder** to put a card directly in Tree. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Competitions, to change the title, notes, URL, domain, tags, recurring flag, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
+Use **New card** in Browse or Tree. Choose **No folder** to put a card directly in Tree. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, recurring flag, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
 
 To delete a folder, open it in **Tree** and choose **Edit folder → Delete folder**. Check the folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows.
 
@@ -97,7 +97,7 @@ Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mi
 | **Uniform** | The folder competes as one entry. All descendants share its Priority. |
 | **Recursive** | The folder competes as one entry in its parent tournament and runs a separate tournament for its contents. |
 
-**Overall** identifies the top tournament in Competitions and tournament tables. **Uniform** overrides nested Priority settings. The One switches do the same for their respective fields. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
+**Overall** identifies the top tournament in Rate and tournament tables. **Uniform** overrides nested Priority settings. The One switches do the same for their respective fields. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
 
 On upgrade, xado uses each folder's local N/A settings to initialise the switches. A folder with its own Priority starts at **Recursive** if it had `rec::Priority` or `allrec::Priority`, otherwise **Uniform**. A folder without its own Priority starts at **False**. Subsequent edits use the saved Branch setting. The original `rec::Priority` stays in the folder metadata and is hidden from the tag list. The app converts `allrec::Priority` to two independent switches and removes that folder tag. Both start on for previously tagged folders. Existing Branch and One switch choices survive the upgrade.
 
@@ -106,7 +106,7 @@ On upgrade, xado uses each folder's local N/A settings to initialise the switche
 - **All recurring** treats every participant in this Priority tournament as recurring, including any subfolder competing as one entry. A nested tournament controls its own participants. Turning this off restores each participant's individual choice.
 - **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. The imported shared curves already follow the Python model. Without saved settings, xado previews this option using any existing fitted curves.
 
-Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. In a library with saved settings, changing a switch refits the affected field. Moving, adding or deleting a card refits all fields. Sources with no fit appear as **Unrated**. Use **Refit all fields** in Competitions to rebuild the models.
+Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. In a library with saved settings, changing a switch refits the affected field. Moving, adding or deleting a card refits all fields. Sources with no fit appear as **Unrated**. Use **Refit all fields** in Rate to rebuild the models.
 
 ### When a rating is N/A
 
