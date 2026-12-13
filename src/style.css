@@ -88,6 +88,16 @@ header {
   height: auto;
   filter: drop-shadow(0 4px 4px #25437817);
 }
+#home #add {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  gap: .5rem;
+  min-height: 3.5rem;
+  padding: .75rem;
+  background: var(--blue);
+  color: white;
+  font-size: 1.2rem;
+}
 #home #contract {
   background: linear-gradient(115deg, #e5efff, #fff); color: #174fbd;
 }

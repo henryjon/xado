@@ -12,6 +12,7 @@ Deno.test("Data and Settings each have their own home button and submenu", async
     return [...nav.matchAll(/<button id="([^"]+)"/g)].map((match) => match[1]);
   };
   assert.deepEqual(buttons("Home").sort(), [
+    "add",
     "browse",
     "competitions",
     "contract",
@@ -163,6 +164,67 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Home Add saves to a top-level inbox and keeps the destination optional", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.decks.push({ id: 3, parentId: 2, name: "xado::Child::inbox" });
+    let index = indexLibrary(data);
+    const changes = [];
+    const actions = {
+      save: (from, apply, fields) => {
+        assert.equal(from, index);
+        changes.push({ next: apply(), fields });
+      },
+    };
+    const find = (tag) => dialog.all.find((el) => el.tag === tag);
+    const submit = () => find("form").onsubmit({ preventDefault() {} });
+    edit(index, actions);
+    assert.ok(find("input").autofocus && find("input").required);
+    assert.equal(find("summary").textContent, "More details");
+    assert.equal(find("select").value, "inbox");
+    await dialog.all.find((el) => el.textContent === "Cancel").onclick();
+    assert.equal(changes.length, 0);
+    assert.equal(index.decks.size, 3);
+
+    edit(index, actions);
+    find("input").value = "Another destination";
+    find("select").value = "2";
+    await submit();
+    assert.equal(changes[0].next.decks.size, 3);
+    assert.equal(changes[0].next.data.cards.at(-1).did, 2);
+
+    index = changes[0].next;
+    edit(index, actions);
+    find("input").value = "Capture";
+    await submit();
+    assert.equal(changes.length, 2);
+    assert.deepEqual(changes[1].fields, ["Priority"]);
+    index = changes[1].next;
+    const inbox = index.tree.root.children.find((child) => child.name === "inbox");
+    assert.equal(inbox.cards.length, 1);
+    assert.equal(index.notes.get(inbox.cards[0].nid).title, "Capture");
+
+    edit(index, actions);
+    assert.equal(find("select").value, String(inbox.id));
+    find("input").value = "Second capture";
+    find("textarea").value = "Details";
+    await submit();
+    index = changes[2].next;
+    assert.equal(index.decks.size, 4);
+    assert.equal(index.tree.byId.get(inbox.id).cards.length, 2);
+    assert.equal(index.data.notes.at(-1).body, "Details");
+    edit(index, actions, index.decks.get(2));
+    assert.equal(find("select").value, "2");
+  } finally {
+    globalThis.document = previous;
   }
 });
 

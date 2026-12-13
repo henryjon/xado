@@ -671,6 +671,10 @@ function navigate() {
 history.scrollRestoration = "manual";
 globalThis.addEventListener("popstate", navigate);
 element("brand").onclick = goHome;
+element("add").onclick = () => {
+  if (!local.library) return openData();
+  edit(local.library, actions);
+};
 const menuRoutes = menus.flatMap((m) => [m.route, ...m.pages]);
 for (const route of ["#browse", "#tree", "#contract", "#competitions", ...menuRoutes]) {
   element(route.slice(1)).onclick = () => openPage(route);
@@ -713,7 +717,7 @@ function syncStatus() {
   if (!link) {
     return library
       ? "Enter your private key to sync an encrypted copy of these cards across your devices."
-      : "Enter the same private key you used on your other device to download your cards.";
+      : "Before adding cards, enter the private key from your other device or restore a backup.";
   }
   if (link.pending) return "Changes saved here. Waiting to upload.";
   if (link.upgrade) return "Library upgraded. The next sync will update the shared copy.";

@@ -1,7 +1,8 @@
 # xado
 
-All six home screen views work offline after installation. Changes save on this device first.
+All home screen actions work offline after installation. Changes save on this device first.
 
+- **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Contract** draws tasks from your Priority tournaments.
 - **Rate** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** or tap **Created** to change the date order.

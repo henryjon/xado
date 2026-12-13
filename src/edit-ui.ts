@@ -15,6 +15,7 @@ import {
   area,
   bar,
   button,
+  details,
   input,
   label,
   modal,
@@ -62,12 +63,29 @@ function deleteFolderButton(index: Index, actions: Actions, deck: Deck) {
   return remove;
 }
 
-export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, folder = false) {
+function folderPicker(index: Index, selected?: Deck) {
+  const decks = index.data.decks.filter((d) => index.tree.byId.has(d.id)).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
+  const options = decks.map((d): [number, string] => [d.id, folderLabel(index, d)]);
+  if (selected) return select(options, selected.id);
+  const inbox = index.tree.root.children.find((child) => child.name.toLowerCase() === "inbox");
+  if (inbox) return select(options, inbox.id);
+  return select([["inbox", "inbox"], ...options], "inbox");
+}
+
+export function edit(index: Index, actions: Actions, selected?: Deck, card?: Card, folder = false) {
+  const capture = !selected;
+  const deck = selected ?? index.decks.get(index.tree.root.id)!;
   if (folder && deck.id === index.tree.root.id) return;
   const note = folder ? deck.metadata : card && index.notes.get(card.nid);
   const shownTitle = note ? itemTitle(index, note) : folder ? deck.name.split("::").at(-1)! : "";
   const title = input(shownTitle);
   title.required = true;
+  if (capture) {
+    title.autofocus = true;
+    title.enterKeyHint = "done";
+  }
   const notes = area(note?.body || note?.fields.Notes || "");
   const url = input(note?.fields.Url);
   const domain = input(note?.fields.Domain);
@@ -79,12 +97,8 @@ export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, fo
   );
   const recurring = switchControl("Recurring", !!note?.recurring),
     suspended = toggle("Suspend in Contract", card?.queue === -1);
-  const decks = index.data.decks.filter((d) => index.tree.byId.has(d.id)).sort((a, b) =>
-    a.name.localeCompare(b.name)
-  );
-  const destination = select(decks.map((d) => [d.id, folderLabel(index, d)]), deck.id);
-  const controls = [
-    label("Title", title),
+  const destination = folderPicker(index, selected);
+  const metadata = [
     label("Notes", notes),
     label("URL", url),
     label("Domain", domain),
@@ -92,7 +106,16 @@ export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, fo
     label("Tags · separate with spaces", tags),
     recurring.control,
   ];
-  if (!folder) controls.push(label("Folder", destination), suspended.control);
+  const controls: HTMLElement[] = [label("Title", title)];
+  if (capture) {
+    controls.push(
+      label("Folder", destination),
+      details("More details", ...metadata, suspended.control),
+    );
+  } else {
+    controls.push(...metadata);
+    if (!folder) controls.push(label("Folder", destination), suspended.control);
+  }
   const remove = card
     ? button("Delete card", async () => {
       const warning = references.length
@@ -133,6 +156,11 @@ export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, fo
         ? ["Priority"]
         : [];
       return actions.save(index, () => {
+        // Create a missing inbox and its first card in the same local transaction.
+        if (destination.value === "inbox") {
+          const next = addFolder(index, deck, "inbox");
+          return editCard(next, undefined, { ...data, deck: next.data.decks.at(-1)!.id });
+        }
         if (!folder) return editCard(index, card?.id, data);
         const ready = ensureFolder(index, deck);
         return editFolder(ready, ready.decks.get(deck.id)!, data);
