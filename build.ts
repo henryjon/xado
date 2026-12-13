@@ -16,6 +16,7 @@ const files = [
   "data.svg",
   "tables.svg",
   "requirements.svg",
+  "parameters.svg",
   "settings.svg",
   "offline.ts",
   "storage.ts",

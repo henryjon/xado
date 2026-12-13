@@ -6,6 +6,10 @@ import type { Question } from "./questions.ts";
 import { home } from "./editor.ts";
 import { resolveParameter } from "./parameters.ts";
 
+export function ratingsPerRound(index: Index) {
+  return index.data.info.ratingsPerRound ?? 5;
+}
+
 export function problem(index: Index, field: string, extra?: Comparison): Problem {
   const info = index.data.info;
   const layout = index.layouts.get(field)!;

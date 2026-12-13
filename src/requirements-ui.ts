@@ -1,5 +1,6 @@
 import { indexLibrary } from "./storage.ts";
 import type { Index } from "./storage.ts";
+import { ratingsPerRound } from "./competitions.ts";
 import { home } from "./editor.ts";
 import { explain, matches, qualifiedRule, relativeRule } from "./rules.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
@@ -11,6 +12,7 @@ import {
   details,
   input,
   label,
+  message,
   modal,
   panel,
   select,
@@ -173,7 +175,53 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
   );
 }
 
+function rateParameters(index: Index, actions: Actions) {
+  const section = panel("Rate");
+  const current = ratingsPerRound(index);
+  const amount = input(String(current));
+  amount.type = "number";
+  amount.inputMode = "numeric";
+  amount.required = true;
+  amount.min = amount.step = "1";
+  const form = node("form", undefined, "tools parameter-form");
+  const submit = node("button", "Save", "action primary");
+  submit.type = "submit";
+  const error = node("p", undefined, "notice");
+  error.setAttribute("role", "alert");
+  const info = index.data.info;
+  function updateButton() {
+    submit.disabled = Number(amount.value) === current;
+    submit.textContent = submit.disabled && info.ratingsPerRound !== undefined ? "Saved" : "Save";
+    error.textContent = "";
+  }
+  updateButton();
+  amount.oninput = updateButton;
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = amount.disabled = true;
+    const next = { ...info, ratingsPerRound: Number(amount.value) };
+    try {
+      await actions.save(index, () => indexLibrary({ ...index.data, info: next }));
+    } catch (e) {
+      submit.disabled = amount.disabled = false;
+      error.textContent = message(e);
+    }
+  };
+  form.append(label("Ratings per round", amount), submit);
+  section.append(
+    node("p", "Rate pauses after this many answers. Draws count. Skipped pairs don’t.", "sub"),
+    form,
+    error,
+  );
+  return section;
+}
+
 export function settingsPage(root: HTMLElement, index: Index, actions: Actions, route: string) {
+  if (route === "#parameters") {
+    root.replaceChildren(node("h1", "Parameters"), rateParameters(index, actions));
+    return;
+  }
   const presets = route === "#presets";
   root.replaceChildren(node("h1", presets ? "Contract presets" : "Requirements"));
   const settings = index.data.info.settings;

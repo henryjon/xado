@@ -560,7 +560,7 @@ function showPath(current?: Folder) {
 }
 
 const work = element("workspace");
-const settingsSections = ["#requirements", "#presets"];
+const settingsSections = ["#requirements", "#presets", "#parameters"];
 const menus = [
   { route: "#settings", title: "Settings", pages: settingsSections },
   { route: "#data", title: "Data", pages: ["#tables", "#comparisons", "#touches"] },

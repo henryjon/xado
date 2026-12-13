@@ -8,7 +8,7 @@ All home screen actions work offline after installation. Changes save on this de
 - **Browse** opens directly onto your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Browse** or **Home**.
   - Tap **All cards** at the top right of Browse or any folder to see every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order. Tap the folder name above the list to return to it.
 - **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
-- **Settings** opens separate screens for **Requirements** and **Contract presets**.
+- **Settings** opens separate screens for **Requirements**, **Contract presets** and **Parameters**.
 
 Tap a card to see its fields, deck, tags, Note ID and fitted continuous parameters. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
 
@@ -26,10 +26,11 @@ Both histories start with the newest event. Tap **Date** to reverse the order. S
 
 ## Settings
 
-Tap the gear on the home screen. Use **Settings** above either screen to return to the two buttons.
+Tap the gear on the home screen. Use **Settings** above each screen to return to the menu.
 
 - **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Enter one folder path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, availability and optional limits based on reference cards or folders.
+- **Parameters** lets you change **Ratings per round**. Enter a whole number of at least 1 and tap **Save**. The default is 5. A draw counts as one rating. Editing or skipping a pair does not count.
 
 Settings are part of your library. Changes work offline and sync with linked devices. The one-time settings importer has been retired. To recover settings, sync from a device that has them or restore a complete backup that includes them. Keep backups, tournament exports and your sync key private.
 
@@ -50,9 +51,9 @@ Open **Rate** to rank all field and tournament combinations with at least two pa
 
 The score is total parameter variance divided by `n^power`, where `n` is the number of fitted parameters used by the tournament. The count includes the field's draw parameter, independent baseline and decay parameters, and each shared shape or deck pool once. The exponent starts at 1 on 3 November 2026 and decreases by 0.005 per local calendar day until it reaches zero. Higher scores mean more uncertainty. Opening the list computes the rankings offline without changing your library.
 
-Answer the field's question using **Choose A**, **Choose B** or **Draw**. Assume the hypothetical touch ages displayed for recurring participants. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
+Tap either card to answer the field’s question, or tap **Draw** between them for a tie. **Edit** opens that item without recording a vote. Assume the hypothetical touch ages displayed for recurring participants. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
 
-After every answer a local worker refits the full field using its comparison history. End the session to see the new ranking. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Continue after five answers or end the session whenever you like.
+After every answer a local worker refits the full field using its comparison history. End the session to see the new ranking. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters**. Tap **Continue** for another round or **End session** to see the rankings.
 
 Open **Tournament tables and model fits** and select a field for ranks, means and standard deviations at touch age zero. **Refit all fields** rebuilds every model without adding comparisons. The model uses the Python tournament constraints, five decay scales, sharing rules and draw parameter. The web version estimates information gain from the joint distribution of the score difference and draw logit, then refines the touch ages on a log scale. It can choose different pairs and ages from Python's Sobol sampling and Powell search.
 

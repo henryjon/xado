@@ -78,6 +78,7 @@ export interface Library extends HistoryData {
       { question?: string; selected_is_lower?: boolean; time_dependent?: boolean }
     >;
     settings?: Settings;
+    ratingsPerRound?: number;
     lockouts?: Lockout[];
     retired?: Historical[];
     models?: Record<string, { draw: number; loss: number; count: number; at: number }>;
@@ -125,6 +126,12 @@ function validate(data: Library) {
   const naFields = new Set(names.map((name) => "na::" + name.toLowerCase()));
   check(names.length > 0);
   if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
+  const { ratingsPerRound } = data.info;
+  if (
+    ratingsPerRound !== undefined && (!Number.isSafeInteger(ratingsPerRound) || ratingsPerRound < 1)
+  ) {
+    throw new Error("Ratings per round must be a whole number of at least 1.");
+  }
   if (data.info.models !== undefined) {
     check(
       data.info.models && typeof data.info.models === "object" && !Array.isArray(data.info.models),

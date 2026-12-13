@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { competitionsView } from "../dist/competitions-ui.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { edit, timing } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
@@ -28,7 +29,7 @@ Deno.test("Home links to Browse, Data and Settings with All cards in the navigat
     /<button id="browse"[^>]*hidden>\s*<img src="\.\/cards\.svg"[^>]*>All cards/,
   );
   assert.deepEqual(buttons("Data"), ["tables", "comparisons", "touches"]);
-  assert.deepEqual(buttons("Settings"), ["requirements", "presets"]);
+  assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters"]);
   assert.match(html, /src="\.\/settings\.svg"/);
   assert.equal(html.match(/type="file"/g).length, 1);
   assert.match(html, /type="file" id="backup-file"/);
@@ -173,6 +174,127 @@ Deno.test("tables follow the last Contract's filters and preset only for the sam
     assert.deepEqual(titles(), ["B"]);
     tournamentTablesPage(root, indexLibrary(data), {});
     assert.deepEqual(titles(), ["A", "B"]);
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+async function startRate(data) {
+  const root = new Element("section");
+  const find = (text) => root.all.find((el) => el.textContent === text);
+  const saved = [];
+  competitionsView(root, {
+    save: async (_, apply) => {
+      const next = await apply();
+      saved.push(next);
+      return next;
+    },
+  })(indexLibrary(data));
+  for (let i = 0; i < 500 && !find("Start highest"); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  await find("Start highest").onclick();
+  return { root, find, saved };
+}
+
+Deno.test("Parameters saves a positive round length without changing other settings", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    const root = new Element("section");
+    let next = indexLibrary(data);
+    const show = () =>
+      settingsPage(root, next, { save: (_, apply) => next = apply() }, "#parameters");
+    show();
+    const input = () => root.all.find((el) => el.tag === "input");
+    assert.equal(input().value, "5");
+    const set = async (value) => {
+      input().value = value;
+      input().oninput();
+      await root.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    };
+    for (const value of ["", "0", "-3", "1.5", "Infinity"]) {
+      await set(value);
+      assert.equal(next.data.info.ratingsPerRound, undefined);
+      assert.match(root.all.find((el) => el.role === "alert").textContent, /whole number/);
+    }
+    await set("1");
+    assert.equal(next.data.info.ratingsPerRound, 1);
+    assert.equal(next.data.info.settings, undefined);
+    show();
+    assert.equal(input().value, "1");
+    assert.ok(root.all.some((el) => el.textContent === "Saved"));
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Rate pauses after the configured number of answers and ignores skips", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    for (const size of [5, 2, 1]) {
+      const data = fixture();
+      if (size !== 5) data.info.ratingsPerRound = size;
+      for (const id of [3, 4, 5]) data.notes.push({ ...data.notes[1], id });
+      data.info.count = data.notes.length;
+      const { find, saved } = await startRate(data);
+      await find("Skip").onclick();
+      for (let i = 1; i <= size; i++) {
+        await find("Draw").onclick();
+        assert.equal(saved.length, i);
+        assert.equal(!!find("Continue"), i === size);
+      }
+      await find("Continue").onclick();
+      assert.ok(find("Draw"));
+      assert.ok(!find("Round complete."));
+      if (size === 2) {
+        await find("Draw").onclick();
+        assert.ok(!find("Continue"));
+        await find("Draw").onclick();
+        assert.ok(find("Continue"));
+      }
+    }
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Rate accepts the whole card or the central Draw button and keeps Edit independent", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    for (const outcome of ["first", "second", "draw"]) {
+      const { root, find, saved } = await startRate(fixture());
+      assert.ok(!find("Choose A") && !find("Choose B"));
+      const [left, draw, right] = root.all.find((el) =>
+        el.className === "choices rate-choices"
+      ).children;
+      assert.equal(draw, find("Draw"));
+      for (const box of [left, right]) {
+        const [card, edit] = box.children;
+        assert.equal(card.tag, "button");
+        assert.ok(card.all.some((el) => el.textContent === "Same"));
+        assert.equal(edit.textContent, "Edit");
+        await edit.onclick();
+        assert.ok(dialog.open);
+        dialog.close();
+        assert.equal(saved.length, 0);
+      }
+      const vote = { first: left.children[0], second: right.children[0], draw }[outcome];
+      await Promise.all([vote.onclick(), vote.onclick()]);
+      assert.equal(saved.length, 1);
+      assert.deepEqual(saved[0].data.comparisons.map((entry) => entry.outcome), [outcome]);
+      assert.ok(find("Last answer saved · model refitted"));
+    }
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;

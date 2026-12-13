@@ -1,6 +1,13 @@
 import type { Actions } from "./actions.ts";
-import { bar, button, details, fit, label, message, panel, refit, select } from "./actions.ts";
-import { answer, applyFit, problem, rankTournaments, uncertaintyPower } from "./competitions.ts";
+import { bar, button, details, fit, label, message, refit, select } from "./actions.ts";
+import {
+  answer,
+  applyFit,
+  problem,
+  rankTournaments,
+  ratingsPerRound,
+  uncertaintyPower,
+} from "./competitions.ts";
 import type { RankedTournament, Result } from "./competitions.ts";
 import { ageLabel } from "./questions.ts";
 import type { Question } from "./questions.ts";
@@ -241,7 +248,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     const field = active;
     const entry = answer(index, field, q, choice);
     const ignore = [...excluded, q.key];
-    const more = (count + 1) % 5 !== 0;
+    const more = (count + 1) % ratingsPerRound(index) !== 0;
     saving = true;
     progress = "Saving answer and refitting " + field + "…";
     error = "";
@@ -361,22 +368,28 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       const note = index.sources.get(nid)!;
       const folder = index.folderSources.get(nid);
       const deck = folder ?? home(index, note);
-      const box = panel();
+      const box = node("div", undefined, "rate-item");
       const letter = side === "first" ? "A" : "B";
-      box.append(
-        node("div", (folder ? "Folder · " : "") + folderLabel(index, deck), "sub"),
-        markRecurring(node("h2", itemTitle(index, note) || "Untitled"), index, note),
-      );
-      if (days !== null) box.append(node("strong", ageLabel(days), "age"));
-      if (note.body || note.fields.Notes) {
-        box.append(node("p", note.body || note.fields.Notes, "body-text"));
-      }
-      box.append(
-        bar(
-          button("Choose " + letter, () => record(index, q, side), "action primary"),
-          button("Edit", () => edit(index, actions, deck, folder ? undefined : note, !!folder)),
+      const title = itemTitle(index, note) || "Untitled";
+      const card = button("", () => record(index, q, side), "paper panel rate-choice");
+      card.append(
+        node(
+          "span",
+          letter + " · " + (folder ? "Folder · " : "") + folderLabel(index, deck),
+          "sub",
         ),
+        markRecurring(node("strong", title, "rate-title"), index, note),
       );
+      if (days !== null) card.append(node("strong", ageLabel(days), "age"));
+      if (note.body || note.fields.Notes) {
+        card.append(node("span", note.body || note.fields.Notes, "body-text"));
+      }
+      const editItem = button(
+        "Edit",
+        () => edit(index, actions, deck, folder ? undefined : note, !!folder),
+      );
+      editItem.setAttribute("aria-label", "Edit " + title);
+      box.append(card, editItem);
       choices.append(box);
       if (side === "first") {
         choices.append(button("Draw", () => record(index, q, "draw"), "paper draw-choice"));
