@@ -127,6 +127,40 @@ Deno.test("tables follow the last Contract's filters and preset only for the sam
   }
 });
 
+Deno.test("Go to item opens the touched card even when both Contract titles match", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    for (const choice of ["Choose A", "Choose B"]) {
+      const root = new Element("section");
+      const find = (text) => root.all.find((el) => el.textContent === text);
+      const index = indexLibrary(fixture());
+      const routes = [];
+      let saved;
+      const render = contractView(root, {
+        save: (_, change) => saved = change(),
+        go: (route) => routes.push(route),
+      });
+      render(index);
+      await find("Strong priority").onclick();
+      assert.ok(!find("Go to item"));
+      await find(choice).onclick();
+      assert.ok(find("Touch saved"));
+      const touched = saved.data.touches.at(-1);
+      const card = saved.data.cards.find((c) => c.nid === touched.nid);
+      await find("Go to item").onclick();
+      assert.deepEqual(routes, ["#card/" + card.id]);
+      assert.equal(saved.touches.size, index.touches.size + 1);
+      await find("New contract").onclick();
+      assert.ok(find("Choose a preset") && !find("Go to item"));
+    }
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("each settings page shows only its own editor and never offers a file picker", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };

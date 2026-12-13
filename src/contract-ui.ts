@@ -93,7 +93,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
   let filters = session();
   let selected = "", keep: number[] = [];
   let locationStatus = "";
-  let completed: { title: string; url: string; copied: boolean } | undefined;
+  let completed: { cardId?: number; title: string; url: string; copied: boolean } | undefined;
   let current: Index;
   return function render(index: Index) {
     current = index;
@@ -110,10 +110,15 @@ export function contractView(root: HTMLElement, actions: Actions) {
       const result = panel("Touch saved");
       result.append(node("p", completed.title));
       if (completed.url) result.append(node("p", completed.copied ? "URL copied" : completed.url));
-      result.append(button("New contract", () => {
+      const tools = bar(button("New contract", () => {
         completed = undefined;
         reset();
       }, "action primary"));
+      const { cardId } = completed;
+      if (cardId !== undefined && index.cards.has(cardId)) {
+        tools.append(button("Go to item", () => actions.go("#card/" + cardId)));
+      }
+      result.append(tools);
       root.append(result);
       return;
     }
@@ -261,7 +266,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
             ? navigator.clipboard.writeText(url).then(() => true, () => false)
             : false;
           const next = await actions.save(index, () => touch(index, note.id));
-          completed = { title: note.title, url, copied: await copying };
+          completed = { cardId: card?.id, title: note.title, url, copied: await copying };
           render(next);
           scrollTo(0, 0);
         }, "action primary");
