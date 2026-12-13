@@ -8,6 +8,7 @@ import {
   ensureFolder,
   home,
   lock,
+  planFolderDeletion,
   touch,
 } from "./editor.ts";
 import {
@@ -23,6 +24,42 @@ import {
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { element, node } from "./ui.ts";
+
+function deleteFolderButton(index: Index, actions: Actions, deck: Deck) {
+  const remove = button("Delete folder", async () => {
+    const plan = planFolderDeletion(index, deck.id);
+    const count = (n: number, name: string) =>
+      n.toLocaleString() + " " + name + (n === 1 ? "" : "s");
+    const lines = [
+      "Delete “" + deck.name + "” and all its contents?",
+      "This includes " + count(plan.cardCount, "card") + " and " +
+      count(plan.subfolderCount, "subfolder") + " in total.",
+      "Touches and comparisons will remain. The deletion syncs to linked devices and cannot be undone.",
+    ];
+    if (plan.presets.length) {
+      lines.push(
+        "You’ll need to replace references in Contract presets (" + plan.presets.join(", ") + ").",
+      );
+    }
+    if (plan.requirements.length) {
+      lines.push(
+        "Review the folder paths in Requirements (" + plan.requirements.join(", ") + ").",
+      );
+    }
+    if (!confirm(lines.join("\n\n"))) return;
+    const fields = remove.closest("fieldset")!;
+    fields.disabled = true;
+    remove.textContent = "Deleting…";
+    try {
+      await actions.save(index, plan.apply, Object.keys(index.data.info.fields));
+      element<HTMLDialogElement>("edit-dialog").close();
+    } finally {
+      fields.disabled = false;
+      remove.textContent = "Delete folder";
+    }
+  }, "action danger");
+  return remove;
+}
 
 export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, folder = false) {
   const note = folder ? deck.metadata : card && index.notes.get(card.nid);
@@ -69,6 +106,8 @@ export function edit(index: Index, actions: Actions, deck: Deck, card?: Card, fo
         deleteCard(index, card.id), Object.keys(index.data.info.fields));
       element<HTMLDialogElement>("edit-dialog").close();
     }, "action danger")
+    : folder && deck.id !== index.tree.root.id
+    ? deleteFolderButton(index, actions, deck)
     : undefined;
   modal(
     folder ? "Edit folder details" : card ? "Edit card" : "New card",

@@ -7,7 +7,8 @@ import {
   writeLocal,
 } from "../dist/storage.js";
 import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
-import { setRecurring } from "../dist/editor.js";
+import { planFolderDeletion, setRecurring } from "../dist/editor.js";
+import { problem } from "../dist/competitions.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
@@ -154,6 +155,54 @@ Deno.test("one folder edit survives offline restart, backup restore and encrypte
   } finally {
     delete globalThis.indexedDB;
   }
+});
+
+Deno.test("folder deletion protects the root and counts nested and empty folders", () => {
+  const base = folders();
+  assert.throws(() => planFolderDeletion(base, 1), /root/);
+  assert.throws(() => planFolderDeletion(base, 999), /no longer exists/);
+  const empty = planFolderDeletion(base, 4);
+  assert.equal(empty.cardCount, 0);
+  assert.equal(empty.subfolderCount, 0);
+  assert.deepEqual(empty.apply().data.cards, base.data.cards);
+  assert.ok(!empty.apply().decks.has(4));
+
+  const plan = planFolderDeletion(base, 2);
+  assert.equal(plan.cardCount, 2);
+  assert.equal(plan.subfolderCount, 2);
+  const next = plan.apply();
+  assert.deepEqual([...next.decks.keys()], [1]);
+  assert.equal(next.data.info.count, 0);
+  assert.equal(next.tree.root.total, 0);
+  assert.equal(next.sources.size, 0);
+  assert.equal(next.fits.size, 0);
+  assert.deepEqual(next.data.touches, base.data.touches);
+  const { players } = problem(next, "Priority");
+  assert.deepEqual(players.map((p) => p.nid), [1, 2, 10, 20]);
+  assert.ok(players.every((p) => !p.tournament));
+  assert.equal(players.find((p) => p.nid === 2).shared, "xado::Child::Inside");
+  assert.equal(base.tree.root.total, 2);
+});
+
+Deno.test("folder deletion keeps surviving notes, filtered cards and similarly named siblings", () => {
+  const data = folders().data;
+  data.decks.push({ ...data.decks[3], id: 5, parentId: 1, name: "xado::Child 2" });
+  // One note has a second card outside the deleted branch. That card
+  // is temporarily scheduled inside it, while the other note is outside.
+  data.cards.push({ ...data.cards[0], id: 103, did: 2, odid: 5 });
+  data.info.count++;
+  data.cards[1] = { ...data.cards[1], did: 5, odid: 3 };
+  const base = indexLibrary(data);
+  const plan = planFolderDeletion(base, 2);
+  assert.equal(plan.cardCount, 2);
+  const next = plan.apply();
+  assert.deepEqual([...next.decks.keys()], [1, 5]);
+  assert.deepEqual(next.data.cards, [{ ...data.cards[2], did: 5, odid: 0 }]);
+  assert.equal(next.tree.byId.get(5).total, 1);
+  assert.deepEqual(next.notes.get(1).ratings.Frog, { source: null, atExport: null });
+  assert.ok(next.fits.has("Priority/1"));
+  assert.ok(!next.data.info.retired.some((p) => p.nid === 1));
+  assert.equal(base.notes.get(1).ratings.Frog.source, 10);
 });
 
 Deno.test("v5 edits survive converting allrec, switches are independent and stop at tournament boundaries", () => {

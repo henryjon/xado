@@ -546,7 +546,12 @@ function showWorkspace(route: string, index: Index) {
 function navigate() {
   if (!local) return;
   const { library } = local;
-  const route = location.hash;
+  let route = location.hash;
+  // A bookmark or Forward can still point to a deleted folder.
+  if (library && route.startsWith("#tree/") && !folderAt(route)) {
+    route = trail().findLast((page) => folderAt(page)) ?? "#tree";
+    history.replaceState(history.state, "", route);
+  }
   const card = library?.cards.get(Number(route.match(/^#card\/(\d+)$/)?.[1]));
   const activity = activityName(route);
   const menu = menus.some((m) => m.route === route);
@@ -762,9 +767,17 @@ function display(next: Local) {
   element("back").textContent = "";
   renderedList = "";
   folder = undefined;
+  const previous = folderAt(location.hash);
   tree = library?.tree ?? null;
   rows.replaceChildren();
   prepareActivity(null, "");
+  if (previous && tree && !tree.byId.has(previous.id)) {
+    // A synced deletion can remove an entire chain of open ancestors.
+    let parent = previous.parent;
+    while (parent && !tree.byId.has(parent.id)) parent = parent.parent;
+    backTo(parent ? folderRoute(parent) : "#tree");
+    return;
+  }
   navigate();
 }
 

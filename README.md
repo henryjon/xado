@@ -57,7 +57,11 @@ Open **Tournament tables and model fits** and select a field for ranks, means an
 
 Use **New card** in Browse or Tree. In Tree you can also create a child folder and edit the current folder's metadata. Open **Edit card** from a card, or **Edit** during Contract or Competitions, to change the title, notes, URL, domain, tags, recurring flag, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
 
-Deleting a card removes it from the active library. Its recorded touches and comparisons remain, and historical comparisons still inform the fit. If you delete a reference card, edit the affected preset in **Settings → Contract presets** and choose a replacement. There is no per-card undo. Restoring a backup replaces the whole library.
+To delete a folder, open it in **Tree** and choose **Edit folder → Delete folder**. Check the full folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows. The root `xado` folder is protected.
+
+Deleting a card or folder keeps past touches and comparisons for history and model fitting. The confirmation lists any affected Contract presets and requirements. Replace missing references in **Settings → Contract presets** and review folder paths in **Settings → Requirements**.
+
+Deletions sync to linked devices. There is no undo. You can save a backup first using the database icon. Restoring a backup replaces the whole library.
 
 ## Private history
 

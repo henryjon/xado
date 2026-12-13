@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
+import { edit } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary } from "../dist/storage.js";
 import { fixture } from "./fixture.js";
@@ -32,6 +33,9 @@ class Element {
   }
   append(...children) {
     this.children.push(...children);
+  }
+  setAttribute(name, value) {
+    this[name] = value;
   }
   replaceChildren(...children) {
     this.children = children;
@@ -158,6 +162,48 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Edit folder confirms the full branch count and cancellation makes no changes", async () => {
+  const previous = globalThis.document, confirm = globalThis.confirm;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.decks.push({ id: 3, parentId: 2, name: "xado::Child::Inside" });
+    data.cards[1].did = 3;
+    const index = indexLibrary(data);
+    const changes = [];
+    const actions = { save: (_, apply, fields) => changes.push({ next: apply(), fields }) };
+    const remove = () => dialog.all.find((el) => el.textContent === "Delete folder");
+    edit(index, actions, index.decks.get(1), undefined, true);
+    assert.equal(remove(), undefined);
+    dialog.close();
+    edit(index, actions, index.decks.get(2), undefined, true);
+    const fields = dialog.all.find((el) => el.tag === "fieldset");
+    remove().closest = () => fields;
+    let prompt;
+    globalThis.confirm = (text) => {
+      prompt = text;
+      return false;
+    };
+    await remove().onclick();
+    assert.match(prompt, /xado::Child/);
+    assert.match(prompt, /2 cards and 1 subfolder/);
+    assert.equal(changes.length, 0);
+    assert.ok(dialog.open);
+    globalThis.confirm = () => true;
+    await remove().onclick();
+    assert.ok(!dialog.open);
+    assert.equal(changes.length, 1);
+    assert.deepEqual(changes[0].fields, ["Priority"]);
+    assert.deepEqual([...changes[0].next.decks.keys()], [1]);
+  } finally {
+    globalThis.document = previous;
+    globalThis.confirm = confirm;
   }
 });
 

@@ -17,6 +17,7 @@ import {
   ensureFolder,
   lock,
   parseAfter,
+  planFolderDeletion,
   touch,
 } from "../dist/editor.js";
 import { distribution, offer, prepare } from "../dist/contract.js";
@@ -282,6 +283,44 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
   } finally {
     globalThis.indexedDB = previous;
   }
+});
+
+Deno.test("deleting a branch keeps comparisons, warns about settings and removes only its lockouts", () => {
+  let index = configured();
+  index = ensureFolder(index, index.decks.get(2));
+  index = addFolder(index, index.decks.get(2), "Inside");
+  const nested = index.data.decks.at(-1);
+  const field = "Priority";
+  const { question } = runFit({ field, input: problem(index, field), ask: true, exclude: [] });
+  const event = answer(index, field, question, "first");
+  const until = Date.now() + 60000;
+  const keep = { kind: "deck", id: 1, until };
+  const bounded = (label, nid) => ({ ...preset, label, bounds: [{ field, op: "<=", nid }] });
+  const before = indexLibrary({
+    ...index.data,
+    comparisons: [event],
+    info: {
+      ...index.data.info,
+      settings: {
+        ...settings,
+        rules: [{ ...rule, decks: [nested.name] }],
+        presets: [bounded("Card", 1), bounded("Folder", nested.metadata.id), preset],
+      },
+      lockouts: [keep, { kind: "note", id: 1, until }, { kind: "deck", id: nested.id, until }],
+    },
+  });
+  const plan = planFolderDeletion(before, 2);
+  assert.deepEqual(plan.presets, ["Card", "Folder"]);
+  assert.deepEqual(plan.requirements, ["Tools"]);
+  const after = readBackup(JSON.stringify(plan.apply().data));
+  assert.deepEqual(after.data.info.lockouts, [keep]);
+  assert.deepEqual(after.data.info.settings, before.data.info.settings);
+  assert.deepEqual(after.data.comparisons, [event]);
+  assert.deepEqual(after.data.touches, before.data.touches);
+  const result = runFit({ field, input: problem(after, field), ask: true, exclude: [] });
+  assert.equal(result.count, 1);
+  assert.equal(result.question, null);
+  assert.equal(prepare(after).items.size, 0);
 });
 
 Deno.test("automatic location yields to the preset and explicit availability takes precedence", () => {

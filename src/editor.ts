@@ -1,5 +1,6 @@
 import { indexLibrary } from "./storage.ts";
 import type { Card, Deck, Index, Note } from "./storage.ts";
+import { resolveParameter } from "./parameters.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
 export function home(index: Index, card: Card) {
@@ -171,45 +172,105 @@ export function addFolder(index: Index, parent: Deck, name: string) {
   return indexLibrary({ ...index.data, decks: [...index.data.decks, deck] });
 }
 export function deleteCard(index: Index, id: number) {
+  const card = index.cards.get(id);
+  if (!card) throw new Error("Card no longer exists.");
+  return planRemoval(index, [card], []).apply();
+}
+
+export function planFolderDeletion(index: Index, id: number) {
+  const target = index.tree.byId.get(id);
+  if (!target) throw new Error("Folder no longer exists.");
+  if (!target.parent) throw new Error("Cannot delete the root folder.");
+  // Use the same hierarchy and filtered-card placement as Tree, regardless
+  // of which rows are visible in the current search.
+  const branch = [target];
+  for (const folder of branch) branch.push(...folder.children);
+  const decks = branch.map((folder) => index.decks.get(folder.id)!);
+  const cards = branch.flatMap((folder) => folder.cards);
+  const names = new Set(decks.map((deck) => deck.name));
+  const { removed, apply } = planRemoval(index, cards, decks);
+  const settings = index.data.info.settings;
+  return {
+    cardCount: cards.length,
+    subfolderCount: decks.length - 1,
+    presets: settings?.presets.filter((p) => p.bounds.some((b) => removed.has(b.nid)))
+      .map((p) => p.label) ?? [],
+    requirements: settings?.rules.filter((r) => r.decks.some((name) => names.has(name)))
+      .map((r) => r.name) ?? [],
+    apply,
+  };
+}
+
+function planRemoval(index: Index, selected: Card[], folders: Deck[]) {
+  const cardIds = new Set(selected.map((card) => card.id));
+  const deckIds = new Set(folders.map((deck) => deck.id));
+  const cards = index.data.cards.filter((card) => !cardIds.has(card.id));
+  // Only retire a note when its last card goes away.
+  const removed = new Map(selected.map((card) => [card.nid, home(index, card)]));
+  for (const card of cards) removed.delete(card.nid);
+  for (const deck of folders) if (deck.metadata) removed.set(deck.metadata.id, deck);
+  return { removed, apply: () => removeItems(index, cards, deckIds, removed) };
+}
+
+function removeItems(
+  index: Index,
+  cards: Card[],
+  deckIds: Set<number>,
+  removed: Map<number, Deck>,
+) {
   const { data } = index;
-  const card = index.cards.get(id)!;
-  const cards = data.cards.filter((c) => c.id !== id);
   const info = { ...data.info, count: cards.length };
-  if (cards.some((c) => c.nid === card.nid)) return indexLibrary({ ...data, cards, info });
   const retired: Historical[] = [...info.retired ?? []];
-  const deck = home(index, card);
-  for (const field of Object.keys(info.fields)) {
-    const fit = index.fits.get(field + "/" + card.nid);
-    const tour = index.layouts.get(field)?.tournamentForDeck.get(deck.id);
-    retired.push({
-      field,
-      nid: card.nid,
-      deck: deck.name,
-      recurring: !!fit && !fit.state.freshness_independent,
-      shared: tour && index.layouts.get(field)?.sharedFreshness.has(tour)
-        ? index.decks.get(tour)!.name
-        : "",
-    });
+  for (const [nid, deck] of removed) {
+    for (const field of Object.keys(info.fields)) {
+      const rating = resolveParameter(index, deck, field, index.notes.get(nid));
+      const active = !rating.inherited && rating.tournament !== undefined;
+      const fit = index.fits.get(field + "/" + nid)?.state;
+      const recurring = field === "Priority" && info.fields[field].time_dependent !== false &&
+        (active ? rating.recurring : fit?.freshness_independent === false);
+      const shared = active
+        ? (rating.shareDecay ? index.decks.get(rating.tournament!)!.name : "")
+        : fit?.shared_freshness_tournament ?? "";
+      retired.push({ field, nid, deck: deck.name, recurring, shared: recurring ? shared : "" });
+    }
   }
   const detach = <T extends Note>(note: T): T => {
-    if (!Object.values(note.ratings).some((r) => r.source === card.nid)) return note;
-    const ratings = { ...note.ratings };
-    for (const f in ratings) {
-      if (ratings[f].source === card.nid) ratings[f] = { source: null, atExport: null };
+    let ratings = note.ratings;
+    for (const [field, rating] of Object.entries(note.ratings)) {
+      if (rating.source === null || !removed.has(rating.source)) continue;
+      if (ratings === note.ratings) ratings = { ...ratings };
+      ratings[field] = { source: null, atExport: null };
     }
-    return { ...note, ratings };
+    return ratings === note.ratings ? note : { ...note, ratings };
+  };
+  // An imported card can be temporarily scheduled in a deleted folder
+  // while its home and its Tree entry are somewhere else.
+  const restoreHome = (card: Card) => {
+    if (deckIds.has(card.did)) return { ...card, did: card.odid, odid: 0 };
+    if (deckIds.has(card.odid)) return { ...card, odid: 0 };
+    return card;
   };
   return indexLibrary({
     ...data,
-    cards,
+    cards: cards.map(restoreHome),
     info: {
       ...info,
       retired,
-      lockouts: info.lockouts?.filter((l) => l.kind !== "note" || l.id !== card.nid),
+      lockouts: info.lockouts?.filter((l) =>
+        l.kind === "deck" ? !deckIds.has(l.id) : !removed.has(l.id)
+      ),
     },
-    notes: data.notes.filter((n) => n.id !== card.nid).map(detach),
-    states: data.states.filter((s) => s.nid !== card.nid),
-    decks: data.decks.map((d) => d.metadata ? { ...d, metadata: detach(d.metadata) } : d),
+    notes: data.notes.filter((n) => !removed.has(n.id)).map(detach),
+    states: data.states.filter((s) => !removed.has(s.nid)),
+    decks: data.decks.filter((d) => !deckIds.has(d.id)).map((deck) => {
+      if (!deck.metadata) return deck;
+      const metadata = detach(deck.metadata);
+      const scheduling = restoreHome(metadata.scheduling);
+      if (scheduling !== metadata.scheduling) {
+        return { ...deck, metadata: { ...metadata, scheduling } };
+      }
+      return metadata === deck.metadata ? deck : { ...deck, metadata };
+    }),
   });
 }
 export function touch(index: Index, nid: number, at = Date.now()) {
