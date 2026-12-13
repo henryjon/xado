@@ -9,7 +9,7 @@ import { home } from "./editor.ts";
 import { modelTables } from "./tables.ts";
 import type { Index } from "./storage.ts";
 import { folderLabel, itemTitle, tournamentLabel } from "./tree.ts";
-import { node, timestamp } from "./ui.ts";
+import { markRecurring, node, timestamp } from "./ui.ts";
 
 function outcomes(p: number[], lower: boolean) {
   return ["A", "B", "Draw"].map((label, i) => {
@@ -365,7 +365,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       const letter = side === "first" ? "A" : "B";
       box.append(
         node("div", (folder ? "Folder · " : "") + folderLabel(index, deck), "sub"),
-        node("h2", itemTitle(index, note) || "Untitled"),
+        markRecurring(node("h2", itemTitle(index, note) || "Untitled"), index, note),
       );
       if (days !== null) box.append(node("strong", ageLabel(days), "age"));
       if (note.body || note.fields.Notes) {

@@ -3,6 +3,8 @@ import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { edit, timing } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
+import { setRecurring } from "../dist/editor.js";
+import { markRecurring } from "../dist/ui.js";
 import { fixture, fixtureDeck } from "./fixture.js";
 
 Deno.test("Data and Settings each have their own home button and submenu", async () => {
@@ -46,11 +48,49 @@ class Element {
   }
 }
 
+Deno.test("∞ follows effective recurrence for cards and participating folders", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.notes[0].recurring = true;
+    Object.assign(data.notes[1].schedules[0], { did: 1, odid: 2 });
+    const original = structuredClone(data.notes);
+    let index = indexLibrary(data);
+    const set = (changes) => {
+      index = updateParameters(index, 2, { ...index.decks.get(2).parameters, ...changes });
+    };
+    const mark = (note) => markRecurring(new Element("button"), index, note).children[0];
+    const folder = () => mark(index.decks.get(2).metadata);
+    const card = (id) => mark(index.notes.get(id));
+    assert.equal(card(1).textContent, "∞");
+    assert.equal(card(1)["aria-label"], "Recurring");
+    assert.equal(card(2), undefined);
+    set({ branch: "recursive", allRecurring: true });
+    index = setRecurring(index, index.decks.get(2), false);
+    assert.equal(folder(), undefined);
+    assert.equal(card(2).textContent, "∞");
+    set({ branch: "one" });
+    assert.equal(card(1), undefined);
+    index = setRecurring(index, index.decks.get(2), true);
+    assert.equal(folder().textContent, "∞");
+    assert.equal(card(2).textContent, "∞");
+    set({ branch: false });
+    assert.equal(folder(), undefined);
+    assert.equal(card(2), undefined);
+    assert.equal(card(1).textContent, "∞");
+    assert.deepEqual(index.data.notes, original);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Data shows sampling probabilities and CSV export without starting a Contract", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
     const data = fixture();
+    data.notes[0].recurring = true;
     const preset = { label: "Normal", entropy: 2, available: [], unavailable: [], bounds: [] };
     data.info.settings = {
       rules: [],
@@ -70,6 +110,7 @@ Deno.test("Data shows sampling probabilities and CSV export without starting a C
     assert.ok(labels().includes("ln P · Normal") && !labels().includes("ln P · Missing"));
     assert.ok(labels().includes("Edit Contract presets"));
     assert.equal(root.all.filter((el) => el.tag === "tr").length, 3);
+    assert.equal(root.all.filter((el) => el.className === "recurring-mark").length, 1);
     assert.equal(labels().filter((s) => s === "-0.6931").length, 2);
     assert.ok(!labels().includes("Choose a preset"));
     contractView(root, {})(index);
@@ -142,9 +183,12 @@ Deno.test("Contract keeps eligible choices when revisiting a preset until a card
     const find = (text) => root.all.find((el) => el.textContent === text);
     const click = (text) => find(text).onclick();
     const drew = () => root.all.some((el) => el.textContent?.startsWith("Draw β"));
-    contractView(root, { save: (_, change) => change() })(indexLibrary(fixture()));
+    const data = fixture();
+    data.notes[0].recurring = true;
+    contractView(root, { save: (_, change) => change() })(indexLibrary(data));
     await click("Strong priority");
     assert.ok(drew() && find("Choose A") && find("Choose B"));
+    assert.equal(root.all.filter((el) => el.className === "recurring-mark").length, 1);
     assert.ok(!find("Resample") && find("Excuses for both"));
     await click("Change preset");
     await click("Weak priority");

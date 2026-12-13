@@ -199,6 +199,21 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
 }
 .row:last-child { border-radius: 0 0 1rem 1rem; }
 .row img { flex-shrink: 0; }
+.recurring-mark {
+  display: inline-block;
+  flex-shrink: 0;
+  margin-inline-start: .35rem;
+  padding: .02em .2em .08em;
+  border-radius: .4em;
+  background: #dcf5ee;
+  color: #086656;
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1;
+  vertical-align: middle;
+}
+.row .recurring-mark { margin-inline-start: 0; }
 .row small { font-size: .875rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .folder { font-weight: 600; }
 .tournament span, #heading[data-tournament=true] { color: #6233bb; }

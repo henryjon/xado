@@ -8,7 +8,7 @@ import { edit, timing } from "./edit-ui.ts";
 import { lock, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel } from "./tree.ts";
-import { node, timestamp } from "./ui.ts";
+import { markRecurring, node, timestamp } from "./ui.ts";
 
 function session(): Session {
   const laptop = /Macintosh|Windows|Linux x86/i.test(navigator.userAgent) &&
@@ -111,7 +111,9 @@ export function contractView(root: HTMLElement, actions: Actions) {
     }
     if (completed) {
       const result = panel("Touch saved");
-      result.append(node("p", completed.title));
+      result.append(
+        markRecurring(node("p", completed.title), index, index.notes.get(completed.nid)),
+      );
       if (completed.url) result.append(node("p", completed.copied ? "URL copied" : completed.url));
       const tools = bar(button("New contract", () => {
         completed = undefined;
@@ -259,7 +261,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         const letter = k === 0 ? "A" : "B";
         box.append(
           node("div", folderLabel(index, deck), "sub"),
-          node("h2", note.title || "Untitled"),
+          markRecurring(node("h2", note.title || "Untitled"), index, note),
         );
         const body = note.body || note.fields.Notes;
         if (body) box.append(node("p", body, "body-text"));
@@ -352,7 +354,13 @@ export function contractView(root: HTMLElement, actions: Actions) {
     root.append(
       details(
         "Live cards · " + live.length,
-        ...live.map((i) => button(i.note.title, () => actions.go("#card/" + i.note.id), "match")),
+        ...live.map(({ note }) =>
+          markRecurring(
+            button(note.title, () => actions.go("#card/" + note.id), "match"),
+            index,
+            note,
+          )
+        ),
       ),
     );
   };

@@ -72,6 +72,8 @@ The touch log includes Anki reviews and Pythonista touches matched by Note ID an
 
 ## Recurring cards and folders
 
+The green **∞** beside a card or folder means it currently recurs. The marker follows **All recurring** and any shared Priority from a **Uniform** folder. Folders with **Branch** set to **False** have no marker. The symbol appears only on screen, so saved titles, search and CSV exports stay unchanged.
+
 Use the **Recurring** switch in card details or beside the folder title in **Tree**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
 
 The switch shows the individual preference. If **All recurring** is active for the tournament, everyone in it stays recurring until that option is turned off. You can still change each participant’s saved preference. A folder’s own **Recurring** switch applies to its entry in the parent tournament. **All recurring** controls the participants inside the folder.

@@ -15,7 +15,7 @@ import type { Parameters } from "./parameters.ts";
 import type { Folder } from "./tree.ts";
 import { folderLabel, folderPath, itemTitle, tournamentLabel } from "./tree.ts";
 import { startOffline } from "./offline.ts";
-import { element, node, pair, raw, timestamp } from "./ui.ts";
+import { element, markRecurring, node, pair, raw, timestamp } from "./ui.ts";
 import { activityName, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, message, refit, switchControl } from "./actions.ts";
@@ -97,11 +97,9 @@ function renderList() {
     button.id = "deck-" + child.id;
     button.dataset.deck = String(child.id);
     const count = child.total.toLocaleString() + (child.total === 1 ? " card" : " cards");
-    button.append(
-      icon(tournament ? "tournament" : "folder"),
-      node("span", child.name),
-      node("small", count),
-    );
+    button.append(icon(tournament ? "tournament" : "folder"), node("span", child.name));
+    markRecurring(button, library, library.decks.get(child.id)?.metadata);
+    button.append(node("small", count));
     fragment.append(button);
   }
   for (const note of cards) {
@@ -111,7 +109,9 @@ function renderList() {
     const time = node("time", date.format(note.id));
     time.dateTime = new Date(note.id).toISOString();
     if (folder) button.append(icon("cards"));
-    button.append(node("span", title(note)), time);
+    button.append(node("span", title(note)));
+    markRecurring(button, library, note);
+    button.append(time);
     fragment.append(button);
   }
   rows.replaceChildren(fragment);
@@ -158,12 +158,13 @@ function recurringControl(index: Index, deck: Deck, cardNote?: Note) {
   };
   const group = node("div", undefined, "recurrence");
   group.append(control);
-  if (overridden) {
-    const hint = node(
-      "div",
-      "All recurring is on for this tournament. Your individual setting takes effect when it’s off.",
-      "sub",
-    );
+  const reason = overridden
+    ? "All recurring is on for this tournament. Your individual setting takes effect when it’s off."
+    : priority?.inherited && priority.owner
+    ? "Recurring follows the shared Priority of " + folderLabel(index, priority.owner) + "."
+    : "";
+  if (reason) {
+    const hint = node("div", reason, "sub");
     hint.id = el.id + "-hint";
     el.setAttribute("aria-describedby", hint.id);
     group.append(hint);
@@ -276,6 +277,7 @@ function metadataSections(
 function renderCard(note: Note, index: Index) {
   const deck = index.decks.get(note.schedules[0].did)!;
   element("title").textContent = note.title || "Untitled";
+  markRecurring(element("title"), index, note);
   const { blocks } = metadataSections(index, deck, note);
   element("metadata").replaceChildren(...blocks);
   element("card-actions").replaceChildren(cardActions(index, actions, note));
@@ -644,6 +646,7 @@ function navigate() {
   if (renderedList !== route || !saved) {
     renderedList = route;
     element("list-title").textContent = activity || (folder ? folder.name || "Tree" : "All cards");
+    if (folder?.parent) markRecurring(element("list-title"), library, deck?.metadata);
     prepareActivity(library, route);
     element("heading").dataset.tournament = String(
       !!folder?.parent && startsPriorityTournament(library, folder.id),

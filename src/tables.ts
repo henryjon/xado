@@ -1,17 +1,22 @@
-import type { Fit, Index } from "./storage.ts";
+import type { Fit, Index, Note } from "./storage.ts";
 import { modeFor } from "./parameters.ts";
 import { problem } from "./competitions.ts";
 import type { Distribution, Item } from "./contract.ts";
 import { features, labels } from "./model.ts";
 import { bar, button, label, select } from "./actions.ts";
-import { node } from "./ui.ts";
+import { markRecurring, node } from "./ui.ts";
 import { itemTitle, tournamentLabel } from "./tree.ts";
 
-type Cell = string | number;
+type Cell = string | number | Note;
 type Groups = Map<string, Cell[][]>;
 
-function csvCell(value: Cell) {
-  if (typeof value === "number") return String(value);
+function cellText(index: Index, value: Cell) {
+  return typeof value === "object" ? itemTitle(index, value) : String(value);
+}
+
+function csvCell(index: Index, cell: Cell) {
+  let value = cellText(index, cell);
+  if (typeof cell === "number") return value;
   // Keep a user-entered title from turning into a spreadsheet formula.
   if (/^\s*[=+@-]/.test(value)) value = "'" + value;
   return '"' + value.replaceAll('"', '""') + '"';
@@ -22,7 +27,7 @@ function download(index: Index, headers: string[], groups: Groups) {
     const tournament = tournamentLabel(index, name);
     for (const row of values) rows.push([tournament, ...row]);
   }
-  const text = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const text = rows.map((row) => row.map((cell) => csvCell(index, cell)).join(",")).join("\r\n");
   const a = node("a");
   a.href = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
   a.download = "xado-tournaments.csv";
@@ -41,11 +46,14 @@ function tables(index: Index, headers: string[], groups: Groups) {
     table.append(head);
     for (const row of groups.get(picker.value) ?? []) {
       const tr = node("tr");
-      tr.append(
-        ...row.map((v) =>
-          node("td", typeof v === "number" && !Number.isInteger(v) ? v.toFixed(4) : String(v))
-        ),
-      );
+      for (const v of row) {
+        const text = typeof v === "number" && !Number.isInteger(v)
+          ? v.toFixed(4)
+          : cellText(index, v);
+        const cell = node("td", text);
+        if (typeof v === "object") markRecurring(cell, index, v);
+        tr.append(cell);
+      }
       table.append(tr);
     }
     wrap.replaceChildren(table);
@@ -94,7 +102,7 @@ export function samplingTables(
     groups.set(
       name,
       sorted.map((i) => [
-        itemTitle(index, i.note),
+        i.note,
         ...fields.map((f) => !i.folder || modeFor(i.deck, f) ? i.values[f] : ""),
         ...columns.map((c) => Number.isFinite(value(i, c)) ? value(i, c) : "−∞"),
       ]),
@@ -128,12 +136,15 @@ export function modelTables(index: Index, field: string) {
       0,
       value?.mean ?? "—",
       value?.sigma ?? "—",
-      itemTitle(index, index.sources.get(player.nid)!),
+      index.sources.get(player.nid)!,
     ]);
     groups.set(player.tournament, rows);
   }
   for (const rows of groups.values()) {
-    rows.sort((a, b) => Number(b[1]) - Number(a[1]) || String(a[3]).localeCompare(String(b[3])));
+    rows.sort((a, b) =>
+      Number(b[1]) - Number(a[1]) ||
+      cellText(index, a[3]).localeCompare(cellText(index, b[3]))
+    );
     rows.forEach((row, i) => row[0] = i + 1);
   }
   return tables(index, ["Rank", "Mu", "Sigma", "Title"], groups);
