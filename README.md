@@ -12,6 +12,8 @@ All home screen actions work offline after installation. Changes save on this de
 
 Tap a card to see its fields, deck, tags, Note ID and fitted continuous parameters. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
 
+Choose **View touches** for that card’s touch times or **View comparisons** for every matchup it took part in, including archived results. **This item** marks its side of each comparison, even if the title has changed. Tap the item name above the history to return. Folders with metadata have the same buttons for their own history. To see history across the whole library, use **Data**.
+
 ## Data
 
 Tap **Data** on the home screen. Use **Data** above any of these views to return to the menu. The database icon in the header still opens **Data & sync** for backups and device sync.

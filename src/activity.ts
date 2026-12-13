@@ -3,8 +3,17 @@ import type { Comparison, Participant, Touch } from "./history.ts";
 import { folderPath } from "./tree.ts";
 import { element, node, pair, raw, timestamp } from "./ui.ts";
 
-export function activityName(route: string) {
-  return route === "#touches" ? "Touches" : route === "#comparisons" ? "Comparisons" : "";
+export function activityPage(route: string) {
+  const match = /^#(touches|comparisons)(?:\/([1-9]\d*))?$/.exec(route);
+  if (!match) return;
+  const nid = match[2] ? Number(match[2]) : undefined;
+  if (nid !== undefined && !Number.isSafeInteger(nid)) return;
+  const touches = match[1] === "touches";
+  return { name: touches ? "Touches" : "Comparisons", touches, nid };
+}
+
+function involves(c: Comparison, nid?: number) {
+  return nid === undefined || c.first.nid === nid || c.second.nid === nid;
 }
 
 let observer: IntersectionObserver | undefined;
@@ -16,17 +25,21 @@ export function prepareActivity(index: Index | null, route: string) {
   more.hidden = true;
   more.onclick = null;
   const fields = element<HTMLSelectElement>("history-field");
-  const compare = route === "#comparisons";
-  element("history-filters").hidden = !compare;
+  const page = activityPage(route);
+  element("history-filters").hidden = !page || page.touches;
   fields.replaceChildren();
+  fields.value = "";
   element<HTMLSelectElement>("history-scope").value = "";
-  if (compare && index) {
-    for (const field of ["", ...[...new Set(index.data.comparisons.map((c) => c.field))].sort()]) {
+  if (page && !page.touches && index) {
+    const names = new Set<string>();
+    for (const c of index.data.comparisons) {
+      if (involves(c, page.nid)) names.add(c.field);
+    }
+    for (const field of ["", ...[...names].sort()]) {
       const option = node("option", field || "All fields");
       option.value = field;
       fields.append(option);
     }
-    fields.value = "";
   }
 }
 
@@ -85,11 +98,13 @@ function eventDetails(event: Event, index: Index) {
   return panel;
 }
 
-function eventRow(event: Event, index: Index) {
+const itemTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });
+
+function eventRow(event: Event, index: Index, nid?: number) {
   const details = node("details", undefined, "event");
   const summary = node("summary");
   const line = node("span", undefined, "event-meta");
-  const time = node("time", timestamp.format(event.at));
+  const time = node("time", (nid === undefined ? timestamp : itemTime).format(event.at));
   time.dateTime = new Date(event.at).toISOString();
   if ("nid" in event) {
     line.append(node("span", event.source, "event-label"), time);
@@ -105,7 +120,9 @@ function eventRow(event: Event, index: Index) {
       const won = event.outcome === side;
       const text = event.outcome === "draw" ? "Draw" : won ? "Higher" : "Lower";
       const row = node("span", undefined, "contestant" + (won ? " higher" : ""));
-      row.append(node("small", text), node("span", eventTitle(index, participant)));
+      const title = node("span", eventTitle(index, participant));
+      if (participant.nid === nid) title.append(node("span", "This item", "item-label"));
+      row.append(node("small", text), title);
       summary.append(row);
     }
   }
@@ -116,6 +133,22 @@ function eventRow(event: Event, index: Index) {
   return details;
 }
 
+// The log retains the original source and title. Include any additional times
+// kept on the item for scoring, without changing the stored history.
+function itemTouches(index: Index, nid: number): Touch[] {
+  const events = index.data.touches.filter((t) => t.nid === nid);
+  const note = index.sources.get(nid);
+  if (note) {
+    for (const at of new Set(note.touches)) {
+      const id = nid + "/" + at;
+      if (!index.touches.has(id)) {
+        events.push({ id, nid, at, title: note.title, source: "Library" });
+      }
+    }
+  }
+  return events;
+}
+
 export function selectEvents(
   index: Index,
   route: string,
@@ -124,20 +157,23 @@ export function selectEvents(
   field: string,
   scope: string,
 ) {
+  const page = activityPage(route);
+  if (!page) return [];
   const matches = (n: Participant | Touch) =>
     !query || n.title.toLocaleLowerCase().includes(query) ||
     String(n.nid).includes(query) ||
     !!index.sources.get(n.nid)?.title.toLocaleLowerCase().includes(query);
-  const events: Event[] = route === "#touches"
-    ? index.data.touches.filter(matches)
+  const events: Event[] = page.touches
+    ? (page.nid === undefined ? index.data.touches : itemTouches(index, page.nid)).filter(matches)
     : index.data.comparisons.filter((c) =>
-      (!field || field === c.field) &&
+      involves(c, page.nid) && (!field || field === c.field) &&
       (!scope || c.archived === (scope === "archived")) && (matches(c.first) || matches(c.second))
     );
   return events.sort((a, b) => (descending ? -1 : 1) * (a.at - b.at || a.id.localeCompare(b.id)));
 }
 
 export function renderActivity(index: Index, route: string, query: string, descending: boolean) {
+  const page = activityPage(route)!;
   const field = element<HTMLSelectElement>("history-field").value;
   const scope = element<HTMLSelectElement>("history-scope").value;
   const events = selectEvents(index, route, query, descending, field, scope);
@@ -151,7 +187,7 @@ export function renderActivity(index: Index, route: string, query: string, desce
   none.hidden = events.length > 0;
   none.textContent = query || field || scope
     ? "No matching events."
-    : "No " + activityName(route).toLowerCase() + " yet.";
+    : "No " + page.name.toLowerCase() + " yet.";
   const rows = element("rows");
   rows.replaceChildren();
   const more = element<HTMLButtonElement>("more-history");
@@ -160,7 +196,7 @@ export function renderActivity(index: Index, route: string, query: string, desce
   observer = undefined;
   function next() {
     const batch = events.slice(shown, shown + 80);
-    rows.append(...batch.map((event) => eventRow(event, index)));
+    rows.append(...batch.map((event) => eventRow(event, index, page.nid)));
     shown += batch.length;
     more.hidden = shown === events.length;
     if (more.hidden) observer?.disconnect();

@@ -414,6 +414,10 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .event-title, .higher { font-weight: 600; }
 .contestant { display: grid; gap: .55rem; grid-template-columns: 3.65rem minmax(0,1fr); }
 .contestant small { color: var(--muted); font-size: .8rem; padding-top: .12rem; }
+.item-label {
+  display: inline-block; margin-inline-start: .4rem; padding: .08rem .38rem;
+  color: #194fb8; background: #e7effe; border-radius: .38rem; font-size: .78rem; font-weight: 600;
+}
 .higher small { color: #007567; }
 .event-details { margin: 0 1.45rem 1rem; padding: .35rem 1rem; background: #f6f8fc; border-radius: .7rem; font-size: .94rem; }
 @media (max-width: 680px) {

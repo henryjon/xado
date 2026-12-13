@@ -16,7 +16,7 @@ import type { Folder } from "./tree.ts";
 import { folderLabel, folderPath, itemTitle, tournamentLabel } from "./tree.ts";
 import { startOffline } from "./offline.ts";
 import { element, markRecurring, node, pair, raw, timestamp } from "./ui.ts";
-import { activityName, prepareActivity, renderActivity } from "./activity.ts";
+import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
@@ -72,7 +72,7 @@ function renderList() {
   const library = local?.library;
   if (!library) return;
   const query = search.value.trim().toLocaleLowerCase();
-  if (activityName(renderedList)) {
+  if (activityPage(renderedList)) {
     renderActivity(library, renderedList, query, descending);
     return;
   }
@@ -280,13 +280,22 @@ function metadataSections(
   return { blocks: [overview, ratings], scores };
 }
 
+function historyButtons(note: Note) {
+  return [
+    button("View touches", () => openPage("#touches/" + note.id)),
+    button("View comparisons", () => openPage("#comparisons/" + note.id)),
+  ];
+}
+
 function renderCard(note: Note, index: Index) {
   const deck = index.decks.get(note.schedules[0].did)!;
   element("title").textContent = note.title || "Untitled";
   markRecurring(element("title"), index, note);
   const { blocks } = metadataSections(index, deck, note);
   element("metadata").replaceChildren(...blocks);
-  element("card-actions").replaceChildren(cardActions(index, actions, note));
+  const tools = cardActions(index, actions, note);
+  tools.append(...historyButtons(note));
+  element("card-actions").replaceChildren(tools);
 }
 
 function parameterControls(deck: Deck, index: Index) {
@@ -587,7 +596,7 @@ function navigate() {
     route = "#browse";
     history.replaceState(history.state, "", route);
   }
-  const activity = activityName(route);
+  const activity = activityPage(route);
   const menu = menus.some((m) => m.route === route);
   for (const m of menus) element(m.route.slice(1) + "-menu").hidden = route !== m.route;
   const workflow = workflows.includes(route);
@@ -642,6 +651,13 @@ function navigate() {
 
   folder = folderAt(route) ?? (inTree ? tree?.root : undefined);
   showPath(folder);
+  const item = activity?.nid ? library.sources.get(activity.nid) : undefined;
+  if (item) {
+    const owner = library.folderSources.get(item.id);
+    const back = node("button", owner ? folderLabel(library, owner) : item.title || "Untitled");
+    back.onclick = () => backTo(owner ? "#tree/" + owner.id : "#card/" + item.id);
+    element("path").append(back);
+  }
   const deck = library.decks.get(folder?.id ?? library.tree.root.id);
   if (!activity && deck) {
     const tools = element("library-tools");
@@ -650,21 +666,23 @@ function navigate() {
       tools.append(button("New folder", () => newFolder(library, actions, deck)));
       if (folder.parent) {
         tools.append(button("Edit folder", () => edit(library, actions, deck, undefined, true)));
+        if (deck.metadata) tools.append(...historyButtons(deck.metadata));
       }
     }
   }
   const saved = positions.get(route);
   if (renderedList !== route || !saved) {
     renderedList = route;
-    element("list-title").textContent = activity ||
+    element("list-title").textContent = activity?.name ||
       (folder ? folder.name || "Browse" : "All cards");
+    if (activity?.nid && !item) element("list-title").textContent += " · Note " + activity.nid;
     if (folder?.parent) markRecurring(element("list-title"), library, deck?.metadata);
     prepareActivity(library, route);
     element("heading").dataset.tournament = String(
       !!folder?.parent && startsPriorityTournament(library, folder.id),
     );
     element("column-title").textContent = activity
-      ? (route === "#touches" ? "Touched card" : "Comparison")
+      ? (activity.touches ? "Touched card" : "Comparison")
       : folder
       ? "Name"
       : "Title";

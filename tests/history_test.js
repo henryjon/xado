@@ -7,7 +7,7 @@ import {
   updateParameters,
   writeLocal,
 } from "../dist/storage.js";
-import { selectEvents } from "../dist/activity.js";
+import { activityPage, selectEvents } from "../dist/activity.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { fixture } from "./fixture.js";
@@ -54,6 +54,53 @@ Deno.test("opening a library preserves the touch log independently of reviews an
   assert.equal(base.touches.size, 1);
   assert.equal(base.touches.get("1/86400000").source, "Library");
   assert.deepEqual(base.notes.get(2).touches, [12345]);
+});
+
+Deno.test("item touches combine exact note timestamps and logged events once, newest first", () => {
+  const data = exampleBackup();
+  data.notes[0].touches = [86400000, 12345, 12345];
+  data.touches.push({ ...data.touches[0], id: "11/86400000", nid: 11, title: "Same" });
+  const original = structuredClone(data);
+  const index = indexLibrary(data);
+  const touches = selectEvents(index, "#touches/1", "", true, "", "");
+  assert.deepEqual(touches.map((t) => t.at), [data.touches[1].at, 86400000, 12345]);
+  assert.deepEqual(touches.map((t) => t.source), ["Pythonista", "Anki", "Library"]);
+  assert.deepEqual(selectEvents(index, "#touches/1", "before", false, "", ""), [data.touches[0]]);
+  assert.deepEqual(selectEvents(index, "#touches/2", "", true, "", ""), []);
+  assert.equal(selectEvents(index, "#touches", "", true, "", "").length, 4);
+  assert.deepEqual(index.data, original);
+});
+
+Deno.test("item comparisons match either side by exact ID, including archived draws", () => {
+  const data = exampleBackup();
+  const [first, other, archived] = data.comparisons;
+  const at = first.at + 1;
+  const second = {
+    ...first,
+    id: "Frog/" + at + "/2/1",
+    at,
+    timestamp: new Date(at).toISOString(),
+    field: "Frog",
+    first: { nid: 2, title: "Same", days: null },
+    second: { nid: 1, title: "Same", days: 3 },
+  };
+  const unrelated = {
+    ...second,
+    id: "Frog/" + at + "/2/11",
+    second: { ...second.second, nid: 11 },
+  };
+  data.comparisons.push(second, unrelated);
+  const index = indexLibrary(data);
+  const select = (query = "", field = "", scope = "") =>
+    selectEvents(index, "#comparisons/1", query, true, field, scope);
+  assert.deepEqual(select(), [second, archived, other, first]);
+  assert.deepEqual(select("no longer", "Priority", "active"), [other, first]);
+  assert.deepEqual(select("", "", "archived"), [archived]);
+  assert.deepEqual(select("", "Frog"), [second]);
+  assert.deepEqual(selectEvents(index, "#comparisons/11", "", true, "", ""), [unrelated]);
+  assert.equal(selectEvents(index, "#comparisons", "", true, "", "").length, 5);
+  assert.equal(activityPage("#comparisons/1x"), undefined);
+  assert.equal(activityPage("#touches/0"), undefined);
 });
 
 Deno.test("full backups preserve settings, deleted participants and comparisons in the same second", () => {
