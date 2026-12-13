@@ -355,7 +355,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     if (q.first.days !== null || q.second.days !== null) {
       root.append(node("p", "Assume the touch ages shown for this comparison."));
     }
-    const choices = node("div", undefined, "choices");
+    const choices = node("div", undefined, "choices rate-choices");
     for (const side of ["first", "second"] as const) {
       const { nid, days } = q[side];
       const note = index.sources.get(nid)!;
@@ -379,11 +379,11 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
         ),
       );
       choices.append(box);
+      if (side === "first") {
+        choices.append(button("Draw", () => record(index, q, "draw"), "paper draw-choice"));
+      }
     }
-    root.append(
-      choices,
-      bar(button("Draw", () => record(index, q, "draw")), button("Skip", () => ask(index, q))),
-    );
+    root.append(choices, bar(button("Skip", () => ask(index, q))));
     const diagnostics = details(
       "Prediction · " + q.gain.toFixed(4) + " nats",
       node("p", "Fit only · " + outcomes(q.fitted, lower)),
