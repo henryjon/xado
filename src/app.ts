@@ -62,6 +62,12 @@ function icon(kind: "folder" | "tournament" | "cards") {
   return image;
 }
 
+function rowName(index: Index, name: string, note?: Note) {
+  const label = node("span", undefined, "row-name");
+  label.append(node("span", name));
+  return markRecurring(label, index, note);
+}
+
 function renderList() {
   const library = local?.library;
   if (!library) return;
@@ -97,9 +103,11 @@ function renderList() {
     button.id = "deck-" + child.id;
     button.dataset.deck = String(child.id);
     const count = child.total.toLocaleString() + (child.total === 1 ? " card" : " cards");
-    button.append(icon(tournament ? "tournament" : "folder"), node("span", child.name));
-    markRecurring(button, library, library.decks.get(child.id)?.metadata);
-    button.append(node("small", count));
+    button.append(
+      icon(tournament ? "tournament" : "folder"),
+      rowName(library, child.name, library.decks.get(child.id)?.metadata),
+      node("small", count),
+    );
     fragment.append(button);
   }
   for (const note of cards) {
@@ -109,9 +117,7 @@ function renderList() {
     const time = node("time", date.format(note.id));
     time.dateTime = new Date(note.id).toISOString();
     if (folder) button.append(icon("cards"));
-    button.append(node("span", title(note)));
-    markRecurring(button, library, note);
-    button.append(time);
+    button.append(rowName(library, title(note), note), time);
     fragment.append(button);
   }
   rows.replaceChildren(fragment);

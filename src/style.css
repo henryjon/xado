@@ -229,7 +229,6 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
   line-height: 1;
   vertical-align: middle;
 }
-.row .recurring-mark { margin-inline-start: 0; }
 .row small { font-size: .875rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .folder { font-weight: 600; }
 .tournament span, #heading[data-tournament=true] { color: #6233bb; }
@@ -239,8 +238,13 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
   background: url("./tournament.svg") center / contain no-repeat;
 }
 .folder::after { margin-left: -.3rem; margin-right: .25rem; }
-.row span {
+.row-name {
+  display: flex;
+  align-items: center;
   flex: 1;
+  min-width: 0;
+}
+.row-name > span {
   min-width: 0;
   overflow-wrap: anywhere;
   display: -webkit-box;
