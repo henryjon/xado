@@ -7,7 +7,7 @@ import {
   updateParameters,
   writeLocal,
 } from "./storage.ts";
-import type { Card, Deck, Fit, Index, Link, Local, Note } from "./storage.ts";
+import type { Deck, Fit, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
 import { modeFor, resolveParameter, startsPriorityTournament } from "./parameters.ts";
@@ -71,9 +71,9 @@ function renderList() {
     return;
   }
   const matches = (name: string) => name.toLocaleLowerCase().includes(query);
-  const title = (card: Card) => library.notes.get(card.nid)!.title || "Untitled";
+  const title = (note: Note) => note.title || "Untitled";
   const folders = folder?.children.filter((child) => matches(child.name)) ?? [];
-  const cards = (folder?.cards ?? library.data.cards).filter((card) => matches(title(card)));
+  const cards = (folder?.cards ?? library.data.notes).filter((note) => matches(title(note)));
   cards.sort((a, b) => descending ? b.id - a.id : a.id - b.id);
 
   element("count").textContent = cards.length.toLocaleString();
@@ -104,14 +104,14 @@ function renderList() {
     );
     fragment.append(button);
   }
-  for (const card of cards) {
+  for (const note of cards) {
     const button = node("button", undefined, "row");
-    button.id = "card-" + card.id;
-    button.dataset.id = String(card.id);
-    const time = node("time", date.format(card.id));
-    time.dateTime = new Date(card.id).toISOString();
+    button.id = "note-" + note.id;
+    button.dataset.nid = String(note.id);
+    const time = node("time", date.format(note.id));
+    time.dateTime = new Date(note.id).toISOString();
     if (folder) button.append(icon("cards"));
-    button.append(node("span", title(card)), time);
+    button.append(node("span", title(note)), time);
     fragment.append(button);
   }
   rows.replaceChildren(fragment);
@@ -186,25 +186,22 @@ function metadataSections(
   index: Index,
   deck: Deck,
   note: Note,
-  card: Card,
   isFolder = false,
 ) {
-  const home = !isFolder && card.odid && index.tree.byId.has(card.odid)
-    ? index.decks.get(card.odid)!
-    : deck;
+  const { odid } = note.schedules[0];
+  const home = !isFolder && odid && index.tree.byId.has(odid) ? index.decks.get(odid)! : deck;
   const overview = section(isFolder ? "Folder details" : "Card details");
   const fields = node("dl");
   if (isFolder) {
     fields.append(pair("Title", itemTitle(index, note)), pair("Deck ID", String(deck.id)));
   }
-  fields.append(pair("Created", timestamp.format(card.id)), pair("Deck", folderLabel(index, deck)));
-  if (!isFolder) fields.append(pair("Card ID", String(card.id)));
   fields.append(
     pair("Note ID", String(note.id)),
-    pair("Note created", timestamp.format(note.id)),
+    pair("Created", timestamp.format(note.id)),
+    pair("Deck", folderLabel(index, deck)),
     pair("Last touch", note.touches.length ? timestamp.format(note.touches[0]) : ""),
   );
-  if (card.odid) fields.append(pair("Home deck", folderLabel(index, index.decks.get(card.odid)!)));
+  if (odid) fields.append(pair("Home deck", folderLabel(index, index.decks.get(odid)!)));
   const tags = node("div");
   const shownTags = visibleTags(note, isFolder);
   for (const tag of shownTags) tags.append(node("span", tag, "tag"));
@@ -276,13 +273,12 @@ function metadataSections(
   return { blocks: [overview, ratings], scores };
 }
 
-function renderCard(card: Card, index: Index) {
-  const note = index.notes.get(card.nid)!;
-  const deck = index.decks.get(card.did)!;
+function renderCard(note: Note, index: Index) {
+  const deck = index.decks.get(note.schedules[0].did)!;
   element("title").textContent = note.title || "Untitled";
-  const { blocks } = metadataSections(index, deck, note, card);
+  const { blocks } = metadataSections(index, deck, note);
   element("metadata").replaceChildren(...blocks);
-  element("card-actions").replaceChildren(cardActions(index, actions, card));
+  element("card-actions").replaceChildren(cardActions(index, actions, note));
 }
 
 function parameterControls(deck: Deck, index: Index) {
@@ -395,7 +391,7 @@ async function saveEdit(
     if (next.data.info.settings && fields.length) next = await refit(next, fields);
     const link = local.link && { ...local.link, pending: true };
     const saved = await writeLocal(db, local, next, link);
-    if (location.hash.startsWith("#card/") && !next.cards.has(Number(location.hash.slice(6)))) {
+    if (location.hash.startsWith("#card/") && !next.notes.has(Number(location.hash.slice(6)))) {
       history.replaceState(history.state, "", trail().at(-1) || "#browse");
     }
     display(saved);
@@ -454,7 +450,7 @@ function renderFolder(deck: Deck | undefined, index: Index, expanded: boolean) {
     return;
   }
   const note = deck.metadata;
-  const { scores, blocks } = metadataSections(index, deck, note, note.scheduling, true);
+  const { scores, blocks } = metadataSections(index, deck, note, true);
   if (note.body || note.fields.Notes) panel.append(node("p", note.body || note.fields.Notes));
   if (note.fields.ShowAfter) panel.append(node("p", "Show after " + note.fields.ShowAfter));
   const tags = visibleTags(note, true).filter((tag) => tag.toLowerCase() !== "rep");
@@ -574,14 +570,18 @@ function navigate() {
     route = trail().findLast((page) => folderAt(page)) ?? "#tree";
     history.replaceState(history.state, "", route);
   }
-  const card = library?.cards.get(Number(route.match(/^#card\/(\d+)$/)?.[1]));
+  const note = library?.notes.get(Number(route.match(/^#card\/(\d+)$/)?.[1]));
+  if (library && route.startsWith("#card/") && !note) {
+    route = "#browse";
+    history.replaceState(history.state, "", route);
+  }
   const activity = activityName(route);
   const menu = menus.some((m) => m.route === route);
   for (const m of menus) element(m.route.slice(1) + "-menu").hidden = route !== m.route;
   const workflow = workflows.includes(route);
-  const browsing = !card &&
+  const browsing = !note &&
     (workflow || !!activity || route === "#browse" || /^#tree(?:\/\d+)?$/.test(route));
-  element("home").hidden = menu || browsing || !!card;
+  element("home").hidden = menu || browsing || !!note;
   element("empty").hidden = !browsing || !!library;
   element("list").hidden = workflow || !browsing || !library;
   work.hidden = !workflow || !library;
@@ -592,11 +592,11 @@ function navigate() {
   element("library-tools").replaceChildren();
   element("card-actions").replaceChildren();
   element("path").hidden = !menu && !browsing;
-  element("detail").hidden = !card;
+  element("detail").hidden = !note;
   element("metadata").replaceChildren();
   element("title").textContent = "";
 
-  if (card && library) {
+  if (note && library) {
     const origin = folderAt(trail().at(-1) ?? "");
     const back = element("back");
     const previous = trail().at(-1) ?? "";
@@ -608,7 +608,7 @@ function navigate() {
     back.textContent = "‹  " + (origin ? origin.name || "Tree" : title);
     back.onclick = () =>
       backTo(origin ? folderRoute(origin) : workflows.includes(previous) ? previous : "#browse");
-    renderCard(card, library);
+    renderCard(note, library);
     scrollTo(0, 0);
     element("title").focus({ preventScroll: true });
     return;
@@ -687,8 +687,8 @@ element("history-scope").onchange = renderList;
 rows.onclick = (event) => {
   const button = (event.target as HTMLElement).closest("button");
   if (!button) return;
-  const { deck, id } = button.dataset;
-  openPage(deck ? "#tree/" + deck : "#card/" + id, button.id);
+  const { deck, nid } = button.dataset;
+  openPage(deck ? "#tree/" + deck : "#card/" + nid, button.id);
 };
 search.oninput = renderList;
 element("sort").onclick = () => {
@@ -779,7 +779,7 @@ function display(next: Local) {
   element("loading").hidden = true;
   element("touch-total").textContent = (library?.touches.size ?? 0).toLocaleString();
   element("comparison-total").textContent = (library?.comparisons.size ?? 0).toLocaleString();
-  element("total").textContent = (library?.cards.size ?? 0).toLocaleString();
+  element("total").textContent = (library?.notes.size ?? 0).toLocaleString();
   element("when").textContent = library
     ? timestamp.format(Date.parse(library.data.info.created))
     : "—";
@@ -975,7 +975,7 @@ backupFile.onchange = async () => {
       "This backup belongs to a different library. Your local data is unchanged.";
     return;
   }
-  const summary = next.cards.size.toLocaleString() + " cards, " +
+  const summary = next.notes.size.toLocaleString() + " cards, " +
     next.touches.size.toLocaleString() + " touches and " +
     next.comparisons.size.toLocaleString() + " comparisons";
   if (

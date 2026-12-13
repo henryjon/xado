@@ -1,11 +1,15 @@
 import { indexLibrary } from "./storage.ts";
-import type { Card, Deck, Index, Note } from "./storage.ts";
+import type { Deck, Index, Note, Schedule } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
 import { qualifiedRule } from "./rules.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
-export function home(index: Index, card: Card) {
-  return index.decks.get(index.tree.byId.has(card.odid) ? card.odid : card.did)!;
+function homeId(index: Index, schedule: Schedule) {
+  return index.tree.byId.has(schedule.odid) ? schedule.odid : schedule.did;
+}
+
+export function home(index: Index, note: Note) {
+  return index.decks.get(homeId(index, note.schedules[0]))!;
 }
 export function parseAfter(value: string) {
   if (!value.trim()) return 0;
@@ -32,24 +36,21 @@ function newId(index: Index) {
   let id = Date.now();
   while (
     index.data.info.retired?.some((p) => p.nid === id) || index.sources.has(id) ||
-    index.cards.has(id) || index.decks.has(id) ||
-    index.data.decks.some((d) => d.metadata?.scheduling.id === id)
+    index.decks.has(id)
   ) id++;
   return id;
 }
-function fresh(index: Index, id: number, did: number, title: string) {
-  const card: Card = {
+function fresh(index: Index, id: number, did: number, title: string): Note {
+  return {
     id,
-    nid: id,
-    did,
-    odid: 0,
-    mod: Math.floor(Date.now() / 1000),
-    queue: 0,
-    template: "Xado",
-    reviews: [],
-  };
-  const note: Note = {
-    id,
+    schedules: [{
+      did,
+      odid: 0,
+      mod: Math.floor(Date.now() / 1000),
+      queue: 0,
+      template: "Xado",
+      reviews: [],
+    }],
     title,
     body: "",
     fields: { Title: title, Notes: "", ShowAfter: "", Url: "" },
@@ -61,12 +62,11 @@ function fresh(index: Index, id: number, did: number, title: string) {
       Object.keys(index.data.info.fields).map((f) => [f, { source: null, atExport: null }]),
     ),
   };
-  return { card, note };
 }
-export function editCard(index: Index, cardId: number | undefined, edit: Edit): Index {
+export function editCard(index: Index, nid: number | undefined, edit: Edit): Index {
   const { data } = index;
-  const old = cardId ? index.cards.get(cardId) : undefined;
-  if (cardId && !old) throw new Error("Card no longer exists.");
+  const old = nid === undefined ? undefined : index.notes.get(nid);
+  if (nid !== undefined && !old) throw new Error("Card no longer exists.");
   if (!edit.title.trim() || !index.tree.byId.has(edit.deck) || !index.decks.has(edit.deck)) {
     throw new Error("Choose a title and folder.");
   }
@@ -76,23 +76,18 @@ export function editCard(index: Index, cardId: number | undefined, edit: Edit): 
   if (edit.tags.some((t) => /^(rep|rec|na::.*)$/i.test(t))) {
     throw new Error("Use folder settings and the Recurring switch for legacy flags.");
   }
-  const { card, note } = old
-    ? { card: old, note: index.notes.get(old.nid)! }
-    : fresh(index, newId(index), edit.deck, edit.title);
+  const note = old ?? fresh(index, newId(index), edit.deck, edit.title);
+  const moved = old && home(index, old).id !== edit.deck;
+  const suspensionChanged = edit.suspended !== (note.schedules[0].queue === -1);
   const changed = editNote(note, edit);
-  const moved = !old || home(index, card).id !== edit.deck;
-  const saved = {
-    ...card,
+  changed.schedules = note.schedules.map((s) => ({
+    ...s,
     ...(moved ? { did: edit.deck, odid: 0 } : {}),
     mod: Math.floor(Date.now() / 1000),
-    queue: edit.suspended ? -1 : card.queue === -1 ? 0 : card.queue,
-  };
-  return indexLibrary({
-    ...data,
-    info: { ...data.info, count: data.cards.length + (old ? 0 : 1) },
-    cards: old ? data.cards.map((c) => c.id === card.id ? saved : c) : [...data.cards, saved],
-    notes: old ? data.notes.map((n) => n.id === note.id ? changed : n) : [...data.notes, changed],
-  });
+    ...(suspensionChanged ? { queue: edit.suspended ? -1 : 0 } : {}),
+  }));
+  const notes = old ? data.notes.map((n) => n.id === nid ? changed : n) : [...data.notes, changed];
+  return indexLibrary({ ...data, info: { ...data.info, count: notes.length }, notes });
 }
 function editNote<T extends Note>(note: T, edit: Edit): T {
   const title = edit.title.trim();
@@ -160,12 +155,12 @@ export function addFolder(index: Index, parent: Deck, name: string) {
     index.data.decks.some((d) => d.name.toLowerCase() === full.toLowerCase())
   ) throw new Error("Choose a unique folder name.");
   const id = newId(index);
-  const { note, card } = fresh(index, id, id, name);
+  const note = fresh(index, id, id, name);
   const deck: Deck = {
     id,
     parentId: parent.id,
     name: full,
-    metadata: { ...note, scheduling: card, states: [] },
+    metadata: { ...note, states: [] },
     parameters: {
       one: Object.fromEntries(
         Object.keys(index.data.info.fields).filter((f) => f !== "Priority").map((f) => [f, false]),
@@ -177,10 +172,10 @@ export function addFolder(index: Index, parent: Deck, name: string) {
   };
   return indexLibrary({ ...index.data, decks: [...index.data.decks, deck] });
 }
-export function deleteCard(index: Index, id: number) {
-  const card = index.cards.get(id);
-  if (!card) throw new Error("Card no longer exists.");
-  return planRemoval(index, [card], []).apply();
+export function deleteCard(index: Index, nid: number) {
+  const note = index.notes.get(nid);
+  if (!note) throw new Error("Card no longer exists.");
+  return removeItems(index, new Set(), new Map([[nid, home(index, note)]]));
 }
 
 export function planFolderDeletion(index: Index, id: number) {
@@ -192,41 +187,39 @@ export function planFolderDeletion(index: Index, id: number) {
   const branch = [target];
   for (const folder of branch) branch.push(...folder.children);
   const decks = branch.map((folder) => index.decks.get(folder.id)!);
-  const cards = branch.flatMap((folder) => folder.cards);
+  const deckIds = new Set(decks.map((deck) => deck.id));
+  const removed = new Map<number, Deck>();
+  for (const folder of branch) {
+    for (const note of folder.cards) {
+      // A legacy note survives if another template belongs outside this branch.
+      if (note.schedules.every((s) => deckIds.has(homeId(index, s)))) {
+        removed.set(note.id, index.decks.get(folder.id)!);
+      }
+    }
+  }
+  const cardCount = removed.size;
+  for (const deck of decks) if (deck.metadata) removed.set(deck.metadata.id, deck);
   const names = new Set(decks.map((deck) => deck.name));
-  const { removed, apply } = planRemoval(index, cards, decks);
   const settings = index.data.info.settings;
   return {
-    cardCount: cards.length,
+    cardCount,
     subfolderCount: decks.length - 1,
     presets: settings?.presets.filter((p) => p.bounds.some((b) => removed.has(b.nid)))
       .map((p) => p.label) ?? [],
     requirements:
       settings?.rules.filter((r) => qualifiedRule(index, r).decks.some((name) => names.has(name)))
         .map((r) => r.name) ?? [],
-    apply,
+    apply: () => removeItems(index, deckIds, removed),
   };
-}
-
-function planRemoval(index: Index, selected: Card[], folders: Deck[]) {
-  const cardIds = new Set(selected.map((card) => card.id));
-  const deckIds = new Set(folders.map((deck) => deck.id));
-  const cards = index.data.cards.filter((card) => !cardIds.has(card.id));
-  // Only retire a note when its last card goes away.
-  const removed = new Map(selected.map((card) => [card.nid, home(index, card)]));
-  for (const card of cards) removed.delete(card.nid);
-  for (const deck of folders) if (deck.metadata) removed.set(deck.metadata.id, deck);
-  return { removed, apply: () => removeItems(index, cards, deckIds, removed) };
 }
 
 function removeItems(
   index: Index,
-  cards: Card[],
   deckIds: Set<number>,
   removed: Map<number, Deck>,
 ) {
   const { data } = index;
-  const info = { ...data.info, count: cards.length };
+  const info = data.info;
   const retired: Historical[] = [...info.retired ?? []];
   for (const [nid, deck] of removed) {
     for (const field of Object.keys(info.fields)) {
@@ -250,32 +243,31 @@ function removeItems(
     }
     return ratings === note.ratings ? note : { ...note, ratings };
   };
-  // An imported card can be temporarily scheduled in a deleted folder
-  // while its home and its Tree entry are somewhere else.
-  const restoreHome = (card: Card) => {
-    if (deckIds.has(card.did)) return { ...card, did: card.odid, odid: 0 };
-    if (deckIds.has(card.odid)) return { ...card, odid: 0 };
-    return card;
+  // Keep surviving templates and restore filtered placements to their home.
+  const retain = <T extends Note>(original: T): T => {
+    const note = detach(original);
+    if (!note.schedules.some((s) => deckIds.has(s.did) || deckIds.has(s.odid))) return note;
+    const schedules = note.schedules.filter((s) => !deckIds.has(homeId(index, s))).map((s) =>
+      deckIds.has(s.did) || deckIds.has(s.odid) ? { ...s, did: homeId(index, s), odid: 0 } : s
+    );
+    return { ...note, schedules };
   };
+  const notes = data.notes.filter((n) => !removed.has(n.id)).map(retain);
   return indexLibrary({
     ...data,
-    cards: cards.map(restoreHome),
+    notes,
     info: {
       ...info,
+      count: notes.length,
       retired,
       lockouts: info.lockouts?.filter((l) =>
         l.kind === "deck" ? !deckIds.has(l.id) : !removed.has(l.id)
       ),
     },
-    notes: data.notes.filter((n) => !removed.has(n.id)).map(detach),
     states: data.states.filter((s) => !removed.has(s.nid)),
     decks: data.decks.filter((d) => !deckIds.has(d.id)).map((deck) => {
       if (!deck.metadata) return deck;
-      const metadata = detach(deck.metadata);
-      const scheduling = restoreHome(metadata.scheduling);
-      if (scheduling !== metadata.scheduling) {
-        return { ...deck, metadata: { ...metadata, scheduling } };
-      }
+      const metadata = retain(deck.metadata);
       return metadata === deck.metadata ? deck : { ...deck, metadata };
     }),
   });
@@ -322,8 +314,8 @@ export function duration(text: string) {
 export function ensureFolder(index: Index, deck: Deck) {
   if (deck.id === index.tree.root.id) throw new Error("Cannot edit the root.");
   if (deck.metadata) return index;
-  const { note, card } = fresh(index, newId(index), deck.id, deck.name.split("::").at(-1)!);
-  const metadata = { ...note, scheduling: card, states: [] };
+  const note = fresh(index, newId(index), deck.id, deck.name.split("::").at(-1)!);
+  const metadata = { ...note, states: [] };
   return indexLibrary({
     ...index.data,
     decks: index.data.decks.map((d) => d.id === deck.id ? { ...d, metadata } : d),

@@ -12,7 +12,7 @@ import { problem } from "../dist/competitions.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
-import { fixture } from "./fixture.js";
+import { asLegacy, fixture } from "./fixture.js";
 
 function folders() {
   const data = fixture();
@@ -60,7 +60,7 @@ function set(index, id, changes) {
 
 function card(index, id, field) {
   const note = index.notes.get(id);
-  return resolveParameter(index, index.decks.get(index.cards.get(100 + id).did), field, note);
+  return resolveParameter(index, index.decks.get(note.schedules[0].did), field, note);
 }
 
 Deno.test("One settings use local applicability, keep descendants' choices and resolve fields separately", () => {
@@ -164,7 +164,7 @@ Deno.test("folder deletion protects the root and counts nested and empty folders
   const empty = planFolderDeletion(base, 4);
   assert.equal(empty.cardCount, 0);
   assert.equal(empty.subfolderCount, 0);
-  assert.deepEqual(empty.apply().data.cards, base.data.cards);
+  assert.deepEqual(empty.apply().data.notes, base.data.notes);
   assert.ok(!empty.apply().decks.has(4));
 
   const plan = planFolderDeletion(base, 2);
@@ -185,19 +185,24 @@ Deno.test("folder deletion protects the root and counts nested and empty folders
 });
 
 Deno.test("folder deletion keeps surviving notes, filtered cards and similarly named siblings", () => {
-  const data = folders().data;
+  const data = asLegacy(folders().data, 7);
   data.decks.push({ ...data.decks[3], id: 5, parentId: 1, name: "xado::Child 2" });
-  // One note has a second card outside the deleted branch. That card
-  // is temporarily scheduled inside it, while the other note is outside.
-  data.cards.push({ ...data.cards[0], id: 103, did: 2, odid: 5 });
+  // One note has an additional template outside the deleted branch. Its
+  // filtered placement is inside the branch, while the other note is outside.
+  data.cards.push({ ...data.cards[0], id: 105, did: 2, odid: 5 });
   data.info.count++;
   data.cards[1] = { ...data.cards[1], did: 5, odid: 3 };
   const base = indexLibrary(data);
   const plan = planFolderDeletion(base, 2);
-  assert.equal(plan.cardCount, 2);
+  assert.equal(plan.cardCount, 1); // The note with a surviving template stays active.
   const next = plan.apply();
   assert.deepEqual([...next.decks.keys()], [1, 5]);
-  assert.deepEqual(next.data.cards, [{ ...data.cards[2], did: 5, odid: 0 }]);
+  assert.equal(next.notes.size, 1);
+  assert.deepEqual(next.notes.get(1).schedules, [{
+    ...base.notes.get(1).schedules[1],
+    did: 5,
+    odid: 0,
+  }]);
   assert.equal(next.tree.byId.get(5).total, 1);
   assert.deepEqual(next.notes.get(1).ratings.Frog, { source: null, atExport: null });
   assert.ok(next.fits.has("Priority/1"));
@@ -206,8 +211,7 @@ Deno.test("folder deletion keeps surviving notes, filtered cards and similarly n
 });
 
 Deno.test("v5 edits survive converting allrec, switches are independent and stop at tournament boundaries", () => {
-  const base = folders().data;
-  base.format = "xado-cards-v5";
+  const base = asLegacy(folders().data, 5);
   delete base.touches;
   delete base.comparisons;
   for (const d of base.decks) {
@@ -274,7 +278,7 @@ Deno.test("Recurring switches preserve individual choices and original metadata 
   assert.deepEqual(both.decks.get(3).metadata, { ...base.decks.get(3).metadata, recurring: true });
   assert.equal(base.notes.get(1).recurring, false);
   assert.equal(base.decks.get(3).metadata.recurring, false);
-  assert.deepEqual(both.data.cards, base.data.cards);
+  assert.deepEqual(both.notes.get(1).schedules, base.notes.get(1).schedules);
   const cardOff = setRecurring(both, both.notes.get(1), false);
   assert.equal(cardOff.notes.get(1).recurring, false);
   assert.equal(card(cardOff, 1, "Priority").recurring, true);

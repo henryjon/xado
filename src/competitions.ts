@@ -41,9 +41,9 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
       initial: players.get(nid)?.initial ?? [],
     });
   }
-  for (const card of index.data.cards) {
-    const deck = home(index, card);
-    if (layout.tournamentForDeck.has(deck.id)) active(card.nid, deck.id, false);
+  for (const note of index.data.notes) {
+    const deck = home(index, note);
+    if (layout.tournamentForDeck.has(deck.id)) active(note.id, deck.id, false);
   }
   for (const did of layout.tournamentForFolder.keys()) {
     const meta = index.decks.get(did)?.metadata;

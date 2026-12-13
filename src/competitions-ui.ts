@@ -360,8 +360,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       const { nid, days } = q[side];
       const note = index.sources.get(nid)!;
       const folder = index.folderSources.get(nid);
-      const card = !folder ? index.data.cards.find((c) => c.nid === nid) : undefined;
-      const deck = folder ?? home(index, card!);
+      const deck = folder ?? home(index, note);
       const box = panel();
       const letter = side === "first" ? "A" : "B";
       box.append(
@@ -375,7 +374,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       box.append(
         bar(
           button("Choose " + letter, () => record(index, q, side), "action primary"),
-          button("Edit", () => edit(index, actions, deck, card, !!folder)),
+          button("Edit", () => edit(index, actions, deck, folder ? undefined : note, !!folder)),
         ),
       );
       choices.append(box);

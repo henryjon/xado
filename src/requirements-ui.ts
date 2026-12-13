@@ -221,10 +221,10 @@ function presetList(index: Index, actions: Actions, presets: Preset[]) {
 }
 
 function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rule[]) {
-  const records = index.data.cards.map((card) => ({
-    deck: home(index, card),
-    note: index.notes.get(card.nid)!,
-    route: "#card/" + card.id,
+  const records = index.data.notes.map((note) => ({
+    deck: home(index, note),
+    note,
+    route: "#card/" + note.id,
     folder: false,
   }));
   for (const deck of index.data.decks) {

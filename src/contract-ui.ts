@@ -96,7 +96,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
   // Returning to a preset keeps its eligible choices until a contract is chosen.
   const offered = new Map<string, number[]>();
   let locationStatus = "";
-  let completed: { cardId?: number; title: string; url: string; copied: boolean } | undefined;
+  let completed: { nid: number; title: string; url: string; copied: boolean } | undefined;
   let current: Index;
   return function render(index: Index) {
     current = index;
@@ -118,9 +118,9 @@ export function contractView(root: HTMLElement, actions: Actions) {
         offered.clear();
         reset();
       }, "action primary"));
-      const { cardId } = completed;
-      if (cardId !== undefined && index.cards.has(cardId)) {
-        tools.append(button("Go to item", () => actions.go("#card/" + cardId)));
+      const { nid } = completed;
+      if (index.notes.has(nid)) {
+        tools.append(button("Go to item", () => actions.go("#card/" + nid)));
       }
       result.append(tools);
       root.append(result);
@@ -254,7 +254,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
       const pair = node("div", undefined, "choices");
       for (const [k, item] of items.entries()) {
-        const { deck, card, note, needs } = item;
+        const { deck, note, needs } = item;
         const box = panel();
         const letter = k === 0 ? "A" : "B";
         box.append(
@@ -270,7 +270,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
             ? navigator.clipboard.writeText(url).then(() => true, () => false)
             : false;
           const next = await actions.save(index, () => touch(index, note.id));
-          completed = { cardId: card?.id, title: note.title, url, copied: await copying };
+          completed = { nid: note.id, title: note.title, url, copied: await copying };
           render(next);
           scrollTo(0, 0);
         }, "action primary");
@@ -278,7 +278,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
           bar(choose, button("Excuses", () => excuses([item], filters, refresh))),
           bar(
             button("Backdate or lock", () => timing(index, actions, note, deck)),
-            button("Edit", () => edit(index, actions, deck, card)),
+            button("Edit", () => edit(index, actions, deck, note)),
           ),
           details(
             "Scores",
@@ -331,7 +331,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       root.append(section);
     }
     const history = index.data.touches.filter((t) =>
-      t.at <= s.now && t.at >= s.now - 48 * 3600000 && s.items.get(t.nid)?.card
+      t.at <= s.now && t.at >= s.now - 48 * 3600000 && index.notes.has(t.nid)
     ).sort((a, b) => b.at - a.at);
     root.append(
       details(
@@ -352,7 +352,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
     root.append(
       details(
         "Live cards · " + live.length,
-        ...live.map((i) => button(i.note.title, () => actions.go("#card/" + i.card!.id), "match")),
+        ...live.map((i) => button(i.note.title, () => actions.go("#card/" + i.note.id), "match")),
       ),
     );
   };

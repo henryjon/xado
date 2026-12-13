@@ -28,7 +28,7 @@ import { runFit } from "../dist/fitting.js";
 import { estimate } from "../dist/tables.js";
 import { syncOnce } from "../dist/sync.js";
 import { server } from "./server.js";
-import { fixture } from "./fixture.js";
+import { asLegacy, fixture } from "./fixture.js";
 import { database } from "./indexed_db.js";
 
 const rule = {
@@ -155,17 +155,17 @@ Deno.test("scheduling, edits and scoped lockouts control eligibility without los
   const folder = i.data.decks.at(-1);
   i = editFolder(i, folder, { ...edit, title: "New folder details" });
   assert.equal(i.decks.get(folder.id).metadata.title, "New folder details");
-  i = editCard(i, 101, { ...edit, deck: folder.id, tags: ["tools", "tools"], after: "2099-01-01" });
+  i = editCard(i, 1, { ...edit, deck: folder.id, tags: ["tools", "tools"], after: "2099-01-01" });
   assert.equal(prepare(i, now).available.has(1), false);
   assert.deepEqual(i.notes.get(1).tags, ["tools"]);
   assert.equal(i.tree.byId.get(folder.id).total, 1);
-  assert.equal(initial.cards.get(101).did, 2);
+  assert.equal(initial.notes.get(1).schedules[0].did, 2);
   assert.equal(parseAfter("2025-05-01"), new Date(2025, 4, 1).getTime());
-  assert.throws(() => editCard(i, 101, { ...edit, after: "2025-02-29" }));
-  assert.throws(() => editCard(i, 101, { ...edit, tags: ["REP"] }));
-  i = editCard(i, 101, { ...edit, suspended: true });
+  assert.throws(() => editCard(i, 1, { ...edit, after: "2025-02-29" }));
+  assert.throws(() => editCard(i, 1, { ...edit, tags: ["REP"] }));
+  i = editCard(i, 1, { ...edit, suspended: true });
   assert.equal(prepare(i, now).available.has(1), false);
-  i = editCard(i, 101, edit);
+  i = editCard(i, 1, edit);
   const until = now + duration("1.5h");
   assert.equal(until - now, 5400000);
   assert.throws(() => duration("-1m"));
@@ -257,7 +257,7 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
   const at = Date.now() - 3600000;
   next = touch(next, 1, at);
   next = lock(next, { kind: "note", id: 2, until: Date.now() + 60000 });
-  next = deleteCard(next, 101);
+  next = deleteCard(next, 1);
   assert.equal(next.notes.has(1), false);
   assert.equal(next.touches.get("1/" + at).title, "Same");
   const input = problem(next, field);
@@ -333,16 +333,16 @@ Deno.test("automatic location yields to the preset and explicit availability tak
   assert.equal(local(away, new Map([[rule.name, true]])), true);
 });
 
-Deno.test("v6 upgrades preserve both activity tables and a malformed v7 fit is rejected", () => {
+Deno.test("v6 upgrades preserve both activity tables and a malformed current fit is rejected", () => {
   const initial = configured();
   const field = "Priority";
   const { question } = runFit({ field, input: problem(initial, field), exclude: [], ask: true });
   const entry = answer(initial, field, question, "draw");
   const { data } = touch(initial, 1);
-  const old = { ...data, format: "xado-cards-v6", comparisons: [entry] };
+  const old = { ...asLegacy(data, 6), comparisons: [entry] };
   delete old.info.settings;
   const loaded = readBackup(JSON.stringify(old));
-  assert.equal(loaded.data.format, "xado-cards-v7");
+  assert.equal(loaded.data.format, "xado-cards-v8");
   assert.deepEqual(loaded.data.touches, old.touches);
   assert.deepEqual(loaded.data.comparisons, [entry]);
   loaded.data.info.models = { Priority: { loss: "invalid", count: 1, at: Date.now(), draw: 0 } };

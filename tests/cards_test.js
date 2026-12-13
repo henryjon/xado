@@ -6,8 +6,8 @@ import { fixture } from "./fixture.js";
 
 Deno.test("duplicate titles stay distinct, inherited scores use the representative's age", () => {
   const lib = indexLibrary(JSON.parse(JSON.stringify(fixture())));
-  assert.equal(lib.cards.size, 2);
-  const child = lib.notes.get(lib.cards.get(102).nid);
+  assert.equal(lib.notes.size, 2);
+  const child = lib.notes.get(2);
   const source = lib.notes.get(child.ratings.Priority.source);
   const fit = lib.fits.get("Priority/1");
   assert.equal(score(fit, source, 86400000), 2);
@@ -35,6 +35,39 @@ Deno.test("reject broken snapshots before starting a database write", () => {
     const data = fixture();
     corrupt(data);
     assert.throws(() => indexLibrary(data));
+  }
+});
+
+Deno.test("each note appears once and preserves the reviews from all its templates", () => {
+  const old = fixture();
+  old.cards[0].queue = -1;
+  old.cards[0].reviews = [{ id: 300, cid: 101 }];
+  old.cards.push({ ...old.cards[0], id: 103, did: 1, queue: 0, reviews: [{ id: 400, cid: 103 }] });
+  old.info.count++;
+  const current = indexLibrary(old);
+  assert.equal(current.data.info.count, 2);
+  assert.equal(current.tree.root.total, 2);
+  assert.deepEqual(current.tree.root.cards, [current.notes.get(1)]);
+  assert.deepEqual(current.notes.get(1).schedules.map((s) => s.reviews), [[{ id: 400 }], [{
+    id: 300,
+  }]]);
+  assert.ok(current.touches.has("1/300") && current.touches.has("1/400"));
+});
+
+Deno.test("current snapshots require unique notes with identifier-free schedules", () => {
+  for (
+    const corrupt of [
+      (d) => d.notes[1].id = d.notes[0].id,
+      (d) => d.notes[0].schedules = [],
+      (d) => d.notes[0].schedules[0].id = 100,
+      (d) => d.notes[0].schedules[0].nid = 1,
+      (d) => d.notes[0].schedules[0].reviews = [{ id: 300, cid: 101 }],
+      (d) => d.cards = [],
+    ]
+  ) {
+    const { data } = indexLibrary(fixture());
+    corrupt(data);
+    assert.throws(() => indexLibrary(data), /Invalid/);
   }
 });
 

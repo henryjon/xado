@@ -6,7 +6,12 @@ export function database(initial = {}) {
       new Map(rows.map((row) => [row.id, row])),
     ]),
   );
+  let upgraded = false;
   const db = {
+    close() {},
+    deleteObjectStore(name) {
+      if (!stores.delete(name)) throw new Error("Missing store");
+    },
     objectStoreNames: { contains: (name) => stores.has(name) },
     createObjectStore(name) {
       if (stores.has(name)) throw new Error("Existing store");
@@ -48,12 +53,24 @@ export function database(initial = {}) {
     },
   };
   return {
+    snapshot: () => structuredClone(stores),
     open(name, version) {
-      if (name !== "xado-cards" || version !== 8) throw new Error("Wrong database version");
+      if (name !== "xado-cards" || version !== 9) throw new Error("Wrong database version");
       const req = { result: db };
       queueMicrotask(() => {
-        if (!stores.has("comparisons")) req.onupgradeneeded();
-        req.onsuccess();
+        if (upgraded) return req.onsuccess();
+        const before = stores;
+        stores = structuredClone(before);
+        const tx = req.transaction = db.transaction([], "versionchange");
+        tx.onabort = () => {
+          stores = before;
+          req.onerror();
+        };
+        tx.oncomplete = () => {
+          upgraded = true;
+          req.onsuccess();
+        };
+        req.onupgradeneeded();
       });
       return req;
     },

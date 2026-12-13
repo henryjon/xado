@@ -81,17 +81,13 @@ export function initialTouches(data: Library): Touch[] {
     const id = n.id + "/" + at;
     touches.set(id, { id, nid: n.id, at, title: n.title, source });
   };
-  const notes = new Map(data.notes.map((n) => [n.id, n]));
-  for (const note of data.notes) {
+  function collect(note: Note) {
     for (const at of note.touches) add(note, at, "Library");
+    for (const schedule of note.schedules) {
+      for (const review of schedule.reviews) add(note, review.id, "Anki");
+    }
   }
-  for (const card of data.cards) {
-    for (const review of card.reviews) add(notes.get(card.nid)!, review.id, "Anki");
-  }
-  for (const { metadata } of data.decks) {
-    if (!metadata) continue;
-    for (const at of metadata.touches) add(metadata, at, "Library");
-    for (const review of metadata.scheduling.reviews) add(metadata, review.id, "Anki");
-  }
+  for (const note of data.notes) collect(note);
+  for (const deck of data.decks) if (deck.metadata) collect(deck.metadata);
   return [...touches.values()];
 }

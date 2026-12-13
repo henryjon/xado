@@ -10,7 +10,7 @@ All home screen actions work offline after installation. Changes save on this de
 - **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
 - **Settings** opens separate screens for **Requirements** and **Contract presets**.
 
-Tap a card to see its fields, deck, tags, IDs and fitted continuous parameters. The back button above its title returns to the same list, search and scroll position.
+Tap a card to see its fields, deck, tags, Note ID and fitted continuous parameters. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
 
 ## Data
 
@@ -82,9 +82,9 @@ Existing devices and older synced copies upgrade automatically. The setting surv
 
 Open a folder in **Tree** to see its title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings. The app keeps the original path keys in backups and synced records so existing rules, history and fitted scores continue to work.
 
-Legacy note types and raw Anki records remain in backups and are hidden from the detail screens. Folders without a representative remain accessible.
+Backups retain legacy note types, scheduling details and reviews. The detail screens hide those fields. Folders without a representative remain accessible.
 
-When you reopen the updated app, it automatically moves each unique `REP` card’s metadata into its deck. This also happens when downloading an older synced copy. The REP entries disappear from Browse, Tree and the active card and note tables. The original note IDs on the folders keep inherited scores linked to the right history. The Anki collection and original export are unchanged.
+When you reopen the updated app, it automatically moves each unique `REP` card’s metadata into its deck. This also happens when downloading an older synced copy. The REP entries disappear from Browse, Tree and the active notes table. The original note IDs on the folders keep inherited scores linked to the right history. The Anki collection and original export are unchanged.
 
 If sync is enabled, open the updated app on both devices. The migration syncs automatically. Older versions cannot read the new format. If two REP cards point to the same folder, xado stops the conversion before replacing any local data.
 
@@ -147,7 +147,7 @@ Xado syncs the entire library when it changes. If both devices make independent 
 
 Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.
 
-**Restore backup** accepts a complete `xado-cards-v7` or `xado-cards-v6` backup containing both history tables. Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including folder settings, and syncs to linked devices. A v6 backup predates private settings. Restoring it will remove the current requirements, presets and home locations. Choose a v7 backup that includes your settings to recover them. To view a backup separately, disconnect that device first.
+**Restore backup** accepts complete backups in `xado-cards-v8`, `xado-cards-v7` and `xado-cards-v6` format with both history tables. Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including folder settings, and syncs to linked devices. A v6 backup predates private settings. Restoring it will remove the current requirements, presets and home locations. Choose a v7 or v8 backup that includes your settings to recover them. To view a backup separately, disconnect that device first.
 
 The one-time migration from Anki and Pythonista is complete. Standalone card files and history files are retired. Earlier installed libraries and synced copies still upgrade automatically. Save a fresh backup from the updated app for recovery.
 
@@ -155,9 +155,15 @@ The one-time migration from Anki and Pythonista is complete. Standalone card fil
 
 **Ready offline** checks the installed app files. **Persistent** means the browser granted additional storage protection. **Best effort** means the browser can reclaim space. Clearing website data can erase the local copy. Anyone with access to the unlocked app can see local data. [WebKit storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/)
 
+## Upgrading to one ID per task
+
+The Note ID identifies each task in Browse, Tree, Contract, Rate, Requirements and history. Each task keeps its scheduling data and reviews together. If an old Anki note had multiple templates, it appears once and retains every schedule. The first unsuspended template determines the active folder. If all templates were suspended, the task stays suspended.
+
+Before updating, let both devices sync and save a backup. After deploying, reopen xado online on both devices. The app upgrades each local database automatically and syncs the new format. Wait for **Last synced** and **Ready offline** on both before making edits. Earlier versions cannot read the new format. Old bookmarks whose number no longer matches a note open Browse.
+
 ## Sync design
 
-IndexedDB version 8 uses the `xado-cards-v7` backup format. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores retain history independently of live card IDs. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `cards`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+IndexedDB version 9 uses the `xado-cards-v8` backup format. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores reference Note IDs and retain history after deletion. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 

@@ -1,4 +1,4 @@
-import type { Card, Deck, Index, Library, Note } from "./storage.ts";
+import type { Deck, Index, Library, Note } from "./storage.ts";
 
 // Backups and model fits use the original qualified names as stable keys.
 // Only remove a leading path component, never a matching word deeper down.
@@ -28,13 +28,13 @@ export interface Folder {
   name: string;
   parent: Folder | null;
   children: Folder[];
-  cards: Card[];
+  cards: Note[];
   total: number;
 }
 
 // Keep the navigation index outside the imported data and all sync payloads.
 export function buildTree(library: { data: Library }) {
-  const { decks, info, cards } = library.data;
+  const { decks, info, notes } = library.data;
   const rootDeck = decks.find((d) => d.name === info.root);
   const root: Folder = {
     id: rootDeck?.id ?? 0,
@@ -72,10 +72,11 @@ export function buildTree(library: { data: Library }) {
     parent.children.sort((a, b) => collator.compare(a.name, b.name));
   }
 
-  for (const card of cards) {
+  for (const note of notes) {
     // A filtered Anki card still belongs in its original deck when it's under xado.
-    const folder = byId.get(card.odid || card.did) ?? byId.get(card.did) ?? root;
-    folder.cards.push(card);
+    const { odid, did } = note.schedules[0];
+    const folder = byId.get(odid || did) ?? byId.get(did) ?? root;
+    folder.cards.push(note);
   }
   for (const folder of order.reverse()) {
     folder.total += folder.cards.length;

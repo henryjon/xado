@@ -1,5 +1,5 @@
 import { score } from "./storage.ts";
-import type { Card, Deck, Index, Note } from "./storage.ts";
+import type { Deck, Index, Note } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
 import { context, matches, qualifiedRule } from "./rules.ts";
 import { itemTitle } from "./tree.ts";
@@ -9,7 +9,7 @@ import { parseAfter } from "./editor.ts";
 export type Item = {
   note: Note;
   deck: Deck;
-  card?: Card;
+  folder: boolean;
   values: Record<string, number>;
   needs: string[];
 };
@@ -43,24 +43,25 @@ export function prepare(index: Index, now = Date.now()) {
     if (l.until > now) (l.kind === "note" ? snoozed : blocked).add(l.id);
   }
   const available = new Set<number>();
-  function add(deck: Deck, note: Note, card?: Card) {
+  function add(deck: Deck, note: Note, folder = false) {
     const values: Record<string, number> = {};
     for (const field of fields) {
-      const { fit, source } = resolveParameter(index, deck, field, card ? note : undefined);
+      const { fit, source } = resolveParameter(index, deck, field, folder ? undefined : note);
       values[field] = fit && source ? score(fit, source, now) : 0;
     }
-    const item = { deck, note, card, values, needs: requirements(rules, deck, note) };
+    const item = { deck, note, folder, values, needs: requirements(rules, deck, note) };
     items.set(note.id, item);
-    if (!card) folders.set(deck.id, item);
+    if (folder) folders.set(deck.id, item);
     else if (
-      card.queue !== -1 && !snoozed.has(note.id) && parseAfter(note.fields.ShowAfter ?? "") <= now
+      note.schedules[0].queue !== -1 && !snoozed.has(note.id) &&
+      parseAfter(note.fields.ShowAfter ?? "") <= now
     ) available.add(note.id);
   }
   for (const folder of index.tree.byId.values()) {
     const deck = index.decks.get(folder.id);
     if (!deck) continue;
-    if (folder.parent && deck.metadata) add(deck, deck.metadata);
-    for (const card of folder.cards) add(deck, index.notes.get(card.nid)!, card);
+    if (folder.parent && deck.metadata) add(deck, deck.metadata, true);
+    for (const note of folder.cards) add(deck, note);
   }
   return { index, items, folders, rules, blocked, available, now };
 }
@@ -167,7 +168,7 @@ export function distribution(
   });
   function allows(item: Item) {
     if (item.needs.some((n) => states.get(n) === false)) return false;
-    const applies = (f: string) => item.card || modeFor(item.deck, f);
+    const applies = (f: string) => !item.folder || modeFor(item.deck, f);
     for (const [field, limit] of session.limits) {
       if (applies(field) && item.values[field] >= limit) return false;
     }
@@ -189,9 +190,9 @@ export function distribution(
     const group = !!parent && !!rep && !!deck.parameters?.branch;
     const t: Table = !parent || group ? { deck, entries: [] } : parent;
     if (t !== parent) tables.push(t);
-    for (const card of folder.cards) {
-      if (card.queue === -1 || !available.has(card.nid) || excluded.has(card.nid)) continue;
-      const item = items.get(card.nid)!;
+    for (const note of folder.cards) {
+      if (!available.has(note.id) || excluded.has(note.id)) continue;
+      const item = items.get(note.id)!;
       if (!allows(item)) continue;
       const entry = { item, log: 0 };
       t.entries.push(entry);

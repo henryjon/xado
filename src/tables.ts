@@ -95,7 +95,7 @@ export function samplingTables(
       name,
       sorted.map((i) => [
         itemTitle(index, i.note),
-        ...fields.map((f) => i.card || modeFor(i.deck, f) ? i.values[f] : ""),
+        ...fields.map((f) => !i.folder || modeFor(i.deck, f) ? i.values[f] : ""),
         ...columns.map((c) => Number.isFinite(value(i, c)) ? value(i, c) : "−∞"),
       ]),
     );

@@ -104,7 +104,6 @@ export function startsPriorityTournament(index: Index, deckId: number) {
 export function decayShapes(
   layout: ReturnType<typeof parameterLayout> | undefined,
   tree: { byId: Map<number, Folder> },
-  notes: Map<number, Note>,
   decks: Map<number, Deck>,
   fits: Map<string, Fit>,
 ) {
@@ -127,7 +126,7 @@ export function decayShapes(
   }
   for (const [id, tournament] of layout.tournamentForDeck) {
     if (!layout.sharedFreshness.has(tournament)) continue;
-    for (const card of tree.byId.get(id)!.cards) add(tournament, notes.get(card.nid));
+    for (const note of tree.byId.get(id)!.cards) add(tournament, note);
   }
   for (const [tournament, group] of groups) {
     const shape = [0, 0, 0, 0, 0];

@@ -88,7 +88,7 @@ type Outcome = { conflict: Conflict } | { library: Index | null; link: Link };
 // uploaded immediately before a restart. Compare records by ID on retries.
 function sameLibrary(a: Index, b: Index) {
   if (JSON.stringify(a.data.info) !== JSON.stringify(b.data.info)) return false;
-  for (const name of ["cards", "notes", "decks", "fits", "touches", "comparisons"] as const) {
+  for (const name of ["notes", "decks", "fits", "touches", "comparisons"] as const) {
     const left: ReadonlyMap<number | string, unknown> = a[name];
     const right: ReadonlyMap<number | string, unknown> = b[name];
     if (left.size !== right.size) return false;

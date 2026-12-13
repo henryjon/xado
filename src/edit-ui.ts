@@ -1,4 +1,4 @@
-import type { Card, Deck, Index, Note } from "./storage.ts";
+import type { Deck, Index, Note } from "./storage.ts";
 import {
   addFolder,
   deleteCard,
@@ -75,11 +75,17 @@ function folderPicker(index: Index, selected?: Deck) {
   return select([["inbox", "inbox"], ...options], "inbox");
 }
 
-export function edit(index: Index, actions: Actions, selected?: Deck, card?: Card, folder = false) {
+export function edit(
+  index: Index,
+  actions: Actions,
+  selected?: Deck,
+  existing?: Note,
+  folder = false,
+) {
   const capture = !selected;
   const deck = selected ?? index.decks.get(index.tree.root.id)!;
   if (folder && deck.id === index.tree.root.id) return;
-  const note = folder ? deck.metadata : card && index.notes.get(card.nid);
+  const note = folder ? deck.metadata : existing;
   const shownTitle = note ? itemTitle(index, note) : folder ? deck.name.split("::").at(-1)! : "";
   const title = input(shownTitle);
   title.required = true;
@@ -99,7 +105,7 @@ export function edit(index: Index, actions: Actions, selected?: Deck, card?: Car
   const recurring = !folder || modeFor(deck, "Priority")
     ? switchControl("Recurring", !!note?.recurring)
     : undefined;
-  const suspended = toggle("Suspend in Contract", card?.queue === -1);
+  const suspended = toggle("Suspend in Contract", existing?.schedules[0].queue === -1);
   const destination = folderPicker(index, selected);
   const metadata = [
     label("Notes", notes),
@@ -119,7 +125,7 @@ export function edit(index: Index, actions: Actions, selected?: Deck, card?: Car
     controls.push(...metadata);
     if (!folder) controls.push(label("Folder", destination), suspended.control);
   }
-  const remove = card
+  const remove = existing
     ? button("Delete card", async () => {
       const warning = references.length
         ? " This is a reference for " + references.map((p) => p.label).join(", ") +
@@ -132,14 +138,14 @@ export function edit(index: Index, actions: Actions, selected?: Deck, card?: Car
         )
       ) return;
       await actions.save(index, () =>
-        deleteCard(index, card.id), Object.keys(index.data.info.fields));
+        deleteCard(index, existing.id), Object.keys(index.data.info.fields));
       element<HTMLDialogElement>("edit-dialog").close();
     }, "action danger")
     : folder
     ? deleteFolderButton(index, actions, deck)
     : undefined;
   modal(
-    folder ? "Edit folder details" : card ? "Edit card" : "New card",
+    folder ? "Edit folder details" : existing ? "Edit card" : "New card",
     controls,
     () => {
       const data = {
@@ -164,7 +170,7 @@ export function edit(index: Index, actions: Actions, selected?: Deck, card?: Car
           const next = addFolder(index, deck, "inbox");
           return editCard(next, undefined, { ...data, deck: next.data.decks.at(-1)!.id });
         }
-        if (!folder) return editCard(index, card?.id, data);
+        if (!folder) return editCard(index, existing?.id, data);
         const ready = ensureFolder(index, deck);
         return editFolder(ready, ready.decks.get(deck.id)!, data);
       }, fields);
@@ -214,11 +220,11 @@ export function timing(index: Index, actions: Actions, note: Note, deck: Deck) {
     );
   });
 }
-export function cardActions(index: Index, actions: Actions, card: Card) {
-  const deck = home(index, card), note = index.notes.get(card.nid)!;
+export function cardActions(index: Index, actions: Actions, note: Note) {
+  const deck = home(index, note);
   return bar(
-    button("Edit card", () => edit(index, actions, deck, card), "action primary"),
-    button("Touch now", () => actions.save(index, () => touch(index, card.nid))),
+    button("Edit card", () => edit(index, actions, deck, note), "action primary"),
+    button("Touch now", () => actions.save(index, () => touch(index, note.id))),
     button("Backdate or lock", () => timing(index, actions, note, deck)),
   );
 }

@@ -93,7 +93,6 @@ Deno.test("offline import and lost upload response reconcile without an extra wr
   );
   // Simulate reopening IndexedDB after an import in a different order.
   local.data.notes.reverse();
-  local.data.cards.reverse();
   const retry = await syncOnce(local, start, undefined, host.fetch);
   assert.equal(retry.link.revision, 1);
   assert.deepEqual(retry.library.data, local.data);

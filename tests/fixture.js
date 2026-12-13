@@ -43,3 +43,29 @@ export function fixture() {
     }],
   };
 }
+
+// Build an older snapshot to exercise the automatic upgrade and restore paths.
+export function asLegacy(data, version) {
+  const cards = [];
+  let next = 100;
+  function legacy({ schedules, ...note }, folder = false) {
+    for (const schedule of schedules) {
+      const row = { ...schedule, id: ++next, nid: note.id };
+      if (folder) return { ...note, scheduling: row };
+      cards.push(row);
+    }
+    return note;
+  }
+  const notes = data.notes.map((n) => legacy(n));
+  const decks = data.decks.map((d) =>
+    d.metadata ? { ...d, metadata: legacy(d.metadata, true) } : d
+  );
+  return {
+    ...data,
+    format: "xado-cards-v" + version,
+    info: { ...data.info, count: cards.length },
+    cards,
+    notes,
+    decks,
+  };
+}

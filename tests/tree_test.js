@@ -21,7 +21,7 @@ Deno.test("Tree lists immediate children, empty decks and direct cards exactly o
   const { root, byId } = buildTree(indexLibrary(data));
   assert.equal(root.name, "");
   assert.deepEqual(root.children.map((d) => d.name), ["Child", "Group 2", "Group 10"]);
-  assert.deepEqual(root.cards.map((c) => c.id), [101]);
+  assert.deepEqual(root.cards.map((c) => c.id), [1]);
   assert.equal(root.total, 2);
   assert.equal(byId.get(2).total, 1);
   assert.equal(byId.get(2).cards.length, 0);
@@ -29,8 +29,8 @@ Deno.test("Tree lists immediate children, empty decks and direct cards exactly o
   assert.equal(byId.get(3).parent, byId.get(2));
   assert.equal(byId.get(6).parent, byId.get(5));
   assert.equal(byId.get(6).total, 0);
-  assert.deepEqual(byId.get(3).cards.map((c) => c.id), [102]);
-  assert.deepEqual([...byId.values()].flatMap((d) => d.cards), data.cards);
+  assert.deepEqual(byId.get(3).cards.map((c) => c.id), [2]);
+  assert.deepEqual([...byId.values()].flatMap((d) => d.cards), indexLibrary(data).data.notes);
   assert.deepEqual(data, original);
 });
 
@@ -106,6 +106,6 @@ Deno.test("filtered cards use the original deck inside xado or the current one i
   data.cards[1].odid = 9;
   const { root, byId } = buildTree(indexLibrary(data));
   assert.equal(byId.has(9), false);
-  assert.deepEqual(root.children[0].cards, data.cards);
+  assert.deepEqual(root.children[0].cards, indexLibrary(data).data.notes);
   assert.equal(root.total, 2);
 });

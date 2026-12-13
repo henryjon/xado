@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
-import { indexLibrary, loadLocal, openLibrary, score } from "../dist/storage.js";
+import { indexLibrary, loadLocal, openLibrary, readBackup, score } from "../dist/storage.js";
 import { buildTree } from "../dist/tree.js";
 import { syncOnce } from "../dist/sync.js";
-import { fixture } from "./fixture.js";
+import { asLegacy, fixture } from "./fixture.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
+
+function schedule({ id: _id, nid: _nid, ...rest }) {
+  return rest;
+}
 
 function legacy() {
   const data = fixture();
@@ -25,20 +29,23 @@ Deno.test("REP metadata moves once and inherited scores use the folder's fits an
   const index = indexLibrary(old);
   const { root } = buildTree(index);
   const deck = index.decks.get(2);
-  assert.equal(index.data.format, "xado-cards-v7");
+  assert.equal(index.data.format, "xado-cards-v8");
   assert.equal(index.data.info.count, 1);
-  assert.deepEqual(index.data.cards, [old.cards[1]]);
-  assert.deepEqual(index.data.notes, [{ ...old.notes[1], recurring: false }]);
+  assert.ok(!("cards" in index.data));
+  assert.deepEqual(index.data.notes, [{
+    ...old.notes[1],
+    recurring: false,
+    schedules: [schedule(old.cards[1])],
+  }]);
   assert.deepEqual(index.data.states, []);
   assert.equal(index.notes.has(1), false);
-  assert.equal(index.cards.has(101), false);
   assert.equal(root.total, 1);
   assert.equal(root.children[0].total, 1);
   assert.equal(index.decks.get(1).metadata, undefined);
   assert.deepEqual(deck.metadata, {
     ...old.notes[0],
     recurring: false,
-    scheduling: old.cards[0],
+    schedules: [schedule(old.cards[0])],
     states: old.states,
   });
   const nid = index.notes.get(2).ratings.Priority.source;
@@ -58,7 +65,6 @@ Deno.test("root and filtered REPs migrate even if no ordinary cards remain", () 
   old.cards[1].did = 1;
   old.notes[1].tags = ["REP"];
   const index = indexLibrary(old);
-  assert.equal(index.cards.size, 0);
   assert.equal(index.notes.size, 0);
   assert.equal(index.decks.get(1).metadata.id, 2);
   assert.equal(index.decks.get(2).metadata.id, 1);
@@ -75,8 +81,8 @@ Deno.test("ambiguous reps and damaged folder backups fail without dropping data"
   for (
     const corrupt of [
       (d) => d.decks[1].metadata.states.pop(),
-      (d) => d.decks[1].metadata.scheduling.did = 1,
-      (d) => d.decks[1].metadata.scheduling.id = 102,
+      (d) => d.decks[1].metadata.schedules[0].did = 1,
+      (d) => d.decks[1].metadata.schedules[0].id = 102,
       (d) => d.decks[1].metadata.id = 2,
       (d) => d.decks[1].metadata.touches = [-1],
       (d) => delete d.decks[1].metadata,
@@ -104,11 +110,17 @@ Deno.test("existing local records, checkpoint and folder metadata migrate togeth
     const migrated = await loadLocal(db);
     assert.notEqual(migrated.stamp, "old");
     assert.deepEqual(migrated.link, { ...existing, upgrade: true });
-    const tx = db.transaction(["cards", "notes", "decks", "states"]);
-    assert.deepEqual(tx.objectStore("cards").getAll().result, [cards[1]]);
-    assert.deepEqual(tx.objectStore("notes").getAll().result, [{ ...notes[1], recurring: false }]);
+    const tx = db.transaction(["notes", "decks", "states"]);
+    assert.ok(!db.objectStoreNames.contains("cards"));
+    assert.deepEqual(tx.objectStore("notes").getAll().result, [{
+      ...notes[1],
+      recurring: false,
+      schedules: [schedule(cards[1])],
+    }]);
     assert.deepEqual(tx.objectStore("states").getAll().result, []);
-    assert.deepEqual(tx.objectStore("decks").get(2).result.metadata.scheduling, cards[0]);
+    assert.deepEqual(tx.objectStore("decks").get(2).result.metadata.schedules, [
+      schedule(cards[0]),
+    ]);
     await new Promise((resolve) => tx.oncomplete = resolve);
     const restored = await loadLocal(db);
     assert.equal(restored.stamp, migrated.stamp);
@@ -127,7 +139,7 @@ Deno.test("a legacy encrypted snapshot upgrades safely across devices and yields
   const phone = await syncOnce(null, link, undefined, host.fetch);
   assert.equal(phone.link.revision, 1);
   assert.equal(phone.link.upgrade, true);
-  assert.equal(phone.library.cards.size, 1);
+  assert.equal(phone.library.notes.size, 1);
   const migrated = await syncOnce(phone.library, phone.link, undefined, host.fetch);
   assert.equal(migrated.link.revision, 2);
   assert.equal(migrated.link.upgrade, false);
@@ -160,7 +172,7 @@ Deno.test("a legacy encrypted snapshot upgrades safely across devices and yields
 });
 
 Deno.test("v2 card and folder tags migrate independently and persist after reopening", async () => {
-  const { info, cards, notes, decks, states } = indexLibrary(legacy()).data;
+  const { info, cards, notes, decks, states } = asLegacy(indexLibrary(legacy()).data, 2);
   const meta = decks[1].metadata;
   delete meta.recurring;
   delete notes[0].recurring;
@@ -182,7 +194,7 @@ Deno.test("v2 card and folder tags migrate independently and persist after reope
     assert.equal(first.stamp, second.stamp);
     assert.deepEqual(second.link, { ...existing, upgrade: true });
     const index = second.library;
-    assert.equal(index.data.format, "xado-cards-v7");
+    assert.equal(index.data.format, "xado-cards-v8");
     assert.equal(index.notes.get(2).recurring, true);
     assert.deepEqual(index.notes.get(2).tags, [
       "rep::other",
@@ -249,8 +261,7 @@ Deno.test("v3 upgrade preserves a folder's local N/A separately from its inherit
   const old = legacy();
   old.cards[0].did = 1;
   old.notes[1].tags = ["REP", "rec", "na::Priority"];
-  const data = indexLibrary(old).data;
-  data.format = "xado-cards-v3";
+  const data = asLegacy(indexLibrary(old).data, 3);
   const folder = data.decks[1].metadata;
   delete folder.ratings.Priority.localNA;
   folder.tags.push("na::Priority");
@@ -282,6 +293,74 @@ Deno.test("v3 upgrade preserves a folder's local N/A separately from its inherit
     const phone = await syncOnce(null, link, undefined, host.fetch);
     assert.deepEqual(phone.library.data, restored.library.data);
     assert.equal(phone.link.upgrade, false);
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});
+
+Deno.test("v7 upgrades use only note IDs for tasks, folder schedules and encrypted backups", async () => {
+  const old = asLegacy(indexLibrary(legacy()).data, 7);
+  old.info.settings = { rules: [], presets: [], homes: [], historical: [] };
+  old.info.lockouts = [{ kind: "note", id: 2, until: 10000 }];
+  const task = old.cards[0], folder = old.decks[1].metadata.scheduling;
+  task.reviews = [{ id: 456, cid: task.id, ease: 3 }];
+  folder.reviews[0].cid = folder.id;
+  const original = structuredClone(old);
+  const restored = readBackup(JSON.stringify(old));
+  assert.deepEqual(old, original);
+  assert.equal(restored.data.format, "xado-cards-v8");
+  assert.ok(!("cards" in restored.data));
+  assert.deepEqual(restored.data.info, old.info);
+  assert.deepEqual(restored.notes.get(2).schedules[0].reviews, [{ id: 456, ease: 3 }]);
+  const meta = restored.decks.get(2).metadata;
+  assert.deepEqual(meta.schedules[0].reviews, [{ id: 123, ease: 2 }]);
+  assert.ok(!("scheduling" in meta));
+  for (const note of restored.sources.values()) {
+    for (const schedule of note.schedules) {
+      assert.ok(!("id" in schedule) && !("nid" in schedule));
+    }
+  }
+  using host = await server(link.secret);
+  const sent = await syncOnce({ data: old }, { ...link, pending: true }, undefined, host.fetch);
+  const { format, info, ...rows } = old;
+  const local = database({
+    ...rows,
+    info: [{ ...info, format }],
+    sync: [{ id: "current", stamp: "before", link: sent.link }],
+  });
+  globalThis.indexedDB = local;
+  try {
+    const db = await openLibrary();
+    assert.ok(!db.objectStoreNames.contains("cards"));
+    const mac = await loadLocal(db);
+    assert.deepEqual(mac.library.data, restored.data);
+    assert.deepEqual(mac.link, { ...sent.link, upgrade: true });
+    const phone = await syncOnce(null, link, undefined, host.fetch);
+    assert.deepEqual(phone.library.data, mac.library.data);
+    const latest = await syncOnce(mac.library, mac.link, undefined, host.fetch);
+    const synced = await syncOnce(phone.library, phone.link, undefined, host.fetch);
+    assert.deepEqual(synced.library.data, restored.data);
+    assert.equal(synced.link.revision, latest.link.revision);
+    assert.equal(synced.link.upgrade, false);
+    assert.equal((await loadLocal(await openLibrary())).stamp, mac.stamp);
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});
+
+Deno.test("an invalid v7 schedule leaves the old database and pending sync untouched", async () => {
+  const { format, info, ...rows } = asLegacy(indexLibrary(legacy()).data, 7);
+  rows.cards[0].nid = 999;
+  const local = database({
+    ...rows,
+    info: [{ ...info, format }],
+    sync: [{ id: "current", stamp: "pending", link: { ...link, pending: true } }],
+  });
+  const before = local.snapshot();
+  globalThis.indexedDB = local;
+  try {
+    await assert.rejects(openLibrary(), /Invalid/);
+    assert.deepEqual(local.snapshot(), before);
   } finally {
     delete globalThis.indexedDB;
   }

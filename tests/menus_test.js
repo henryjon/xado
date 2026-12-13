@@ -183,9 +183,8 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
       await find(choice).onclick();
       assert.ok(find("Touch saved"));
       const touched = saved.data.touches.at(-1);
-      const card = saved.data.cards.find((c) => c.nid === touched.nid);
       await find("Go to item").onclick();
-      assert.deepEqual(routes, ["#card/" + card.id]);
+      assert.deepEqual(routes, ["#card/" + touched.nid]);
       assert.equal(saved.touches.size, index.touches.size + 1);
       await find("New contract").onclick();
       assert.ok(find("Choose a preset") && !find("Go to item"));
@@ -228,7 +227,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     find("select").value = "2";
     await submit();
     assert.equal(changes[0].next.decks.size, 3);
-    assert.equal(changes[0].next.data.cards.at(-1).did, 2);
+    assert.equal(changes[0].next.data.notes.at(-1).schedules[0].did, 2);
 
     index = changes[0].next;
     edit(index, actions);
@@ -239,7 +238,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     index = changes[1].next;
     const inbox = index.tree.root.children.find((child) => child.name === "inbox");
     assert.equal(inbox.cards.length, 1);
-    assert.equal(index.notes.get(inbox.cards[0].nid).title, "Capture");
+    assert.equal(inbox.cards[0].title, "Capture");
 
     edit(index, actions);
     assert.equal(find("select").value, String(inbox.id));
@@ -273,7 +272,7 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
         el.value,
         el.textContent,
       ]);
-    edit(index, {}, deck, index.cards.get(102));
+    edit(index, {}, deck, index.notes.get(2));
     assert.deepEqual(options(), [["1", "No folder"], ["2", "Child"], ["3", "Child::Inside"]]);
     timing(index, {}, index.notes.get(2), deck);
     assert.deepEqual(options().slice(2), [["3", "Lock Child::Inside"], ["2", "Lock Child"]]);
@@ -307,7 +306,7 @@ Deno.test("Edit folder hides Recurring with Branch off and retains the saved cho
     await submit();
     assert.equal(index.decks.get(2).metadata.body, "Changed notes");
     assert.equal(index.decks.get(2).metadata.recurring, true);
-    edit(index, actions, index.decks.get(2), index.cards.get(101));
+    edit(index, actions, index.decks.get(2), index.notes.get(1));
     assert.ok(recurring());
     open("recursive");
     assert.equal(recurring().checked, true);
