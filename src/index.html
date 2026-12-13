@@ -48,9 +48,6 @@
         <button id="competitions" class="paper">
           <img src="./competitions.svg" width="80" height="72" alt="">Rate
         </button>
-        <button id="browse" class="paper">
-          <img src="./cards.svg" width="80" height="72" alt="">Browse
-        </button>
         <button id="tree" class="paper">
           <img src="./folder.svg" width="80" height="72" alt="">Tree
         </button>
@@ -61,7 +58,12 @@
           <img src="./settings.svg" width="80" height="72" alt="">Settings
         </button>
       </nav>
-      <nav id="path" aria-label="Go back to" hidden></nav>
+      <div id="navigation" hidden>
+        <nav id="path" aria-label="Go back to"></nav>
+        <button id="browse" class="action" type="button" hidden>
+          <img src="./cards.svg" width="24" height="22" alt="">All cards
+        </button>
+      </div>
       <section id="data-menu" class="submenu" hidden>
         <h1>Data</h1>
         <nav class="tiles" aria-label="Data">

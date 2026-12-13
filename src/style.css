@@ -102,16 +102,32 @@ header {
   background: linear-gradient(115deg, #e5efff, #fff); color: #174fbd;
 }
 @media (min-width: 681px) {
-  #home, #data-menu .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, 55rem); }
+  #home { grid-template-columns: repeat(6, minmax(0, 1fr)); width: min(100%, 55rem); }
+  #home button { grid-column: span 2; }
+  #home #data, #home #settings { grid-column: span 3; }
+  #data-menu .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, 55rem); }
 }
 @media (max-width: 680px) {
-  #tables { grid-column: 1/-1; flex-direction: row; min-height: 6rem; }
+  #tree, #tables { grid-column: 1/-1; flex-direction: row; min-height: 6rem; }
+}
+#navigation {
+  display: flex;
+  align-items: flex-start;
+  gap: .5rem;
+  padding-top: 1rem;
+}
+#browse {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  flex-shrink: 0;
 }
 #path {
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  padding-top: 1rem;
   color: var(--blue);
 }
 #path button {
@@ -349,7 +365,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .brand { font-size: 1.44rem; }
   .brand img { width: 32px; }
   .frame { padding-inline: max(.9rem, env(safe-area-inset-left)) max(.9rem, env(safe-area-inset-right)); }
-  #path { padding-top: .55rem; }
+  #navigation { padding-top: .55rem; }
   .heading { padding-block: .25rem 1rem; }
   .search { width: 100%; }
   .row, .columns { padding-inline: .9rem; gap: .65rem; }

@@ -532,7 +532,11 @@ function showPath(current?: Folder) {
     path.append(parent);
   }
   const parents: Folder[] = [];
-  for (let parent = current?.parent; parent; parent = parent.parent) parents.push(parent);
+  // All cards can be opened from any folder, or directly from a bookmark.
+  const origin = location.hash === "#browse"
+    ? folderAt(trail().findLast((page) => folderAt(page)) ?? "#tree")
+    : current?.parent;
+  for (let parent = origin; parent; parent = parent.parent) parents.push(parent);
   for (const parent of parents.reverse()) {
     const button = node("button", parent.parent ? parent.name : "Tree");
     button.onclick = () => backTo(folderRoute(parent));
@@ -581,8 +585,8 @@ function navigate() {
   const menu = menus.some((m) => m.route === route);
   for (const m of menus) element(m.route.slice(1) + "-menu").hidden = route !== m.route;
   const workflow = workflows.includes(route);
-  const browsing = !note &&
-    (workflow || !!activity || route === "#browse" || /^#tree(?:\/\d+)?$/.test(route));
+  const inTree = /^#tree(?:\/\d+)?$/.test(route);
+  const browsing = !note && (workflow || !!activity || route === "#browse" || inTree);
   element("home").hidden = menu || browsing || !!note;
   element("empty").hidden = !browsing || !!library;
   element("list").hidden = workflow || !browsing || !library;
@@ -593,7 +597,8 @@ function navigate() {
   }
   element("library-tools").replaceChildren();
   element("card-actions").replaceChildren();
-  element("path").hidden = !menu && !browsing;
+  element("navigation").hidden = !menu && !browsing;
+  element("browse").hidden = !inTree || !library;
   element("detail").hidden = !note;
   element("metadata").replaceChildren();
   element("title").textContent = "";
@@ -629,7 +634,7 @@ function navigate() {
     return;
   }
 
-  folder = folderAt(route) ?? (route.startsWith("#tree") ? tree?.root : undefined);
+  folder = folderAt(route) ?? (inTree ? tree?.root : undefined);
   showPath(folder);
   const deck = library.decks.get(folder?.id ?? library.tree.root.id);
   if (!activity && deck) {
