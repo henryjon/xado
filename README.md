@@ -118,7 +118,9 @@ The touch log includes Anki reviews and Pythonista touches matched by Note ID an
 
 ## Recurring cards and folders
 
-The green **∞** beside a card or folder means it currently recurs. The marker follows **All recurring** and any shared Priority from a **Uniform** folder. Folders with **Branch** set to **False** have no marker. The symbol appears only on screen, so saved titles, search and CSV exports stay unchanged.
+The green **∞** follows the item’s own **Recurring** switch, unless **All recurring** applies to its entry in a tournament. Folders with **Branch** set to **False** have no marker. The symbol appears only on screen, so saved titles, search and CSV exports stay unchanged.
+
+A **Uniform** folder shares its Priority score with its contents. Each card and subfolder keeps its own recurrence. For example, a recurring link inbox can contain one-off links. The folder’s touch history determines its shared score. Touching a link records a touch on that link alone.
 
 Use the **Recurring** switch in card details or beside the folder title in **Browse**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
 

@@ -220,15 +220,15 @@ Deno.test("folder deletion keeps surviving notes, filtered cards and similarly n
 Deno.test("recurrence and decay switches are independent and stop at tournament boundaries", () => {
   const parent = set(folders(), 2, { allRecurring: true, shareDecay: true });
   const shared = set(parent, 3, { branch: false });
-  assert.equal(card(shared, 2, "Priority").recurring, true);
+  assert.equal(card(shared, 2, "Priority").sourceRecurring, true);
   assert.equal(card(shared, 2, "Priority").shareDecay, true);
   assert.equal(shared.notes.get(2).recurring, false);
   const nested = set(shared, 3, { branch: "recursive", allRecurring: false });
-  assert.equal(resolveParameter(nested, nested.decks.get(3), "Priority").recurring, true);
-  assert.equal(card(nested, 2, "Priority").recurring, false);
+  assert.equal(resolveParameter(nested, nested.decks.get(3), "Priority").sourceRecurring, true);
+  assert.equal(card(nested, 2, "Priority").sourceRecurring, false);
   assert.equal(card(nested, 2, "Priority").shareDecay, false);
   const independent = set(nested, 3, { allRecurring: true, shareDecay: false });
-  assert.equal(card(independent, 2, "Priority").recurring, true);
+  assert.equal(card(independent, 2, "Priority").sourceRecurring, true);
   assert.equal(card(independent, 2, "Priority").shareDecay, false);
   assert.throws(() => set(nested, 2, { allRecurring: "yes" }));
   assert.throws(() => set(nested, 2, { shareDecay: 1 }));
@@ -274,10 +274,13 @@ Deno.test("Recurring switches preserve individual choices and original metadata 
   assert.deepEqual(both.notes.get(1).schedules, base.notes.get(1).schedules);
   const cardOff = setRecurring(both, both.notes.get(1), false);
   assert.equal(cardOff.notes.get(1).recurring, false);
-  assert.equal(card(cardOff, 1, "Priority").recurring, true);
+  assert.equal(card(cardOff, 1, "Priority").sourceRecurring, true);
   const independent = set(cardOff, 2, { allRecurring: false });
-  assert.equal(card(independent, 1, "Priority").recurring, false);
-  assert.equal(resolveParameter(independent, independent.decks.get(3), "Priority").recurring, true);
+  assert.equal(card(independent, 1, "Priority").sourceRecurring, false);
+  assert.equal(
+    resolveParameter(independent, independent.decks.get(3), "Priority").sourceRecurring,
+    true,
+  );
   assert.throws(() => setRecurring(independent, independent.decks.get(4), true), /Branch/);
   const uniform = set(independent, 4, { branch: "one" });
   const withMetadata = setRecurring(uniform, uniform.decks.get(4), true);

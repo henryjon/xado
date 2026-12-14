@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { indexLibrary, readBackup, score } from "../dist/storage.js";
+import { prepare } from "../dist/contract.js";
+import { setRecurring, touch } from "../dist/editor.js";
 import { fixture, fixtureDeck } from "./fixture.js";
 
 function folderLibrary() {
@@ -30,6 +32,25 @@ Deno.test("folder metadata stays separate from active notes and supplies scores 
   assert.equal(score(index.fits.get("Priority/1"), index.sources.get(nid), 86400000), 2);
   assert.equal(index.touches.get("1/86400000").nid, nid);
   assert.equal(index.sources.size, 2);
+});
+
+Deno.test("a Uniform score uses the folder’s decay and touch history independently of the card", () => {
+  const data = folderLibrary();
+  data.decks[1].metadata.recurring = true;
+  const index = indexLibrary(data);
+  const now = 2 * 86400000;
+  const touched = touch(index, 2, now);
+  const changed = setRecurring(touched, touched.notes.get(2), true);
+  for (const library of [index, touched, changed]) {
+    const { items } = prepare(library, now);
+    assert.equal(items.get(1).values.Priority, 3 - Math.exp(-1));
+    assert.equal(items.get(2).values.Priority, items.get(1).values.Priority);
+    assert.deepEqual(library.decks.get(2).metadata.touches, [86400000]);
+  }
+  assert.deepEqual(touched.notes.get(2).touches, [now]);
+  const constant = setRecurring(changed, changed.decks.get(2), false);
+  assert.equal(prepare(constant, now).items.get(2).values.Priority, 3);
+  assert.equal(constant.notes.get(2).recurring, true);
 });
 
 Deno.test("filtered folder metadata survives even if no ordinary cards remain", () => {

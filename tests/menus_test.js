@@ -54,7 +54,7 @@ class Element {
   }
 }
 
-Deno.test("∞ follows effective recurrence for cards and participating folders", () => {
+Deno.test("∞ respects All recurring but never copies a Uniform folder’s switch to its cards", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
@@ -77,15 +77,54 @@ Deno.test("∞ follows effective recurrence for cards and participating folders"
     assert.equal(folder(), undefined);
     assert.equal(card(2).textContent, "∞");
     set({ branch: "one" });
-    assert.equal(card(1), undefined);
+    assert.equal(card(1).textContent, "∞");
+    assert.equal(card(2), undefined);
     index = setRecurring(index, index.decks.get(2), true);
     assert.equal(folder().textContent, "∞");
-    assert.equal(card(2).textContent, "∞");
+    assert.equal(card(1).textContent, "∞");
+    assert.equal(card(2), undefined);
     set({ branch: false });
     assert.equal(folder(), undefined);
     assert.equal(card(2), undefined);
     assert.equal(card(1).textContent, "∞");
     assert.deepEqual(index.data.notes, original);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("All recurring stops at a Uniform participant, including nested folders and Contract", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.decks.push(
+      fixtureDeck(3, 2, "xado::Child::Group"),
+      fixtureDeck(4, 3, "xado::Child::Group::Nested"),
+    );
+    data.notes[0].schedules[0].did = 3;
+    data.notes[1].schedules[0].did = 4;
+    let index = indexLibrary(data);
+    for (const [id, branch] of [[2, "recursive"], [3, "one"], [4, "recursive"]]) {
+      const settings = index.decks.get(id).parameters;
+      index = updateParameters(index, id, { ...settings, branch, allRecurring: true });
+      index = setRecurring(index, index.decks.get(id), false);
+    }
+    const marked = (note) => markRecurring(new Element("span"), index, note).children.length;
+    const folder = (id) => index.decks.get(id).metadata;
+    assert.equal(marked(folder(2)), 0);
+    assert.equal(marked(folder(3)), 1);
+    assert.equal(marked(folder(4)), 0);
+    assert.equal(marked(index.notes.get(1)), 0);
+    assert.equal(marked(index.notes.get(2)), 0);
+    index = setRecurring(index, index.decks.get(4), true);
+    assert.equal(marked(folder(4)), 1);
+    assert.equal(marked(index.notes.get(2)), 0);
+    const root = new Element("section");
+    contractView(root, {})(index);
+    await root.all.find((el) => el.textContent === "Strong priority").onclick();
+    assert.ok(root.all.some((el) => el.textContent === "Choose B"));
+    assert.equal(root.all.filter((el) => el.className === "recurring-mark").length, 0);
   } finally {
     globalThis.document = previous;
   }
@@ -552,6 +591,39 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
     assert.deepEqual(options(), [["1", "No folder"], ["2", "Child"], ["3", "Child::Inside"]]);
     timing(index, {}, index.notes.get(2), deck);
     assert.deepEqual(options().slice(2), [["3", "Lock Child::Inside"], ["2", "Lock Child"]]);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Editing Recurring only refits an item that controls its own Priority", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    let index = indexLibrary(fixture());
+    const refits = [];
+    const actions = {
+      save: (_, apply, fields) => {
+        index = apply();
+        refits.push(fields);
+      },
+    };
+    const change = async (branch, allRecurring, enabled) => {
+      const settings = index.decks.get(2).parameters;
+      index = updateParameters(index, 2, { ...settings, branch, allRecurring });
+      index = setRecurring(index, index.decks.get(2), false);
+      edit(index, actions, index.decks.get(2), index.notes.get(1));
+      dialog.all.find((el) => el.role === "switch").checked = enabled;
+      await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+      assert.equal(index.notes.get(1).recurring, enabled);
+      assert.equal(index.decks.get(2).metadata.recurring, false);
+    };
+    await change("one", false, true);
+    await change("recursive", true, false);
+    await change("recursive", false, true);
+    assert.deepEqual(refits, [[], [], ["Priority"]]);
   } finally {
     globalThis.document = previous;
   }

@@ -24,7 +24,7 @@ import {
   toggle,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { modeFor } from "./parameters.ts";
+import { itemRecurrence, modeFor } from "./parameters.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
 import { element, node } from "./ui.ts";
 
@@ -164,7 +164,7 @@ export function edit(
       };
       const fields = !note || data.deck !== deck.id
         ? Object.keys(index.data.info.fields)
-        : data.recurring !== note.recurring
+        : data.recurring !== note.recurring && itemRecurrence(index, deck, existing).affectsPriority
         ? ["Priority"]
         : [];
       return actions.save(index, () => {

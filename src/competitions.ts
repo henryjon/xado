@@ -41,7 +41,7 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
       deck: deck.name,
       tournament,
       shared: r.shareDecay ? tournament : "",
-      recurring: time && r.recurring,
+      recurring: time && r.sourceRecurring,
       initial: players.get(nid)?.initial ?? [],
     });
   }

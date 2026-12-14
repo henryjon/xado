@@ -242,7 +242,7 @@ function removeItems(
       const active = !rating.inherited && rating.tournament !== undefined;
       const fit = index.fits.get(field + "/" + nid)?.state;
       const recurring = field === "Priority" && info.fields[field].time_dependent !== false &&
-        (active ? rating.recurring : fit?.freshness_independent === false);
+        (active ? rating.sourceRecurring : fit?.freshness_independent === false);
       const shared = active
         ? (rating.shareDecay ? index.decks.get(rating.tournament!)!.name : "")
         : fit?.shared_freshness_tournament ?? "";

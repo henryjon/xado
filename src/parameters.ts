@@ -69,6 +69,32 @@ export function startsPriorityTournament(index: Index, deckId: number) {
   return index.layouts.get("Priority")?.tournamentForDeck.get(deckId) === deckId;
 }
 
+function recurrence(
+  layout: ReturnType<typeof parameterLayout> | undefined,
+  tournament: number | undefined,
+  note?: Note,
+) {
+  const forced = tournament !== undefined && !!layout?.allRecurring.has(tournament);
+  return { forced, recurring: forced || !!note?.recurring };
+}
+
+// Only direct participants can be forced by All recurring. A Uniform folder
+// enters its parent tournament, while its descendants keep their own switches.
+export function itemRecurrence(index: Index, deck: Deck, cardNote?: Note) {
+  const layout = index.layouts.get("Priority");
+  const tournament = cardNote
+    ? layout?.tournamentForDeck.get(deck.id)
+    : layout?.tournamentForFolder.get(deck.id);
+  const item = cardNote ?? (deck.parameters.branch ? deck.metadata : undefined);
+  const { forced, recurring } = recurrence(layout, tournament, item);
+  return {
+    recurring,
+    forced,
+    affectsPriority: tournament !== undefined && !forced,
+    inheritedFrom: tournament === undefined ? layout?.inheritedFrom.get(deck.id) : undefined,
+  };
+}
+
 // The Python model uses one total weight per participant plus a common
 // zero-sum shape. Reuse the original fit when it already has that shape.
 // For newly grouped curves, pool the offsets, limiting their magnitude so
@@ -85,7 +111,7 @@ export function decayShapes(
   function add(tournament: number | undefined, note?: Note) {
     if (
       !note || tournament === undefined || !layout?.sharedFreshness.has(tournament) ||
-      !(note.recurring || layout.allRecurring.has(tournament))
+      !recurrence(layout, tournament, note).recurring
     ) return;
     const state = fits.get("Priority/" + note.id)?.state;
     if (!state || state.freshness_independent) return;
@@ -156,19 +182,22 @@ export function resolveParameter(index: Index, deck: Deck, field: string, cardNo
     ? layout.tournamentForDeck.get(deck.id)
     : undefined;
   const original = source && index.fits.get(field + "/" + source.id);
-  const allRecurring = tournament !== undefined && layout.allRecurring.has(tournament);
-  const recurring = allRecurring || !!source?.recurring;
-  const shareDecay = recurring && tournament !== undefined &&
+  // Decay belongs to the source of the score, which may be a different item.
+  const sourceRecurring = field === "Priority" && recurrence(layout, tournament, source).recurring;
+  const shareDecay = sourceRecurring && tournament !== undefined &&
     layout.sharedFreshness.has(tournament);
   const fit = original && field === "Priority"
-    ? priorityFit(original, recurring, shareDecay ? index.decayShapes.get(tournament) : undefined)
+    ? priorityFit(
+      original,
+      sourceRecurring,
+      shareDecay ? index.decayShapes.get(tournament) : undefined,
+    )
     : original;
   return {
     source,
     fit,
     tournament,
-    recurring,
-    allRecurring,
+    sourceRecurring,
     shareDecay,
     owner,
     inherited: !!owner && !folderEntry,

@@ -10,7 +10,12 @@ import {
 import type { Deck, Fit, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
-import { modeFor, resolveParameter, startsPriorityTournament } from "./parameters.ts";
+import {
+  itemRecurrence,
+  modeFor,
+  resolveParameter,
+  startsPriorityTournament,
+} from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
 import type { Folder } from "./tree.ts";
 import { folderLabel, folderPath, itemTitle, tournamentLabel } from "./tree.ts";
@@ -165,27 +170,22 @@ function detailSwitch(
 }
 
 function recurringControl(index: Index, deck: Deck, cardNote?: Note) {
-  const priority = index.layouts.has("Priority")
-    ? resolveParameter(index, deck, "Priority", cardNote)
-    : undefined;
-  const overridden = priority?.allRecurring && !priority.inherited;
-  const fields = priority?.tournament !== undefined && !priority.inherited && !overridden
-    ? ["Priority"]
-    : [];
+  const { forced, affectsPriority, inheritedFrom } = itemRecurrence(index, deck, cardNote);
   const { control, el } = detailSwitch(
     index,
     cardNote ? "card-recurring" : "folder-recurring",
     "Recurring",
     (cardNote ?? deck.metadata)?.recurring ?? false,
     (checked) => setRecurring(index, cardNote ?? deck, checked),
-    fields,
+    affectsPriority ? ["Priority"] : [],
   );
   const group = node("div", undefined, "recurrence");
   group.append(control);
-  const reason = overridden
+  const reason = forced
     ? "All recurring is on for this tournament. Your individual setting takes effect when it’s off."
-    : priority?.inherited && priority.owner
-    ? "Recurring follows the shared Priority of " + folderLabel(index, priority.owner) + "."
+    : inheritedFrom !== undefined
+    ? "This switch is independent of the Priority shared by " +
+      folderLabel(index, index.decks.get(inheritedFrom)!) + "."
     : "";
   if (reason) {
     const hint = node("div", reason, "sub");
@@ -275,9 +275,9 @@ function metadataSections(
       entry.append(node("div", "Tournament · " + name, "sub"));
       if (source) {
         const decay = rating.shareDecay ? "Shared decay shape" : "Individual decay";
-        entry.append(
-          node("div", rating.recurring ? "Recurring · " + decay : "Constant Priority", "sub"),
-        );
+        const label = rating.inherited ? "Folder Priority" : "Recurring";
+        const constant = rating.inherited ? "Constant folder Priority" : "Constant Priority";
+        entry.append(node("div", rating.sourceRecurring ? label + " · " + decay : constant, "sub"));
       }
     }
     if (fit && source) {
@@ -286,7 +286,8 @@ function metadataSections(
         entry.append(
           node(
             "div",
-            touch ? "Last touch · " + timestamp.format(touch) : "Untouched · 7-day estimate",
+            (rating.inherited ? "Folder · " : "") +
+              (touch ? "Last touch · " + timestamp.format(touch) : "Untouched · 7-day estimate"),
             "sub",
           ),
         );
