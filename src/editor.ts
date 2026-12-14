@@ -68,9 +68,8 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   }
   const note = old ?? fresh(index, newId(index), edit.folder, edit.title);
   const moved = old && home(index, old).id !== edit.folder;
-  const changed = editNote(note, edit);
+  const changed = withLive(editNote(note, edit), edit.live ?? note.live ?? false);
   changed.fields.Maction = edit.maction ?? note.fields.Maction ?? "";
-  changed.live = edit.live ?? note.live ?? false;
   changed.schedules = note.schedules.map((s) => ({
     ...s,
     ...(moved ? { folderId: edit.folder, originalFolderId: 0 } : {}),
@@ -96,11 +95,19 @@ function editNote<T extends Note>(note: T, edit: Edit): T {
     recurring: edit.recurring,
   };
 }
-export function setLive(index: Index, nid: number, live: boolean) {
+function withLive(note: Note, live: boolean, score = note.score): Note {
+  const updated = { ...note, live };
+  if (live && score !== undefined) updated.score = score;
+  else delete updated.score;
+  return updated;
+}
+
+export function setLive(index: Index, nid: number, live: boolean, score?: number) {
   const note = index.notes.get(nid);
   if (!note) throw new Error("Card no longer exists.");
-  if (note.live === live) return index;
-  const notes = index.data.notes.map((n) => n.id === nid ? { ...n, live } : n);
+  const updated = withLive(note, live, score);
+  if (note.live === live && note.score === updated.score) return index;
+  const notes = index.data.notes.map((n) => n.id === nid ? updated : n);
   return indexLibrary({ ...index.data, notes });
 }
 
@@ -269,7 +276,7 @@ function removeItems(
     }),
   });
 }
-export function touch(index: Index, nid: number, at = Date.now(), score?: number) {
+export function touch(index: Index, nid: number, at = Date.now(), contractScore?: number) {
   const note = index.notes.get(nid);
   if (!note || !Number.isSafeInteger(at) || at <= 0 || at > Date.now()) {
     throw new Error("Choose a valid touch time.");
@@ -277,12 +284,14 @@ export function touch(index: Index, nid: number, at = Date.now(), score?: number
   const id = nid + "/" + at;
   if (index.touches.has(id)) throw new Error("This touch has already been recorded.");
   const event: Touch = { id, nid, at, title: note.title, source: "Xado" };
+  // Only a touch outside a draw consumes the Score saved by Set live.
+  const score = contractScore ?? note.score;
   if (score !== undefined) event.score = score;
+  const card = contractScore === undefined && note.live ? withLive(note, false) : note;
+  const touches = [at, ...note.touches].sort((a, b) => b - a);
   return indexLibrary({
     ...index.data,
-    notes: index.data.notes.map((n) =>
-      n.id !== nid ? n : { ...n, touches: [at, ...n.touches].sort((a, b) => b - a) }
-    ),
+    notes: index.data.notes.map((n) => n.id === nid ? { ...card, touches } : n),
     touches: [...index.data.touches, event],
   });
 }

@@ -907,7 +907,7 @@ Deno.test("Touch history shows Scores above and below one and leaves unscored ev
   }
 });
 
-Deno.test("Set live chooses either Contract card and only changes its Live switch", async () => {
+Deno.test("Set live saves either choice’s exact Score until Touch now records it", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
@@ -915,6 +915,7 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
     const data = fixture();
+    data.info.scoreEntropy = .72;
     for (const note of data.notes) {
       note.title = "Task " + note.id;
       note.fields.Url = "https://example.org/" + note.id;
@@ -940,17 +941,35 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       const box = root.all.find((el) => el.className === "choices").children[side];
       const title = box.all.find((el) => el.tag === "h2").textContent;
       const note = index.data.notes.find((note) => note.title === title);
+      const score = Number(box.all.find((el) => el.className === "card-score").title);
+      assert.notEqual(score, Number(score.toPrecision(4)));
       assert.ok(!find("Choose " + letter + " (no touch)"));
       await box.all.find((el) => el.textContent === "Set live").onclick();
       assert.ok(find("Card is live") && find("No touch recorded") && !find("Touch saved"));
+      assert.equal(find("Saved Score " + Number(score.toPrecision(4))).title, String(score));
       assert.ok(find(title));
       assert.equal(find(note.fields.Url).href, note.fields.Url);
       await find("Go to item").onclick();
       assert.equal(routes.pop(), "#card/" + note.id);
       const expected = structuredClone(before);
-      expected.notes.find((n) => n.id === note.id).live = true;
+      Object.assign(expected.notes.find((n) => n.id === note.id), { live: true, score });
       assert.deepEqual(saves.at(-1).data, expected);
       assert.deepEqual(index.data, before);
+      let saved = saves.at(-1);
+      const displayedScore = () =>
+        detailFields(saved.notes.get(note.id), false)
+          .find((row) => row.children[0].textContent === "Score").children[1].children[0];
+      assert.equal(displayedScore(), String(score));
+      const actions = cardActions(
+        saved,
+        { save: (_, change) => saved = change() },
+        saved.notes.get(note.id),
+      );
+      await actions.children.find((b) => b.textContent === "Touch now").onclick();
+      assert.equal(saved.data.touches.at(-1).score, score);
+      assert.equal(saved.notes.get(note.id).live, false);
+      assert.ok(!("score" in saved.notes.get(note.id)));
+      assert.equal(displayedScore(), "—");
       await find("New contract").onclick();
       assert.ok(find("Choose a preset"));
       const live = root.children[1];
@@ -994,7 +1013,8 @@ Deno.test("Live cards count only eligible items and collapse on starting a new c
     for (const note of data.notes) note.live = true;
     data.notes[0].title = "Available";
     data.info.lockouts = [{ kind: "note", id: 2, until: Date.now() + 60000 }];
-    const render = contractView(root, {});
+    let updated;
+    const render = contractView(root, { save: (_, change) => updated = change() });
     render(indexLibrary(data));
     const section = root.children[1];
     assert.equal(section.tag, "details");
@@ -1007,6 +1027,7 @@ Deno.test("Live cards count only eligible items and collapse on starting a new c
     await find("Strong priority").onclick();
     assert.ok(!find("Live cards · 1"));
     await find("Set live").onclick();
+    assert.equal(updated.notes.get(1).score, 1);
     await find("New contract").onclick();
     assert.ok(find("Live cards · 1"));
     assert.ok(!root.children[1].open);
@@ -1181,7 +1202,7 @@ Deno.test("Maction sits above Notes on existing cards and can be edited and clea
       dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     const field = (name) => dialog.all.find((el) => el.textContent === name).children[0];
     const value = "Open the file\nCheck the totals";
-    assert.deepEqual(labels(detailFields(note(), false)), ["Maction", "Notes"]);
+    assert.deepEqual(labels(detailFields(note(), false)), ["Maction", "Notes", "Score"]);
     assert.deepEqual(labels(detailFields(note(), true)), ["Notes"]);
     open();
     assert.deepEqual(

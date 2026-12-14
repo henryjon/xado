@@ -36,6 +36,10 @@ Deno.test("reject broken snapshots before starting a database write", () => {
       (x) => x.notes[0].ratings.Priority.source = 42,
       (x) => x.notes[0].fields.Title = [],
       (x) => x.notes[0].live = "true",
+      (x) => x.notes[0].score = 1.5,
+      (x) => Object.assign(x.notes[0], { live: true, score: -1 }),
+      (x) => Object.assign(x.notes[0], { live: true, score: "1.5" }),
+      (x) => Object.assign(x.notes[0], { live: true, score: Infinity }),
     ]
   ) {
     const data = fixture();

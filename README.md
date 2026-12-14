@@ -16,6 +16,8 @@ Tap a card to see its fields, folder, tags, Note ID and fitted continuous parame
 
 Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
 
+On a live card, **Touch now** or **Backdate** moves the saved **Score** into the touch history, clears it from the card and turns **Live** off. Turning **Live** off manually clears the Score without recording a touch. Cards marked live with the switch alone have no saved Score.
+
 When a card is locked, **Active lockouts** lists each restriction on the card or its parent folders, with local expiry times. The latest expiry appears first. The card stays locked until all applicable lockouts have ended. To remove one early, open **Contract → Temporary lockouts** and tap **Unlock**. Unlocking a folder removes that restriction for every card in the folder.
 
 Choose **View touches** for that card’s touch times or **View comparisons** for every matchup it took part in, including archived results. **This item** marks its side of each comparison, even if the title has changed. Tap the item name above the history to return. Folders with metadata have the same buttons for their own history. To see history across the whole library, use **Data**.
@@ -57,11 +59,11 @@ Both draws compute card probabilities recursively. In both expectations, each ca
 
 - The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** using every unlocked card. Card and folder lockouts apply. Requirements and other limits are ignored.
 - The actual distribution uses the chosen preset, requirements and limits. Choosing A removes B’s probability and scales all remaining probabilities proportionally. Choosing B removes A in the same way. Siblings of the removed card remain eligible. The calculation keeps the original filtered draw’s β fixed. With a single choice there is nothing to remove.
-- **Choose A**, **Choose B** and **Backdate** in Contract save the displayed Score at full precision before the touch changes any Priority. **Touch now** and **Backdate** on the card page leave Score blank.
+- **Choose A**, **Choose B** and **Backdate** in Contract record the current draw’s Score at full precision. They leave the Live switch and any Score saved on the card unchanged.
 
 - **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
-- **Choose A** or **Choose B** saves a touch and leaves the Live switch unchanged. **Set live** on either card turns Live on and selects that card without recording a touch. Both actions try to copy the card URL. Tap **Go to item** to open the chosen card’s details.
+- **Set live** saves the choice’s full-precision Score on the card and turns Live on without recording a touch. Using **Set live** again replaces the saved Score with the latest one. Choosing a card or setting it live also tries to copy its URL. Tap **Go to item** to open the card’s details.
 - After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The draw takes the latest touch into account. After **Set live**, **New contract** returns to the preset list.
 - **Backdate** records a past touch for that card. **Lockout** temporarily excludes the card or a parent folder from Contract. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.

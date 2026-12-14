@@ -35,6 +35,7 @@ export interface Note {
   tags: string[];
   recurring: boolean;
   live?: boolean;
+  score?: number;
   touches: number[];
   ratings: Record<string, Rating>;
 }
@@ -198,6 +199,9 @@ function validate(data: Library) {
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
     check(typeof n.recurring === "boolean");
     check(typeof n.live === "boolean" || (folderSources.has(n.id) && n.live === undefined));
+    if (n.score !== undefined) {
+      check(n.live && !folderSources.has(n.id) && Number.isFinite(n.score) && n.score > 0);
+    }
     check(
       Object.values(n.fields).every((v) => typeof v === "string") &&
         typeof n.fields.Title === "string",
@@ -259,6 +263,7 @@ const itemKeys = new Set([
   "tags",
   "recurring",
   "live",
+  "score",
   "touches",
   "ratings",
 ]);

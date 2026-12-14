@@ -100,7 +100,7 @@ Deno.test("the theme survives backup, offline restart and encrypted sync", async
   }
 });
 
-Deno.test("Live switches and rules survive backup, offline restart and sync", async () => {
+Deno.test("a live card keeps its Score across backup, offline restart and sync until touched", async () => {
   const data = fixture();
   data.notes[0].live = true;
   data.notes[0].tags = ["tools", "live::other"];
@@ -116,7 +116,7 @@ Deno.test("Live switches and rules survive backup, offline restart and sync", as
   try {
     const db = await openLibrary();
     const original = await writeLocal(db, await loadLocal(db), index, null);
-    const updated = setLive(setLive(index, 1, false), 2, true);
+    const updated = setLive(setLive(index, 1, false), 2, true, 1.23456789);
     assert.deepEqual(prepare(updated).items.get(1).needs, []);
     assert.deepEqual(prepare(updated).items.get(2).needs, ["Tools"]);
     assert.equal(setLive(updated, 2, true), updated);
@@ -130,11 +130,52 @@ Deno.test("Live switches and rules survive backup, offline restart and sync", as
     const secret = "abc123".repeat(8);
     using host = await server(secret);
     const start = { secret, revision: 0, checked: 0, pending: true };
-    await syncOnce(reopened, start, undefined, host.fetch);
+    const mac = await syncOnce(reopened, start, undefined, host.fetch);
     const phone = await syncOnce(null, { ...start, pending: false }, undefined, host.fetch);
     assert.deepEqual(phone.library.data, updated.data);
+    const touched = touch(phone.library, 2);
+    await syncOnce(touched, { ...phone.link, pending: true }, undefined, host.fetch);
+    const received = await syncOnce(reopened, mac.link, undefined, host.fetch);
+    assert.equal(received.library.data.touches.at(-1).score, 1.23456789);
+    assert.equal(received.library.notes.get(2).live, false);
+    assert.ok(!("score" in received.library.notes.get(2)));
+    assert.deepEqual(prepare(received.library).items.get(2).needs, []);
   } finally {
     globalThis.indexedDB = previous;
+  }
+});
+
+Deno.test("only a touch outside a draw consumes a live card’s saved Score, exactly once", () => {
+  const index = configured();
+  const first = setLive(index, 1, true, 2.3);
+  const latest = setLive(first, 1, true, .375);
+  const moved = editCard(latest, 1, { ...edit, live: true });
+  assert.equal(moved.notes.get(1).score, .375);
+  assert.deepEqual(moved.data.touches, index.data.touches);
+  const now = Date.now();
+  const chosen = touch(moved, 1, now, 1.2);
+  assert.equal(chosen.data.touches.at(-1).score, 1.2);
+  assert.equal(chosen.notes.get(1).score, .375);
+  assert.equal(chosen.notes.get(1).live, true);
+  assert.throws(() => touch(chosen, 1, now), /already/);
+  const backdated = touch(chosen, 1, now - 3600000);
+  assert.equal(backdated.data.touches.at(-1).score, .375);
+  assert.equal(backdated.notes.get(1).live, false);
+  assert.ok(!("score" in backdated.notes.get(1)));
+  assert.equal(touch(backdated, 1, now - 1).data.touches.at(-1).score, undefined);
+  assert.equal(chosen.notes.get(1).score, .375);
+});
+
+Deno.test("turning Live off clears the Score without a touch and switching on cannot restore it", () => {
+  const index = setLive(configured(), 1, true, 2.5);
+  for (const off of [setLive(index, 1, false), editCard(index, 1, { ...edit, live: false })]) {
+    assert.ok(!("score" in off.notes.get(1)));
+    assert.deepEqual(off.data.touches, index.data.touches);
+    const on = setLive(off, 1, true);
+    assert.ok(!("score" in on.notes.get(1)));
+    const touched = touch(on, 1);
+    assert.equal(touched.notes.get(1).live, false);
+    assert.ok(!("score" in touched.data.touches.at(-1)));
   }
 });
 
