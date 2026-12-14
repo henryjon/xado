@@ -8,7 +8,7 @@ import {
   writeLocal,
 } from "../dist/storage.js";
 import { syncOnce } from "../dist/sync.js";
-import { downloadSnapshot } from "../tools/snapshot.ts";
+import { downloadSnapshot, summary } from "../tools/snapshot.ts";
 import { database } from "./indexed_db.js";
 import { fixture } from "./fixture.js";
 import { server } from "./server.js";
@@ -111,6 +111,9 @@ Deno.test("a stale synced copy is cleaned on download and replaced exactly once"
   using host = await server(secret);
   const { old, clean } = copies();
   await syncOnce(indexLibrary(old), { ...start, pending: true }, undefined, host.fetch);
+  const before = await downloadSnapshot(secret, host.fetch);
+  assert.match(summary(before.snapshot), /Obsolete fields remain/);
+  assert.deepEqual(before.snapshot.library.data, old);
   const phone = await syncOnce(null, start, undefined, host.fetch);
   assert.deepEqual(phone.library.data, clean);
   assert.equal(phone.link.cleanup, true);
@@ -120,6 +123,7 @@ Deno.test("a stale synced copy is cleaned on download and replaced exactly once"
   assert.equal(uploaded.link.revision, 2);
   // Inspect the encrypted payload independently of the app's cleanup on download.
   const { snapshot } = await downloadSnapshot(secret, host.fetch);
+  assert.match(summary(snapshot), /No obsolete fields/);
   assert.deepEqual(snapshot.library.data, clean);
   const second = await syncOnce(phone.library, phone.link, undefined, host.fetch);
   assert.equal(second.link.revision, 2);

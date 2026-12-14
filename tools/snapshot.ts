@@ -1,6 +1,7 @@
 // Mac only. The refresh reads one encrypted server revision. Reading the
 // saved file needs neither network access nor permission to write anything.
 import { deriveKeys, SyncError, unseal } from "../src/sync.ts";
+import { removeObsoleteFields } from "../src/storage.ts";
 import type { Index } from "../src/storage.ts";
 
 const endpoint = "https://xado.hjgiles001.workers.dev/api/sync";
@@ -75,6 +76,9 @@ export async function readSnapshot(): Promise<Snapshot> {
 export function summary({ library, revision, fetchedAt }: Snapshot) {
   return [
     "Synced revision " + revision + " · downloaded " + fetchedAt,
+    removeObsoleteFields(library) === library
+      ? "No obsolete fields in this snapshot."
+      : "Obsolete fields remain in this snapshot. Sync the updated app, then run deno task snapshot again.",
     library.notes.size + " cards",
   ].join("\n");
 }
