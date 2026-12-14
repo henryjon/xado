@@ -1,9 +1,10 @@
-import { bar, button, details, label, message, modal, panel, select, toggle } from "./actions.ts";
+import { bar, button, details, message, modal, panel, toggle } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import type { Index } from "./storage.ts";
 import { defaultPresets, distribution, offer, prepare } from "./contract.ts";
 import type { Distribution, Item, Selection, Session } from "./contract.ts";
-import { atHome, context } from "./rules.ts";
+import { atHome } from "./rules.ts";
+import type { Context, Rule } from "./rules.ts";
 import { edit, timing } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
@@ -32,7 +33,7 @@ function presetResults(s: Selection, filters: Session) {
 }
 
 // Keep only the inputs while navigating away from a draw. A new library
-// snapshot, including one received by sync, starts with fresh availability.
+// snapshot, including one received by sync, starts a fresh session.
 const lastContract = new WeakMap<Index, { filters: Session; selected: string }>();
 
 export function tournamentTablesPage(root: HTMLElement, index: Index, actions: Actions) {
@@ -66,6 +67,58 @@ export function tournamentTablesPage(root: HTMLElement, index: Index, actions: A
   }
   const sort = recent?.selected || metrics.keys().next().value || "";
   root.append(samplingTables(index, metrics, sort, unrestricted));
+}
+
+function editRequirements(rules: Rule[], filters: Session, refresh: () => void) {
+  const overrides = new Map(filters.overrides);
+  const rows = rules.map(({ name }) => {
+    const row = node("div", undefined, "requirement-edit");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", name);
+    row.append(node("strong", name));
+    const choices = [true, false].map((value) => {
+      const option = node("button", value ? "Satisfied" : "Unsatisfied", "action");
+      option.type = "button";
+      option.setAttribute("aria-pressed", String(overrides.get(name) === value));
+      option.onclick = () => {
+        if (overrides.get(name) === value) overrides.delete(name);
+        else overrides.set(name, value);
+        for (const choice of choices) {
+          choice.option.setAttribute("aria-pressed", String(overrides.get(name) === choice.value));
+        }
+      };
+      row.append(option);
+      return { option, value };
+    });
+    return row;
+  });
+  modal("Session requirements", [
+    node(
+      "p",
+      "Choose a status for this session. Tap it again to return to the preset and automatic checks.",
+    ),
+    ...rows,
+  ], () => {
+    filters.overrides = overrides;
+    refresh();
+  }, "Apply");
+}
+
+function requirementSummary(rules: Rule[], states: Context, filters: Session, refresh: () => void) {
+  const summary = node("div", undefined, "requirement-summary");
+  for (const satisfied of [true, false]) {
+    const names = rules.filter((r) => states.get(r.name) === satisfied).map((r) => r.name);
+    const group = node("div");
+    group.append(
+      node("strong", satisfied ? "Satisfied requirements" : "Unsatisfied requirements"),
+      node("div", names.join(", ") || "None", "sub"),
+    );
+    summary.append(group);
+  }
+  const edit = button("Edit", () => editRequirements(rules, filters, refresh));
+  edit.setAttribute("aria-label", "Edit session requirements");
+  summary.append(edit);
+  return summary;
 }
 
 function excuses(items: Item[], filters: Session, refresh: () => void) {
@@ -129,17 +182,17 @@ export function contractView(root: HTMLElement, actions: Actions) {
     const s = prepare(index);
     const { presets, metrics, errors } = presetResults(s, filters);
     const preset = presets.find((p) => p.label === selected && !errors.has(p.label));
+    // Show the exact same decisions used to filter cards for this draw.
+    const currentDraw = metrics.get(selected) ?? distribution(s, defaultPresets[0], filters);
     if (!preset) {
       selected = "";
-      const live = distribution(s, defaultPresets[0], filters).leaves.filter((e) =>
-        e.item.note.live
-      );
+      const live = currentDraw.leaves.filter((e) => e.item.note.live);
       const list = details("Live cards · " + live.length);
       for (const { item: { note } } of live) {
         const row = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
         list.append(markRecurring(row, index, note));
       }
-      if (!live.length) list.append(node("p", "No live cards are available.", "sub"));
+      if (!live.length) list.append(node("p", "No eligible live cards.", "sub"));
       root.append(list);
     }
     if (!settings) {
@@ -148,14 +201,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
         button("Settings", () => actions.go("#settings")),
       );
     }
-    const states = context(
-      s.rules,
-      preset,
-      filters.overrides,
-      new Date(s.now),
-      filters.laptop,
-      filters.nearHome,
-    );
     function reset() {
       selected = "";
       locationStatus = "";
@@ -192,7 +237,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         } catch {
           if (index !== current) return;
           filters.nearHome = undefined;
-          locationStatus = "Location unavailable. Set availability manually.";
+          locationStatus = "Location check failed. You can set requirements manually.";
         }
         if (index === current) refresh();
       }));
@@ -200,47 +245,19 @@ export function contractView(root: HTMLElement, actions: Actions) {
     toolbar.append(button("Reset session", reset));
     root.append(toolbar);
     if (locationStatus) root.append(node("p", locationStatus, "sub"));
-    const filtersBox = details(
-      "Availability · " + [...states.values()].filter(Boolean).length + " available · " +
-        [...states.values()].filter((v) => !v).length + " unavailable",
-    );
-    const fields = node("div", undefined, "criteria");
-    const inputs = s.rules.map((r) => {
-      const automatic = states.has(r.name)
-        ? states.get(r.name) ? "Available" : "Unavailable"
-        : "Unknown";
-      const input = select(
-        [["", "Auto"], ["yes", "Available"], ["no", "Unavailable"]],
-        filters.overrides.has(r.name) ? filters.overrides.get(r.name) ? "yes" : "no" : "",
-      );
-      fields.append(label(r.name + " · " + automatic, input));
-      return { name: r.name, input };
-    });
-    filtersBox.append(
-      node(
-        "p",
-        "Unknown requirements allow a card to appear. Set a requirement to unavailable to exclude matches.",
-      ),
-      fields,
-    );
-    for (const [field, limit] of filters.limits) {
-      filtersBox.append(node("p", field + " < " + limit.toFixed(4)));
+    if (s.rules.length) {
+      root.append(requirementSummary(s.rules, currentDraw.states, filters, refresh));
     }
-    filtersBox.append(bar(
-      button("Apply", () => {
-        for (const { name, input } of inputs) {
-          if (input.value) filters.overrides.set(name, input.value === "yes");
-          else filters.overrides.delete(name);
-        }
-        refresh();
-      }),
-      button("Clear filters", () => {
+    for (const [field, limit] of filters.limits) {
+      root.append(node("p", field + " < " + limit.toFixed(4), "sub"));
+    }
+    if (filters.overrides.size || filters.limits.size || filters.nearHome !== undefined) {
+      root.append(button("Clear filters", () => {
         filters = session();
         locationStatus = "";
         refresh();
-      }),
-    ));
-    if (s.rules.length || filters.limits.size) root.append(filtersBox);
+      }));
+    }
     const stats = (d: Distribution) =>
       d.leaves.length + " eligible · β " + d.beta.toFixed(3) + " · " + d.entropy.toFixed(3) +
       " bits";
@@ -330,7 +347,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
       if (!items.length) {
         root.append(
-          node("p", "No eligible cards. Check availability, lockouts and preset limits."),
+          node("p", "No eligible cards. Check requirements, lockouts and preset limits."),
         );
       }
       root.append(pair);

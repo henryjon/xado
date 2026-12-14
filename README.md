@@ -31,7 +31,7 @@ Both histories start with the newest event. Tap **Date** to reverse the order. S
 Tap the gear on the home screen. Use **Settings** above each screen to return to the menu.
 
 - **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Enter one folder path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
-- **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, availability and optional limits based on reference cards or folders.
+- **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
 - **Parameters** lets you change **Ratings per round**. Enter a whole number of at least 1 and tap **Save**. The default is 5. A draw counts as one rating. Editing or skipping a pair does not count.
 - **Appearance** lets you choose **Light** or **Dark**. Light is the default. Your selection saves immediately and syncs to your other devices.
 
@@ -43,8 +43,8 @@ Settings are part of your library. Changes work offline and sync with linked dev
 
 Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the deck hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 
-- **Availability** shows the current state of each requirement. Unknown requirements can still appear. Mark a requirement unavailable to exclude its matches. Auto uses the device, local working hours, preset and implied requirements.
-- **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. Set availability manually if location is unavailable.
+- **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
+- **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
 - **Choose A** or **Choose B** saves a touch and leaves the Live switch unchanged. **Set live** on either card turns Live on and selects that card without recording a touch. Both actions try to copy the card URL. On the next screen, tap **Go to item** to open the chosen card’s details, or **New contract** to draw again.
 - **Backdate or lock** can log a previous touch or temporarily exclude a card or folder. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. While Contract is open, each preset keeps its choices until you choose a card or a choice becomes ineligible. **Reset session** clears temporary filters. Timed lockouts survive closing and sync to linked devices.

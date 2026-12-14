@@ -169,9 +169,108 @@ Deno.test("Data shows sampling probabilities and CSV export without starting a C
   }
 });
 
+function requirementFixture() {
+  const data = fixture();
+  data.info.settings = {
+    rules: ["Workshop", "Tools", "Quiet", "Outdoors"].map((name) => ({
+      name,
+      description: "",
+      tags: [name],
+      decks: [],
+      outside: false,
+      detector: "manual",
+      implies: name === "Workshop" ? ["Tools", "Quiet"] : [],
+    })),
+    presets: [{
+      label: "Work",
+      entropy: 2,
+      available: ["Workshop"],
+      unavailable: ["Quiet"],
+      bounds: [],
+    }],
+    homes: [],
+    historical: [],
+  };
+  data.notes[0].tags = ["Quiet"];
+  return indexLibrary(data);
+}
+
+Deno.test("Contract shows only satisfied and unsatisfied lists, with implications and session changes", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const check = (yes, no) => {
+      const summary = root.all.find((el) => el.className === "requirement-summary");
+      const groups = summary.children.slice(0, 2).map((g) => g.children.map((c) => c.textContent));
+      assert.deepEqual(groups, [["Satisfied requirements", yes], ["Unsatisfied requirements", no]]);
+      assert.ok(!root.all.some((el) => el.tag === "select"));
+      assert.ok(!find("Outdoors") && !find("Unknown"));
+    };
+    contractView(root, {})(requirementFixture());
+    check("None", "None");
+    await find("Work").onclick();
+    check("Workshop, Tools", "Quiet");
+    assert.ok(find("Choose A") && !find("Choose B"));
+    const toggle = async () => {
+      await root.all.find((el) => el["aria-label"] === "Edit session requirements").onclick();
+      const row = dialog.all.find((el) => el["aria-label"] === "Quiet");
+      row.children.find((el) => el.textContent === "Satisfied").onclick();
+      await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    };
+    await toggle();
+    check("Workshop, Tools, Quiet", "None");
+    assert.ok(find("Choose B"));
+    await toggle();
+    check("Workshop, Tools", "Quiet");
+    assert.ok(!find("Choose B"));
+    await find("Change preset").onclick();
+    check("None", "None");
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("preset status labels keep saved requirement names and Unknown as the unset choice", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const root = new Element("section");
+    let index = requirementFixture();
+    settingsPage(root, index, { save: (_, apply) => index = apply() }, "#presets");
+    assert.ok(
+      root.all.some((el) => el.textContent === "Satisfied · Workshop · Unsatisfied · Quiet"),
+    );
+    await root.all.find((el) => el.textContent === "Edit").onclick();
+    const choices = dialog.all.filter((el) => el.tag === "select");
+    assert.deepEqual(choices[0].children.map((el) => el.textContent), [
+      "Unknown",
+      "Satisfied",
+      "Unsatisfied",
+    ]);
+    assert.deepEqual(choices.map((el) => el.value), ["yes", "", "no", ""]);
+    choices[0].value = "";
+    choices[1].value = "yes";
+    await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    assert.deepEqual(index.data.info.settings.presets[0].available, ["Tools"]);
+    assert.deepEqual(index.data.info.settings.presets[0].unavailable, ["Quiet"]);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("tables follow the last Contract's filters and preset only for the same library", async () => {
   const previous = globalThis.document;
-  globalThis.document = { createElement: (tag) => new Element(tag) };
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   const scroll = globalThis.scrollTo;
   globalThis.scrollTo = () => {};
   try {
@@ -207,8 +306,9 @@ Deno.test("tables follow the last Contract's filters and preset only for the sam
     assert.deepEqual(titles(), ["A", "B"]);
 
     contractView(root, {})(index);
-    root.all.find((el) => el.tag === "select").value = "no";
-    await click("Apply");
+    await click("Edit");
+    dialog.all.find((el) => el.textContent === "Unsatisfied").onclick();
+    await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     tournamentTablesPage(root, index, {});
     assert.deepEqual(titles(), ["B"]);
     tournamentTablesPage(root, indexLibrary(data), {});

@@ -544,7 +544,18 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .match small { display: block; margin-top: .25rem; font-weight: 400; }
 .match + .match, .preset-line + .preset-line { border-top: 1px solid var(--line); }
 .match:hover { color: var(--blue); }
-.choices, .criteria { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-block: 1rem; }
+.requirement-summary, .requirement-edit {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center; gap: .5rem; font-size: .94rem;
+  padding-block: .7rem; border-top: 1px solid var(--line);
+}
+.requirement-summary {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: .65rem 1rem; border-bottom: 1px solid var(--line); margin-bottom: .75rem;
+}
+.requirement-summary .sub { margin-top: .2rem; line-height: 1.4; }
+.requirement-edit [aria-pressed=true] { color: white; background: var(--primary); }
+.choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-block: 1rem; }
 .rate-choices { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-auto-rows: 1fr; }
 .rate-item { display: grid; grid-template-columns: minmax(0, 1fr); }
 /* Keep Edit above the card and outside its voting button. */
@@ -603,14 +614,17 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .table-view td { white-space: normal; min-width: 5rem; }
 .table-view td:first-child, .table-view td:last-child { min-width: 8rem; }
 @media (max-width: 680px) {
-  .choices, .criteria { grid-template-columns: minmax(0,1fr); gap: .7rem; }
+  .choices { grid-template-columns: minmax(0,1fr); gap: .7rem; }
   .panel { padding: 1rem; }
   .action { padding-inline: .8rem; }
   #card-actions .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
   #card-actions .action { padding-inline: .4rem; }
   .body-text { max-height: 6rem; }
   .tools { gap: .4rem; }
-  .criteria .control { grid-template-columns: 1fr 8rem; align-items: center; }
+  .requirement-summary { grid-template-columns: minmax(0, 1fr) auto; }
+  .requirement-summary button { grid-area: 1 / 2 / 3; }
+  .requirement-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .requirement-edit strong { grid-column: 1 / -1; }
 }
 
 @media (max-width: 680px), (max-height: 500px) and (orientation: landscape) {

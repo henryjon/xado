@@ -52,7 +52,7 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
     label("Any tag · separated by spaces", tags),
     label("Or any folder · one path per line", decks),
     outside.control,
-    label("Automatic availability", detector),
+    label("How to determine status", detector),
     details("Also satisfies", ...other.map((t) => t.control)),
   ];
   function change(next?: Rule) {
@@ -105,7 +105,7 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
   const states = rules.map((r) => ({
     name: r.name,
     el: select(
-      [["", "Auto"], ["yes", "Available"], ["no", "Unavailable"]],
+      [["", "Unknown"], ["yes", "Satisfied"], ["no", "Unsatisfied"]],
       preset?.available.includes(r.name) ? "yes" : preset?.unavailable.includes(r.name) ? "no" : "",
     ),
   }));
@@ -146,7 +146,11 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
   const controls = [
     label("Name", name),
     label("Target entropy in bits", entropy),
-    details("Availability", ...states.map((s) => label(s.name, s.el))),
+    details(
+      "Requirements",
+      node("p", "Unknown leaves the status to automatic checks and other requirements.", "sub"),
+      ...states.map((s) => label(s.name, s.el)),
+    ),
     rows,
     button("Add limit", () => add()),
   ];
@@ -303,8 +307,8 @@ function presetList(index: Index, actions: Actions, presets: Preset[]) {
         : "Missing note " + b.nid;
       return b.field + " " + b.op + " " + name;
     });
-    if (p.available.length) limits.push("Available · " + p.available.join(", "));
-    if (p.unavailable.length) limits.push("Unavailable · " + p.unavailable.join(", "));
+    if (p.available.length) limits.push("Satisfied · " + p.available.join(", "));
+    if (p.unavailable.length) limits.push("Unsatisfied · " + p.unavailable.join(", "));
     const line = node("div", undefined, "preset-line");
     line.append(
       node("strong", p.label + " · " + p.entropy + " bits"),
