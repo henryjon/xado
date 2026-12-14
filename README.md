@@ -219,6 +219,8 @@ Open the database icon → **Backups & local storage**. **Save backup** exports 
 
 **Restore backup** accepts complete `xado-cards-v10` backups with both history tables. Earlier versions are rejected without changing your library.
 
+Xado removes the old suspension field from card and folder schedules when opening, syncing or restoring a library. After updating, open each installed app online and wait for **Last synced**. Refresh the manual Mac snapshot separately using the command above. Previously exported backup files stay unchanged.
+
 Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including settings, and syncs to linked devices. If the backup lacks private settings, restoring it removes existing requirements, presets and saved home locations. To view a backup separately, disconnect that device first.
 
 **Disconnect this device** clears the saved key and stops sync here. **Remove local copy** also erases this device’s cards and history. Both leave the encrypted server copy and other devices alone. Disconnecting does not revoke other copies of the key. The server holds the latest snapshot, so keep independent backups.

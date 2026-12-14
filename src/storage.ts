@@ -247,8 +247,31 @@ export function indexLibrary(data: Library) {
   };
 }
 
+// Only run at storage boundaries. Keep the original rows for IndexedDB's
+// change detection so the obsolete field is actually removed from disk.
+export function removeScheduleQueues(index: Index): Index {
+  let changed = false;
+  function clean<T extends Note>(note: T): T {
+    if (!note.schedules.some((s) => "queue" in s)) return note;
+    changed = true;
+    const schedules = note.schedules.map((schedule) => {
+      if (!("queue" in schedule)) return schedule;
+      const { queue: _, ...rest } = schedule;
+      return rest;
+    });
+    return { ...note, schedules };
+  }
+  const notes = index.data.notes.map(clean);
+  const folders = index.data.folders.map((folder) => {
+    if (!folder.metadata) return folder;
+    const metadata = clean(folder.metadata);
+    return metadata === folder.metadata ? folder : { ...folder, metadata };
+  });
+  return changed ? indexLibrary({ ...index.data, notes, folders }) : index;
+}
+
 export function readBackup(text: string): Index {
-  return indexLibrary(JSON.parse(text));
+  return removeScheduleQueues(indexLibrary(JSON.parse(text)));
 }
 
 export function updateParameters(library: Index, id: number, parameters: Parameters): Index {
@@ -277,6 +300,8 @@ export interface Link {
   secret: string;
   revision: number;
   pending: boolean;
+  // Cleanup alone can yield to newer edits on another device.
+  cleanup?: boolean;
   checked: number;
 }
 
@@ -326,8 +351,11 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
         try {
           const records = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
           const { format, ...details } = info.result[0];
-          const library = indexLibrary({ ...records, format, info: details } as Library);
-          resolve({ ...local, library });
+          local.library = indexLibrary({ ...records, format, info: details } as Library);
+          const cleaned = removeScheduleQueues(local.library);
+          if (cleaned === local.library) return resolve(local);
+          const link = local.link && { ...local.link, cleanup: true };
+          resolve(writeLocal(db, local, cleaned, link));
         } catch (error) {
           reject(error);
         }

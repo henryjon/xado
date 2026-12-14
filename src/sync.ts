@@ -1,4 +1,4 @@
-import { indexLibrary } from "./storage.ts";
+import { indexLibrary, removeScheduleQueues } from "./storage.ts";
 import type { Index, Link } from "./storage.ts";
 import { importCaptures } from "./captures.ts";
 import { refit } from "./actions.ts";
@@ -134,9 +134,8 @@ export async function syncOnce(
     if (response.status === 401) {
       throw new SyncError("Sync key not recognized. Check the key and try again.");
     }
-    if (response.status === 409 && receipts) {
-      // Another device advanced the library while we were preparing the
-      // captures. Our original copy was clean. Pull the winning snapshot.
+    if (response.status === 409 && body && checkInbox) {
+      // Only captures or cleanup were pending. Pull the winning snapshot.
       return null;
     }
     if (response.status === 409) {
@@ -154,29 +153,32 @@ export async function syncOnce(
   }
 
   const { response, version } = (await call(local ? link.revision : 0))!;
-  const done = (library: Index | null, revision: number) => ({
+  const done = <T extends Index | null>(library: T, revision: number, cleanup = false) => ({
     library,
     link: {
       secret: link.secret,
       revision,
       pending: false,
+      ...(cleanup ? { cleanup: true } : {}),
       checked: Date.now(),
     },
   });
+  async function receive(response: Response, revision: number) {
+    const stored = await unseal(await response.arrayBuffer(), encryption, revision);
+    const library = removeScheduleQueues(stored);
+    return done(library, revision, library !== stored);
+  }
   let receipts: string[] | undefined;
   if (version !== (local ? link.revision : 0)) {
     if (response.status !== 200) throw new SyncError("Incomplete sync response. Retry later.");
-    const remote = await unseal(
-      await response.arrayBuffer(),
-      encryption,
-      version,
-    );
-    if (!local) return done(remote, version);
+    const incoming = await receive(response, version);
+    if (!local) return incoming;
+    const remote = incoming.library;
     if (remote.data.info.id !== local.data.info.id) {
       throw new SyncError("This key belongs to a different library. No cards were replaced.");
     }
-    if (!link.pending) return done(remote, version);
-    if (sameLibrary(local, remote)) return done(local, version);
+    if (!link.pending) return incoming;
+    if (sameLibrary(local, remote)) return { ...incoming, library: local };
     if (choice?.revision !== version) {
       const { count, created } = remote.data.info;
       return {
@@ -189,7 +191,7 @@ export async function syncOnce(
         },
       };
     }
-    if (choice.keep === "cloud") return done(remote, version);
+    if (choice.keep === "cloud") return incoming;
   } else {
     const inbox = checkInbox && response.headers.get("X-Xado-Inbox") === "1";
     if (response.status !== (inbox ? 200 : 204)) {
@@ -207,7 +209,7 @@ export async function syncOnce(
       } catch {
         throw new SyncError("Could not add captured links. They are still queued for retry.");
       }
-    } else if (!link.pending && version > 0) return done(local, version);
+    } else if (!link.pending && !link.cleanup && version > 0) return done(local, version);
   }
 
   const upload = await seal(local, encryption, version + 1);
@@ -215,13 +217,11 @@ export async function syncOnce(
   if (!result) {
     const winner = (await call(version))!;
     if (winner.version <= version) throw new SyncError("Sync changed. Try again.");
-    const library = await unseal(
-      await winner.response.arrayBuffer(),
-      encryption,
-      winner.version,
-    );
-    if (library.data.info.id !== local.data.info.id) throw new SyncError("Different library.");
-    return done(library, winner.version);
+    const incoming = await receive(winner.response, winner.version);
+    if (incoming.library.data.info.id !== local.data.info.id) {
+      throw new SyncError("Different library.");
+    }
+    return incoming;
   }
   if (result.response.status !== 204 || result.version !== version + 1) {
     throw new SyncError("Upload not confirmed. Retry to check.");
