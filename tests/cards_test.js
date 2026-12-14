@@ -35,6 +35,7 @@ Deno.test("reject broken snapshots before starting a database write", () => {
       (x) => x.states[0].state.decay_timescales_days[0] = 0,
       (x) => x.notes[0].ratings.Priority.source = 42,
       (x) => x.notes[0].fields.Title = [],
+      (x) => x.notes[0].live = "true",
     ]
   ) {
     const data = fixture();
@@ -86,6 +87,31 @@ Deno.test("opening an unsupported local database aborts before changing its vers
   try {
     await assert.rejects(openLibrary(), { name: "VersionError" });
     await assert.rejects(openLibrary(), { name: "VersionError" });
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});
+
+Deno.test("the first save replaces legacy live tags on disk without queuing a sync on startup", async () => {
+  globalThis.indexedDB = database();
+  try {
+    const db = await openLibrary();
+    const data = fixture();
+    for (const note of data.notes) delete note.live;
+    data.notes[0].tags = ["LIVE", "other"];
+    const link = { secret: "private", checked: 1, revision: 1, pending: false };
+    const original = await writeLocal(db, await loadLocal(db), { data }, link);
+    const loaded = await loadLocal(db);
+    assert.equal(loaded.stamp, original.stamp);
+    assert.deepEqual(loaded.link, link);
+    assert.equal(loaded.library.notes.get(1).live, true);
+    assert.equal(loaded.library.notes.get(2).live, false);
+    await writeLocal(db, loaded, loaded.library, link);
+    const tx = db.transaction(["notes"]);
+    const stored = tx.objectStore("notes").getAll();
+    await new Promise((resolve) => tx.oncomplete = resolve);
+    assert.deepEqual(stored.result, loaded.library.data.notes);
+    assert.deepEqual(stored.result[0].tags, ["other"]);
   } finally {
     delete globalThis.indexedDB;
   }

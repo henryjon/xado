@@ -36,14 +36,16 @@ Settings are part of your library. Changes work offline and sync with linked dev
 
 ## Contract
 
+**Live cards** is always expanded at the top. It shows live cards that are currently eligible. Tap a title to open the card and use the **Live** switch beside **Recurring** to remove it from the list or add it back. The switch also appears in the card editor and under **More details** when adding a card.
+
 Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the deck hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 
 - **Availability** shows the current state of each requirement. Unknown requirements can still appear. Mark a requirement unavailable to exclude its matches. Auto uses the device, local working hours, preset and implied requirements.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. Set availability manually if location is unavailable.
-- **Choose A** or **Choose B** saves a touch. Use **Choose A (no touch)** or **Choose B (no touch)** to choose the card without recording a touch time. Both options try to copy the card URL. On the next screen, tap **Go to item** to open the chosen card’s details, or **New contract** to draw again.
+- **Choose A** or **Choose B** saves a touch and leaves the Live switch unchanged. **Set live** on either card turns Live on and selects that card without recording a touch. Both actions try to copy the card URL. On the next screen, tap **Go to item** to open the chosen card’s details, or **New contract** to draw again.
 - **Backdate or lock** can log a previous touch or temporarily exclude a card or folder. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. While Contract is open, each preset keeps its choices until you choose a card or a choice becomes ineligible. **Reset session** clears temporary filters. Timed lockouts survive closing and sync to linked devices.
-- **Live cards** and **Touched in the last 48 hours** remain available below the draw. Open **Data → Tournament tables** for sampling probabilities across presets.
+- **Touched in the last 48 hours** is below the draw. Open **Data → Tournament tables** for sampling probabilities across presets.
 
 ## Rate
 
@@ -59,7 +61,9 @@ Open **Tournament tables and model fits** and select a field for ranks, means an
 
 ## Card and folder editing
 
-Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a card directly in Browse. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, recurring flag, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
+Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a card directly in Browse. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
+
+Existing cards with the `live` tag have **Live** turned on automatically. The switch replaces the tag and syncs with the library. Requirements that matched `live` continue to match cards with the switch on.
 
 To delete a folder, open it in **Browse** and choose **Edit folder → Delete folder**. Check the folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows.
 

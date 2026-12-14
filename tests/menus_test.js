@@ -354,6 +354,7 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
       await find(choice).onclick();
       assert.ok(find("Touch saved"));
       const touched = saved.data.touches.at(-1);
+      assert.equal(saved.notes.get(touched.nid).live, false);
       await find("Go to item").onclick();
       assert.deepEqual(routes, ["#card/" + touched.nid]);
       assert.equal(saved.touches.size, index.touches.size + 1);
@@ -366,7 +367,7 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
   }
 });
 
-Deno.test("Contract can choose either card without saving a touch or changing the library", async () => {
+Deno.test("Set live chooses either Contract card and only changes its Live switch", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
@@ -380,32 +381,77 @@ Deno.test("Contract can choose either card without saving a touch or changing th
     }
     const index = indexLibrary(data);
     const before = structuredClone(index.data);
-    let saves = 0, route;
-    contractView(root, {
-      save: (_, change) => {
-        saves++;
-        return change();
+    const routes = [];
+    const saves = [];
+    const render = contractView(root, {
+      save: (from, change) => {
+        assert.equal(from, index);
+        const next = change();
+        saves.push(next);
+        return next;
       },
-      go: (path) => route = path,
-    })(index);
+      go: (path) => routes.push(path),
+    });
     for (const [side, letter] of ["A", "B"].entries()) {
+      render(index);
+      assert.equal(root.children[1].children[0].textContent, "Live cards · 0");
       await find("Strong priority").onclick();
       const box = root.all.find((el) => el.className === "choices").children[side];
       const title = box.all.find((el) => el.tag === "h2").textContent;
       const note = index.data.notes.find((note) => note.title === title);
-      await find("Choose " + letter + " (no touch)").onclick();
-      assert.ok(find("No touch recorded") && !find("Touch saved"));
+      assert.ok(!find("Choose " + letter + " (no touch)"));
+      await box.all.find((el) => el.textContent === "Set live").onclick();
+      assert.ok(find("Card is live") && find("No touch recorded") && !find("Touch saved"));
       assert.ok(find(title) && find(note.fields.Url));
       await find("Go to item").onclick();
-      assert.equal(route, "#card/" + note.id);
+      assert.equal(routes.pop(), "#card/" + note.id);
+      const expected = structuredClone(before);
+      expected.notes.find((n) => n.id === note.id).live = true;
+      assert.deepEqual(saves.at(-1).data, expected);
+      assert.deepEqual(index.data, before);
       await find("New contract").onclick();
       assert.ok(find("Choose a preset"));
-      assert.equal(saves, 0);
-      assert.deepEqual(index.data, before);
+      const live = root.children[1];
+      assert.equal(live.tag, "section");
+      assert.equal(live.children[0].textContent, "Live cards · 1");
+      assert.equal(live.children[1].textContent, title);
+      await live.children[1].onclick();
+      assert.equal(routes.pop(), "#card/" + note.id);
+      await find("Strong priority").onclick();
+      assert.equal(root.children[1].children[0].textContent, "Live cards · 1");
+      const choices = root.all.find((el) => el.className === "choices");
+      const same = choices.children.find((box) => box.all.some((el) => el.textContent === title));
+      await same.all.find((el) => el.textContent === "Set live").onclick();
+      assert.ok(find("Card is live"));
+      assert.equal(saves.length, side + 1);
+      await find("New contract").onclick();
     }
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Live cards stay expanded and respect Contract eligibility", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const root = new Element("section");
+    const data = fixture();
+    for (const note of data.notes) note.live = true;
+    data.notes[0].title = "Available";
+    data.notes[1].schedules[0].queue = -1;
+    const render = contractView(root, {});
+    render(indexLibrary(data));
+    const section = root.children[1];
+    assert.equal(section.tag, "section");
+    assert.equal(section.children[0].textContent, "Live cards · 1");
+    assert.equal(section.children[1].textContent, "Available");
+    data.info.lockouts = [{ kind: "note", id: 1, until: Date.now() + 60000 }];
+    render(indexLibrary(data));
+    assert.equal(root.children[1].children[0].textContent, "Live cards · 0");
+  } finally {
+    globalThis.document = previous;
   }
 });
 
@@ -427,9 +473,13 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
       },
     };
     const find = (tag) => dialog.all.find((el) => el.tag === tag);
+    const live = () =>
+      dialog.all.find((el) => el.className === "switch" && el.children[0].textContent === "Live")
+        .children[1];
     const submit = () => find("form").onsubmit({ preventDefault() {} });
     edit(index, actions);
     assert.ok(find("input").autofocus && find("input").required);
+    assert.equal(live().checked, false);
     assert.equal(find("summary").textContent, "More details");
     assert.equal(find("select").value, "inbox");
     await dialog.all.find((el) => el.textContent === "Cancel").onclick();
@@ -446,6 +496,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     index = changes[0].next;
     edit(index, actions);
     find("input").value = "Capture";
+    live().checked = true;
     await submit();
     assert.equal(changes.length, 2);
     assert.deepEqual(changes[1].fields, ["Priority"]);
@@ -453,6 +504,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     const inbox = index.tree.root.children.find((child) => child.name === "inbox");
     assert.equal(inbox.cards.length, 1);
     assert.equal(inbox.cards[0].title, "Capture");
+    assert.equal(inbox.cards[0].live, true);
 
     edit(index, actions);
     assert.equal(find("select").value, String(inbox.id));
@@ -465,6 +517,12 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     assert.equal(index.data.notes.at(-1).body, "Details");
     edit(index, actions, index.decks.get(2));
     assert.equal(find("select").value, "2");
+    edit(index, actions, index.decks.get(inbox.id), inbox.cards[0]);
+    assert.equal(live().checked, true);
+    live().checked = false;
+    await submit();
+    assert.equal(changes[3].next.notes.get(inbox.cards[0].id).live, false);
+    assert.deepEqual(changes[3].fields, []);
   } finally {
     globalThis.document = previous;
   }

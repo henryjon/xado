@@ -5,7 +5,7 @@ import { defaultPresets, distribution, offer, prepare } from "./contract.ts";
 import type { Distribution, Item, Selection, Session } from "./contract.ts";
 import { atHome, context } from "./rules.ts";
 import { edit, timing } from "./edit-ui.ts";
-import { lock, touch } from "./editor.ts";
+import { lock, setLive, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel } from "./tree.ts";
 import { markRecurring, node, timestamp } from "./ui.ts";
@@ -106,17 +106,12 @@ export function contractView(root: HTMLElement, actions: Actions) {
     lastContract.delete(index);
     root.replaceChildren(node("h1", "Contract"));
     const { settings } = index.data.info;
-    if (!settings) {
-      root.append(
-        node("p", "Using default presets. Sync or restore a full backup to recover your settings."),
-        button("Settings", () => actions.go("#settings")),
-      );
-    }
     if (completed) {
-      const result = panel(completed.touched ? "Touch saved" : "No touch recorded");
+      const result = panel(completed.touched ? "Touch saved" : "Card is live");
       result.append(
         markRecurring(node("p", completed.title), index, index.notes.get(completed.nid)),
       );
+      if (!completed.touched) result.append(node("p", "No touch recorded", "sub"));
       if (completed.url) result.append(node("p", completed.copied ? "URL copied" : completed.url));
       const tools = bar(button("New contract", () => {
         completed = undefined;
@@ -132,6 +127,19 @@ export function contractView(root: HTMLElement, actions: Actions) {
       return;
     }
     const s = prepare(index);
+    const live = distribution(s, defaultPresets[0], filters).leaves.filter((e) => e.item.note.live);
+    const livePanel = panel("Live cards · " + live.length);
+    for (const { item: { note } } of live) {
+      const row = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
+      livePanel.append(markRecurring(row, index, note));
+    }
+    root.append(livePanel);
+    if (!settings) {
+      root.append(
+        node("p", "Using default presets. Sync or restore a full backup to recover your settings."),
+        button("Settings", () => actions.go("#settings")),
+      );
+    }
     const { presets, metrics, errors } = presetResults(s, filters);
     const preset = presets.find((p) => p.label === selected);
     const states = context(
@@ -269,7 +277,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         const body = note.body || note.fields.Notes;
         if (body) box.append(node("p", body, "body-text"));
         box.append(node("p", needs.join(" · ") || "No discrete requirements", "sub"));
-        const choose = async (recordTouch: boolean) => {
+        const choose = async (action: "touch" | "live") => {
           if (choosing) return;
           choosing = true;
           try {
@@ -277,15 +285,16 @@ export function contractView(root: HTMLElement, actions: Actions) {
             const copying = url && navigator.clipboard
               ? navigator.clipboard.writeText(url).then(() => true, () => false)
               : false;
-            const next = recordTouch
-              ? await actions.save(index, () => touch(index, note.id))
-              : index;
+            const next = action === "live" && note.live
+              ? index
+              : await actions.save(index, () =>
+                action === "touch" ? touch(index, note.id) : setLive(index, note.id, true));
             completed = {
               nid: note.id,
               title: note.title,
               url,
               copied: await copying,
-              touched: recordTouch,
+              touched: action === "touch",
             };
             render(current === index ? next : current);
             scrollTo(0, 0);
@@ -293,10 +302,12 @@ export function contractView(root: HTMLElement, actions: Actions) {
             choosing = false;
           }
         };
+        const liveButton = button("Set live", () => choose("live"));
+        liveButton.setAttribute("aria-label", "Set live · " + letter + " · " + note.title);
         box.append(
           bar(
-            button("Choose " + letter, () => choose(true), "action primary"),
-            button("Choose " + letter + " (no touch)", () => choose(false)),
+            button("Choose " + letter, () => choose("touch"), "action primary"),
+            liveButton,
           ),
           bar(
             button("Excuses", () => excuses([item], filters, refresh)),
@@ -364,22 +375,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
             "p",
             t.title + " · " + folderLabel(index, s.items.get(t.nid)!.deck) + " · " +
               timestamp.format(t.at),
-          )
-        ),
-      ),
-    );
-    const unrestricted = distribution(s, defaultPresets[0], filters);
-    const live = unrestricted.leaves.map((e) => e.item).filter((i) =>
-      i.note.tags.some((t) => t.toLowerCase() === "live")
-    );
-    root.append(
-      details(
-        "Live cards · " + live.length,
-        ...live.map(({ note }) =>
-          markRecurring(
-            button(note.title, () => actions.go("#card/" + note.id), "match"),
-            index,
-            note,
           )
         ),
       ),

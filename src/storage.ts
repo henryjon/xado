@@ -39,6 +39,7 @@ export interface Note {
   fields: Record<string, string>;
   tags: string[];
   recurring: boolean;
+  live?: boolean;
   touches: number[];
   ratings: Record<string, Rating>;
 }
@@ -105,6 +106,25 @@ function homeDeck(schedule: Schedule, decks: Map<number, Deck>, root: string) {
     : schedule.did;
 }
 
+// Existing v8 libraries can still carry the old tag. Normalize cards on all
+// read paths (local, backup and sync) without changing the original snapshot.
+function normalizeLive(data: Library): Library {
+  let notes: Note[] | undefined;
+  for (const [i, note] of data.notes.entries()) {
+    check(note.live === undefined || typeof note.live === "boolean");
+    check(Array.isArray(note.tags));
+    const tagged = note.tags.some((tag) => tag.toLowerCase() === "live");
+    if (!tagged && note.live !== undefined) continue;
+    notes ??= data.notes.slice();
+    notes[i] = {
+      ...note,
+      live: note.live ?? tagged,
+      tags: tagged ? note.tags.filter((tag) => !/^live$/i.test(tag)) : note.tags,
+    };
+  }
+  return notes ? { ...data, notes } : data;
+}
+
 function validate(data: Library) {
   if (data?.format !== currentFormat) {
     throw new Error(`Expected a complete xado backup in ${currentFormat} format.`);
@@ -114,6 +134,7 @@ function validate(data: Library) {
   check(typeof data.info.profile === "string" && Number.isFinite(Date.parse(data.info.created)));
   check(tables.every((name) => Array.isArray(data[name])));
   check(data.notes.length === data.info.count);
+  data = normalizeLive(data);
   const history = checkHistory(data);
   const notes = new Map(data.notes.map((n) => [n.id, n]));
   const decks = new Map(data.decks.map((d) => [d.id, d]));
@@ -285,6 +306,8 @@ export interface Local {
   library: Index | null;
   link: Link | null;
   stamp: string;
+  // Diff against the actual rows on disk on the first save after conversion.
+  storedNotes?: Note[];
 }
 
 const stores = ["sync", "info", ...tables];
@@ -329,6 +352,7 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
           const data = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
           const { format, ...details } = info.result[0];
           const library = indexLibrary({ ...data, format, info: details } as Library);
+          if (library.data.notes !== data.notes) local.storedNotes = data.notes;
           resolve({ ...local, library });
         } catch (error) {
           reject(error);
@@ -348,7 +372,7 @@ export function writeLocal(
   link: Link | null,
 ): Promise<Local> {
   return new Promise((resolve, reject) => {
-    const changed = library !== previous.library;
+    const changed = library !== previous.library || !!previous.storedNotes;
     const tx = db.transaction(changed ? stores : ["sync"], "readwrite");
     const sync = tx.objectStore("sync");
     const read = sync.get("current");
@@ -372,15 +396,18 @@ export function writeLocal(
         if (library) info.add({ ...library.data.info, format: library.data.format });
       }
       for (const name of tables) {
-        if (library && before && library.data[name] === before[name]) continue;
+        const oldRows = name === "notes" && previous.storedNotes
+          ? previous.storedNotes
+          : before?.[name];
+        if (library && library.data[name] === oldRows) continue;
         const table = tx.objectStore(name);
-        if (!library || !before) {
+        if (!library || !oldRows) {
           table.clear();
           if (library) { for (const row of library.data[name]) table.add(row); }
           continue;
         }
         const previousRows = new Map<string | number, unknown>(
-          before[name].map((row) => [row.id, row]),
+          oldRows.map((row) => [row.id, row]),
         );
         for (const row of library.data[name]) {
           if (previousRows.get(row.id) !== row) table.put(row);

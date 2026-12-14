@@ -29,6 +29,7 @@ export interface Edit {
   domain?: string;
   tags: string[];
   recurring: boolean;
+  live?: boolean;
   deck: number;
   suspended: boolean;
 }
@@ -73,6 +74,9 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   if (!Number.isFinite(parseAfter(edit.after))) {
     throw new Error("Use a valid ISO date or date and time.");
   }
+  if (edit.tags.some((t) => /^live$/i.test(t))) {
+    throw new Error("Use the Live switch instead of the live tag.");
+  }
   if (edit.tags.some((t) => /^(rep|rec|na::.*)$/i.test(t))) {
     throw new Error("Use folder settings and the Recurring switch for legacy flags.");
   }
@@ -80,6 +84,7 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   const moved = old && home(index, old).id !== edit.deck;
   const suspensionChanged = edit.suspended !== (note.schedules[0].queue === -1);
   const changed = editNote(note, edit);
+  changed.live = edit.live ?? note.live ?? false;
   changed.schedules = note.schedules.map((s) => ({
     ...s,
     ...(moved ? { did: edit.deck, odid: 0 } : {}),
@@ -105,6 +110,14 @@ function editNote<T extends Note>(note: T, edit: Edit): T {
     recurring: edit.recurring,
   };
 }
+export function setLive(index: Index, nid: number, live: boolean) {
+  const note = index.notes.get(nid);
+  if (!note) throw new Error("Card no longer exists.");
+  if (note.live === live) return index;
+  const notes = index.data.notes.map((n) => n.id === nid ? { ...n, live } : n);
+  return indexLibrary({ ...index.data, notes });
+}
+
 // Change just the saved preference. All recurring and inherited Priority
 // are resolved separately and never overwrite the individual choice.
 export function setRecurring(index: Index, target: Note | Deck, recurring: boolean) {

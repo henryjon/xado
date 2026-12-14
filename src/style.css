@@ -265,7 +265,12 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 .folder-heading h2 { margin: 0; flex: 1 1 13rem; }
 .folder-heading .recurrence { width: min(100%, 15rem); }
 .recurrence .sub { margin-top: .45rem; line-height: 1.4; }
-.recurrence input:disabled { opacity: .55; cursor: default; }
+.card-switches {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start; gap: .65rem;
+}
+#edit-dialog .switch + .switch { margin-top: .65rem; }
+.switch input:disabled { opacity: .55; cursor: default; }
 #folder-metadata > p { white-space: pre-wrap; margin: .35rem 0 .6rem; }
 .parameters { min-width: 0; padding: 0; border: none; margin: .8rem 0; }
 .parameters .sub { margin: .6rem 0; font-size: .85rem; line-height: 1.45; }

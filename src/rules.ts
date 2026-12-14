@@ -102,13 +102,14 @@ export function qualifiedRule(index: Index, rule: Rule): Rule {
 }
 
 // A rule is a private, declarative predicate. No user code is executed.
-export function matches(rule: Rule, deck: string, tags: string[]) {
-  if (rule.tags.some((t) => tags.includes(t))) return true;
+export function matches(rule: Rule, deck: string, tags: string[], live = false) {
+  // Preserve private rules that referenced the former card tag.
+  if (rule.tags.some((t) => tags.includes(t) || (live && /^live$/i.test(t)))) return true;
   const inside = rule.decks.some((d) => deck === d || deck.startsWith(d + "::"));
   return rule.decks.length > 0 && (rule.outside ? !inside : inside);
 }
 export function explain(rule: Rule) {
-  const parts = rule.tags.map((t) => "Tag “" + t + "”");
+  const parts = rule.tags.map((t) => /^live$/i.test(t) ? "Live is on" : "Tag “" + t + "”");
   if (rule.decks.length) {
     parts.push(
       (rule.outside ? "Outside " : "In ") + rule.decks.join(" or ") + " (including subfolders)",

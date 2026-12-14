@@ -282,7 +282,9 @@ function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rul
   }
   for (const rule of rules) {
     const predicate = qualifiedRule(index, rule);
-    const matched = records.filter((r) => matches(predicate, r.deck.name, r.note.tags));
+    const matched = records.filter((r) =>
+      matches(predicate, r.deck.name, r.note.tags, r.note.live)
+    );
     const folders = matched.filter((r) => r.folder).length;
     const box = panel(rule.name);
     const detector = {

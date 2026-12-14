@@ -105,6 +105,7 @@ export function edit(
   const recurring = !folder || modeFor(deck, "Priority")
     ? switchControl("Recurring", !!note?.recurring)
     : undefined;
+  const live = folder ? undefined : switchControl("Live", !!note?.live);
   const suspended = toggle("Suspend in Contract", existing?.schedules[0].queue === -1);
   const destination = folderPicker(index, selected);
   const metadata = [
@@ -115,6 +116,7 @@ export function edit(
     label("Tags · separate with spaces", tags),
   ];
   if (recurring) metadata.push(recurring.control);
+  if (live) metadata.push(live.control);
   const controls: HTMLElement[] = [label("Title", title)];
   if (capture) {
     controls.push(
@@ -156,6 +158,7 @@ export function edit(
         domain: domain.value,
         tags: tags.value.trim().split(/\s+/).filter(Boolean),
         recurring: recurring?.el.checked ?? note?.recurring ?? false,
+        live: live?.el.checked,
         suspended: suspended.el.checked,
         deck: Number(destination.value),
       };

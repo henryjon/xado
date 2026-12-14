@@ -18,6 +18,7 @@ import {
   lock,
   parseAfter,
   planFolderDeletion,
+  setLive,
   touch,
 } from "../dist/editor.js";
 import { distribution, offer, prepare } from "../dist/contract.js";
@@ -72,6 +73,44 @@ Deno.test("recover private settings only with a validated full library", () => {
   assert.throws(() => restore({ ...settings, presets: [{ ...preset, available: ["unknown"] }] }));
   assert.deepEqual(restore(settings).data.info.settings, settings);
   assert.equal(indexLibrary(fixture()).data.info.settings, undefined);
+});
+
+Deno.test("existing live tags become switches that survive backup, offline restart and sync", async () => {
+  const data = fixture();
+  for (const note of data.notes) delete note.live;
+  data.notes[0].tags = ["LiVe", "tools", "live::other", "live"];
+  data.info.settings = { ...settings, rules: [{ ...rule, tags: ["live"] }] };
+  const index = readBackup(JSON.stringify(data));
+  assert.equal(index.notes.get(1).live, true);
+  assert.equal(index.notes.get(2).live, false);
+  assert.deepEqual(index.notes.get(1).tags, ["tools", "live::other"]);
+  assert.deepEqual(prepare(index).items.get(1).needs, ["Tools"]);
+  assert.throws(() => editCard(index, 1, { ...edit, tags: ["LIVE"] }), /Live switch/);
+  const previous = globalThis.indexedDB;
+  globalThis.indexedDB = database();
+  try {
+    const db = await openLibrary();
+    const original = await writeLocal(db, await loadLocal(db), index, null);
+    const updated = setLive(setLive(index, 1, false), 2, true);
+    assert.deepEqual(prepare(updated).items.get(1).needs, []);
+    assert.deepEqual(prepare(updated).items.get(2).needs, ["Tools"]);
+    assert.equal(setLive(updated, 2, true), updated);
+    assert.equal(index.notes.get(1).live, true);
+    assert.deepEqual(updated.data.touches, data.touches);
+    await writeLocal(db, original, updated, null);
+    db.close();
+    const reopened = (await loadLocal(await openLibrary())).library;
+    assert.deepEqual(reopened.data, updated.data);
+    assert.deepEqual(readBackup(JSON.stringify(reopened.data)).data, updated.data);
+    const secret = "abc123".repeat(8);
+    using host = await server(secret);
+    const start = { secret, revision: 0, checked: 0, pending: true };
+    await syncOnce(reopened, start, undefined, host.fetch);
+    const phone = await syncOnce(null, { ...start, pending: false }, undefined, host.fetch);
+    assert.deepEqual(phone.library.data, updated.data);
+  } finally {
+    globalThis.indexedDB = previous;
+  }
 });
 
 Deno.test("matching respects folder boundaries and availability keeps explicit vetoes", () => {

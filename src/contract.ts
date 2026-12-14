@@ -30,7 +30,7 @@ export const defaultPresets: Preset[] = [1.3, 4].map((entropy, i) => ({
 }));
 
 export function requirements(rules: Rule[], deck: Deck, note: Note) {
-  return rules.filter((r) => matches(r, deck.name, note.tags)).map((r) => r.name);
+  return rules.filter((r) => matches(r, deck.name, note.tags, note.live)).map((r) => r.name);
 }
 
 export function prepare(index: Index, now = Date.now()) {

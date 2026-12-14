@@ -28,6 +28,7 @@ export function fixture() {
       fields: { Title: "Same", Notes: "<br>", ShowAfter: "" },
       tags: [],
       recurring: false,
+      live: false,
       typeName: "active",
       touches: id === 1 ? [86400000] : [],
       ratings: { Priority: { source: 1, atExport: 2 } },

@@ -21,7 +21,7 @@ import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 import { button, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardActions, edit, newFolder } from "./edit-ui.ts";
-import { ensureFolder, setRecurring } from "./editor.ts";
+import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { competitionsView } from "./competitions-ui.ts";
@@ -134,11 +134,37 @@ function visibleTags(note: Note, folder: boolean) {
   return folder ? note.tags.filter((tag) => !/^rec::priority$/i.test(tag)) : note.tags;
 }
 
-function recurringControl(index: Index, deck: Deck, cardNote?: Note) {
-  const saved = (cardNote ?? deck.metadata)?.recurring ?? false;
-  const { control, el } = switchControl("Recurring", saved);
-  el.id = cardNote ? "card-recurring" : "folder-recurring";
+function detailSwitch(
+  index: Index,
+  id: string,
+  label: string,
+  saved: boolean,
+  change: (enabled: boolean) => Index,
+  fields: string[] = [],
+) {
+  const { control, el } = switchControl(label, saved);
+  el.id = id;
   el.disabled = busy || !!conflict;
+  el.onchange = async () => {
+    const route = location.hash;
+    const y = scrollY;
+    const checked = el.checked;
+    try {
+      await saveEdit(index, () => change(checked), fields);
+      if (location.hash === route) {
+        if (route.startsWith("#card/")) scrollTo(0, y);
+        document.getElementById(id)?.focus({ preventScroll: true });
+      }
+    } catch (error) {
+      el.checked = saved;
+      openData();
+      result.textContent = "Could not save " + label + ". " + message(error);
+    }
+  };
+  return { control, el };
+}
+
+function recurringControl(index: Index, deck: Deck, cardNote?: Note) {
   const priority = index.layouts.has("Priority")
     ? resolveParameter(index, deck, "Priority", cardNote)
     : undefined;
@@ -146,22 +172,14 @@ function recurringControl(index: Index, deck: Deck, cardNote?: Note) {
   const fields = priority?.tournament !== undefined && !priority.inherited && !overridden
     ? ["Priority"]
     : [];
-  el.onchange = async () => {
-    const route = location.hash;
-    const y = scrollY;
-    const checked = el.checked;
-    try {
-      await saveEdit(index, () => setRecurring(index, cardNote ?? deck, checked), fields);
-      if (location.hash === route) {
-        if (cardNote) scrollTo(0, y);
-        document.getElementById(el.id)?.focus({ preventScroll: true });
-      }
-    } catch (error) {
-      el.checked = saved;
-      openData();
-      result.textContent = "Could not save Recurring. " + message(error);
-    }
-  };
+  const { control, el } = detailSwitch(
+    index,
+    cardNote ? "card-recurring" : "folder-recurring",
+    "Recurring",
+    (cardNote ?? deck.metadata)?.recurring ?? false,
+    (checked) => setRecurring(index, cardNote ?? deck, checked),
+    fields,
+  );
   const group = node("div", undefined, "recurrence");
   group.append(control);
   const reason = overridden
@@ -217,7 +235,18 @@ function metadataSections(
     if (isFolder && Object.hasOwn(note.ratings, key)) continue;
     if (key !== "Title") fields.append(pair(key, key === "Notes" ? note.body || value : value));
   }
-  if (!isFolder) overview.append(recurringControl(index, home, note));
+  if (!isFolder) {
+    const switches = node("div", undefined, "card-switches");
+    const live = detailSwitch(
+      index,
+      "card-live",
+      "Live",
+      !!note.live,
+      (checked) => setLive(index, note.id, checked),
+    );
+    switches.append(recurringControl(index, home, note), live.control);
+    overview.append(switches);
+  }
   overview.append(fields);
 
   const visible = Object.keys(note.ratings).filter((field) => !isFolder || modeFor(deck, field));
@@ -764,9 +793,9 @@ function updateControls() {
   const { library, link } = local;
   const controls = element<HTMLFieldSetElement>("parameter-controls");
   if (controls) controls.disabled = busy || !!conflict;
-  for (const id of ["card-recurring", "folder-recurring"]) {
-    const recurring = element<HTMLInputElement>(id);
-    if (recurring) recurring.disabled = busy || !!conflict;
+  for (const id of ["card-recurring", "folder-recurring", "card-live"]) {
+    const input = element<HTMLInputElement>(id);
+    if (input) input.disabled = busy || !!conflict;
   }
   for (const button of [join, connect, now, disconnect, device, cloud, cancel]) {
     button.disabled = busy;
