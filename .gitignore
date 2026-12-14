@@ -20,6 +20,7 @@ collection.*
 *_model.json
 __pycache__/
 xado-sync-key*.txt
+xado-library.enc
 
 xado-history*.json
 touch_times.csv

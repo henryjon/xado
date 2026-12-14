@@ -1,3 +1,4 @@
+import { isSuspended } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import {
   addFolder,
@@ -137,7 +138,7 @@ export function edit(
     ? switchControl("Recurring", !!note?.recurring)
     : undefined;
   const live = isFolder ? undefined : switchControl("Live", !!note?.live);
-  const suspended = toggle("Suspend in Contract", existing?.schedules[0].queue === -1);
+  const suspended = toggle("Suspend in Contract", !!existing && isSuspended(existing));
   const destination = folderPicker(index, selected);
   const metadata = [
     label("Notes", notes),

@@ -191,6 +191,28 @@ After setup, xado checks on launch, on returning to the foreground, when reconne
 
 Xado syncs the entire library when it changes. If both devices make independent edits before syncing, sync pauses. Save a backup on each device and check your settings on both. Folder edits can leave the card count and snapshot date identical. Choose **Use synced copy** to replace this device’s data or **Keep this device’s copy** to replace the shared version. The app checks for newer changes before either choice. It will refuse to replace a different library ID.
 
+## Manual snapshot for questions about your library
+
+The installed app keeps its database in the browser’s private storage. To make the latest synced library available to Codex in this workspace, open **Data & sync** on each device where you made changes and wait for **Last synced**. Unsynced changes stay on that device.
+
+Run this in Mac Terminal whenever you want to refresh the copy.
+
+```sh
+deno task --cwd "$HOME/Documents/xado/web" snapshot
+```
+
+The command downloads the current encrypted revision from your sync service. It verifies the copy using your existing Mac key and prints the revision, download time in UTC, total cards and suspended cards. It never uploads changes or collects pending captures. A failed refresh leaves the previous file in place. There is no background refresh.
+
+The encrypted library is saved in `~/Documents/xado/private/snapshot/xado-library.enc`, outside the Git repository. The revision and download time are readable in the file. Anyone who can access both this file and `private/xado-sync-key.txt` can read the library. Keep both private. Each refresh replaces the previous snapshot, so continue to save independent backups.
+
+To see the last snapshot’s counts and age offline, run
+
+```sh
+deno task --cwd "$HOME/Documents/xado/web" snapshot:summary
+```
+
+For other questions, Codex can call `readSnapshot()` from `tools/snapshot.ts` in the `web` directory. It returns the validated library, revision and download time. Use the saved copy with read access to the snapshot and key only. Report the download time and query only the requested data. The older numbered JSON exports in `private` are historical.
+
 ## Local data and backups
 
 Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.

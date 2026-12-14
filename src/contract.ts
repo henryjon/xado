@@ -1,4 +1,4 @@
-import { score } from "./storage.ts";
+import { isSuspended, score } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
 import { context, matches, qualifiedRule } from "./rules.ts";
@@ -63,7 +63,7 @@ export function prepare(index: Index, now = Date.now()) {
     const item = { folder, note, isFolder, values, needs: requirements(rules, folder, note) };
     items.set(note.id, item);
     if (isFolder) folders.set(folder.id, item);
-    else if (note.schedules[0].queue !== -1 && !snoozed.has(note.id)) available.add(note.id);
+    else if (!isSuspended(note) && !snoozed.has(note.id)) available.add(note.id);
   }
   for (const node of index.tree.byId.values()) {
     const folder = index.folders.get(node.id);

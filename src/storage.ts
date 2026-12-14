@@ -41,6 +41,11 @@ export interface Note {
   touches: number[];
   ratings: Record<string, Rating>;
 }
+
+export function isSuspended(note: Note) {
+  return note.schedules[0].queue === -1;
+}
+
 export interface Fit {
   id: string;
   nid: number;

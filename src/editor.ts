@@ -1,4 +1,4 @@
-import { indexLibrary } from "./storage.ts";
+import { indexLibrary, isSuspended } from "./storage.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
 import { qualifiedRule } from "./rules.ts";
@@ -68,7 +68,7 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   }
   const note = old ?? fresh(index, newId(index), edit.folder, edit.title);
   const moved = old && home(index, old).id !== edit.folder;
-  const suspensionChanged = edit.suspended !== (note.schedules[0].queue === -1);
+  const suspensionChanged = edit.suspended !== isSuspended(note);
   const changed = editNote(note, edit);
   changed.live = edit.live ?? note.live ?? false;
   changed.schedules = note.schedules.map((s) => ({

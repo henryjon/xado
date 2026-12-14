@@ -1,5 +1,7 @@
 {
   "tasks": {
+    "snapshot": "deno run --no-prompt --allow-read=../private/xado-sync-key.txt,../private/snapshot --allow-write=../private/snapshot --allow-net=xado.hjgiles001.workers.dev:443 tools/snapshot.ts refresh",
+    "snapshot:summary": "deno run --no-prompt --allow-read=../private/xado-sync-key.txt,../private/snapshot/xado-library.enc tools/snapshot.ts summary",
     "build": "deno check src/app.ts src/fit-worker.ts && deno run --allow-read=src --allow-write=dist build.ts",
     "start": "deno task build && python3 -m http.server 8787 --bind 127.0.0.1 --directory dist",
     "package": "deno task build && cd dist && zip -X -FS ../xado.zip *",

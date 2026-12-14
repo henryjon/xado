@@ -58,7 +58,7 @@ async function seal(data: Index, key: CryptoKey, revision: number) {
   return new Blob([iv, sealed], { type: "application/octet-stream" });
 }
 
-async function unseal(body: ArrayBuffer, key: CryptoKey, revision: number) {
+export async function unseal(body: ArrayBuffer, key: CryptoKey, revision: number) {
   try {
     const iv = new Uint8Array(body.slice(0, 12));
     const plain = await crypto.subtle.decrypt(algorithm(iv, revision), key, body.slice(12));
