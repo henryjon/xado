@@ -45,6 +45,18 @@ export function pair(label: string, value: string | HTMLElement) {
   return line;
 }
 
+export function detailFields(note: Note, isFolder: boolean) {
+  // Keep the two card text fields together regardless of storage order.
+  const values = isFolder ? note.fields : { Maction: "", Notes: "", ...note.fields };
+  const rows = [];
+  for (const [key, value] of Object.entries(values)) {
+    if (key === "Title" || (isFolder && Object.hasOwn(note.ratings, key))) continue;
+    if (key.toLowerCase() === "url") rows.push(pair("URL", webLink(value)));
+    else rows.push(pair(key, key === "Notes" ? note.body || value : value));
+  }
+  return rows;
+}
+
 export function scoreLabel(score: number, label = "Score") {
   const rounded = Number(score.toPrecision(4));
   const text = node(

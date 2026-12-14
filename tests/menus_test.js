@@ -7,7 +7,7 @@ import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { ensureFolder, setLive, setRecurring } from "../dist/editor.js";
 import { folderParameters, parameterValues } from "../dist/parameters-ui.js";
-import { markTitle, webLink } from "../dist/ui.js";
+import { detailFields, markTitle, webLink } from "../dist/ui.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
 Deno.test("Home links to Browse, Data and Settings with All cards in the navigation bar", async () => {
@@ -1139,16 +1139,19 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     const inbox = index.tree.root.children.find((child) => child.name === "inbox");
     assert.equal(inbox.cards.length, 1);
     assert.equal(inbox.cards[0].title, "Capture");
+    assert.equal(inbox.cards[0].fields.Maction, "");
     assert.equal(inbox.cards[0].live, true);
 
     edit(index, actions);
     assert.equal(find("select").value, String(inbox.id));
     find("input").value = "Second capture";
-    find("textarea").value = "Details";
+    dialog.all.find((el) => el.textContent === "Maction").children[0].value = "First step";
+    dialog.all.find((el) => el.textContent === "Notes").children[0].value = "Details";
     await submit();
     index = changes[2].next;
     assert.equal(index.folders.size, 4);
     assert.equal(index.tree.byId.get(inbox.id).cards.length, 2);
+    assert.equal(index.data.notes.at(-1).fields.Maction, "First step");
     assert.equal(index.data.notes.at(-1).body, "Details");
     edit(index, actions, index.folders.get(2));
     assert.equal(find("select").value, "2");
@@ -1158,6 +1161,47 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     await submit();
     assert.equal(changes[3].next.notes.get(inbox.cards[0].id).live, false);
     assert.deepEqual(changes[3].fields, []);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Maction sits above Notes on existing cards and can be edited and cleared independently", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    let index = indexLibrary(fixture());
+    const note = () => index.notes.get(1);
+    const labels = (rows) => rows.map((row) => row.children[0].textContent);
+    const actions = { save: (_, apply) => index = apply() };
+    const open = () => edit(index, actions, index.folders.get(2), note());
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const field = (name) => dialog.all.find((el) => el.textContent === name).children[0];
+    const value = "Open the file\nCheck the totals";
+    assert.deepEqual(labels(detailFields(note(), false)), ["Maction", "Notes"]);
+    assert.deepEqual(labels(detailFields(note(), true)), ["Notes"]);
+    open();
+    assert.deepEqual(
+      dialog.all.filter((el) => el.tag === "label").slice(1, 3).map((el) => el.textContent),
+      ["Maction", "Notes"],
+    );
+    assert.equal(field("Maction").value, "");
+    field("Maction").value = value;
+    await submit();
+    assert.equal(note().fields.Maction, value);
+    assert.equal(note().fields.Notes, "<br>");
+    const rows = detailFields(note(), false);
+    assert.deepEqual(labels(rows).slice(0, 2), ["Maction", "Notes"]);
+    assert.equal(rows[0].children[1].children[0], value);
+    open();
+    assert.equal(field("Maction").value, value);
+    field("Maction").value = "";
+    await submit();
+    assert.equal(note().fields.Maction, "");
+    assert.equal(note().fields.Notes, "<br>");
   } finally {
     globalThis.document = previous;
   }

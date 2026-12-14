@@ -16,6 +16,7 @@ function library(title) {
 Deno.test("empty phone never uploads, Mac seeds once, phone pulls the full encrypted library", async () => {
   using host = await server(secret);
   const original = library("confidential");
+  original.notes.get(1).fields.Maction = "Check measurements\nConfirm dimensions";
   const waiting = await syncOnce(null, empty, undefined, host.fetch);
   assert.equal(waiting.library, null);
   assert.equal(waiting.link.revision, 0);
@@ -34,6 +35,7 @@ Deno.test("empty phone never uploads, Mac seeds once, phone pulls the full encry
   assert.ok(!new TextDecoder().decode(row.payload).includes("confidential"));
   const phone = await syncOnce(null, waiting.link, undefined, host.fetch);
   assert.deepEqual(phone.library.data, original.data);
+  assert.equal(phone.library.notes.get(1).fields.Maction, "Check measurements\nConfirm dimensions");
   const same = await syncOnce(phone.library, phone.link, undefined, host.fetch);
   assert.equal(same.library, phone.library);
   const changed = library("new import on phone");

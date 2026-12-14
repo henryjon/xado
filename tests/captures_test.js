@@ -95,6 +95,7 @@ Deno.test("clean sync adds typed cards, reuses folders, refits once per field an
     );
     assert.equal(note.title, sample.title);
     assert.equal(note.body, sample.notes);
+    assert.equal(note.fields.Maction, "");
     assert.equal(note.fields.Notes, sample.notes);
     assert.equal(note.fields.Url, urls[i]);
     assert.equal(note.fields.CaptureDate, sample.date);

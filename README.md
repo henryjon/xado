@@ -12,6 +12,8 @@ All home screen actions work offline after installation. Changes save on this de
 
 Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
 
+**Maction** is an optional text field directly above **Notes**. Use **Edit card** to change it or **Add → More details** to fill it in when creating a card.
+
 Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
 
 When a card is locked, **Active lockouts** lists each restriction on the card or its parent folders, with local expiry times. The latest expiry appears first. The card stays locked until all applicable lockouts have ended. To remove one early, open **Contract → Temporary lockouts** and tap **Unlock**. Unlocking a folder removes that restriction for every card in the folder.

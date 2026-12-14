@@ -128,6 +128,7 @@ export function edit(
     title.autofocus = true;
     title.enterKeyHint = "done";
   }
+  const maction = isFolder ? undefined : area(note?.fields.Maction ?? "", 2);
   const notes = area(note?.body || note?.fields.Notes || "");
   const url = input(note?.fields.Url);
   const domain = input(note?.fields.Domain);
@@ -138,6 +139,7 @@ export function edit(
   const live = isFolder ? undefined : switchControl("Live", !!note?.live);
   const destination = folderPicker(index, selected);
   const metadata = [
+    ...(maction ? [label("Maction", maction)] : []),
     label("Notes", notes),
     label("URL", url),
     label("Domain", domain),
@@ -166,6 +168,7 @@ export function edit(
     () => {
       const data = {
         title: note && title.value === shownTitle ? note.title : title.value,
+        maction: maction?.value,
         notes: notes.value,
         url: url.value,
         domain: domain.value,

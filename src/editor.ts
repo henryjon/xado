@@ -16,6 +16,7 @@ export function home(index: Index, note: Note) {
 }
 export interface Edit {
   title: string;
+  maction?: string;
   notes: string;
   url: string;
   domain?: string;
@@ -68,6 +69,7 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   const note = old ?? fresh(index, newId(index), edit.folder, edit.title);
   const moved = old && home(index, old).id !== edit.folder;
   const changed = editNote(note, edit);
+  changed.fields.Maction = edit.maction ?? note.fields.Maction ?? "";
   changed.live = edit.live ?? note.live ?? false;
   changed.schedules = note.schedules.map((s) => ({
     ...s,

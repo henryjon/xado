@@ -15,7 +15,7 @@ import { folderParameters, parameterValues } from "./parameters-ui.ts";
 import type { FolderNode } from "./tree.ts";
 import { folderLabel, folderPath, itemTitle, tournamentLabel } from "./tree.ts";
 import { startOffline } from "./offline.ts";
-import { element, markTitle, node, pair, raw, timestamp, webLink } from "./ui.ts";
+import { detailFields, element, markTitle, node, pair, raw, timestamp } from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, message, refit, switchControl } from "./actions.ts";
@@ -226,13 +226,7 @@ function metadataSections(
   const tags = node("div");
   for (const tag of note.tags) tags.append(node("span", tag, "tag"));
   fields.append(pair("Tags", note.tags.length ? tags : ""));
-  for (const [key, value] of Object.entries(note.fields)) {
-    if (isFolder && Object.hasOwn(note.ratings, key)) continue;
-    if (key.toLowerCase() === "url") fields.append(pair("URL", webLink(value)));
-    else if (key !== "Title") {
-      fields.append(pair(key, key === "Notes" ? note.body || value : value));
-    }
-  }
+  fields.append(...detailFields(note, isFolder));
   if (!isFolder) {
     const switches = node("div", undefined, "card-switches");
     const live = detailSwitch(
