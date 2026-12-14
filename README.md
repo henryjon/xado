@@ -39,7 +39,7 @@ Settings are part of your library. Changes work offline and sync with linked dev
 
 ## Contract
 
-**Live cards** shows the number of eligible live cards at the top of the preset list. Tap to expand it, then tap a title to open the card. The list disappears when you choose a preset and returns when you tap **Change preset** or **New contract**. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
+**Live cards** shows the number of eligible live cards at the top of the preset list. Tap to expand it, then tap a title to open the card. The list disappears when you choose a preset. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
 Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the deck hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 
@@ -48,8 +48,7 @@ Choose a preset to draw up to two distinct cards. Each row gives the eligible co
 - **Choose A** or **Choose B** saves a touch and leaves the Live switch unchanged. **Set live** on either card turns Live on and selects that card without recording a touch. Both actions try to copy the card URL. On the next screen, tap **Go to item** to open the chosen card’s details, or **New contract** to draw again.
 - **Backdate** records a past touch for that card. **Lockout** temporarily excludes the card or a parent folder from Contract. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.
-- **Clear filters** clears manual requirement changes, Excuses and the last location check. **Reset session** also returns you to the preset picker. Both keep your saved settings, history and timed lockouts.
-- If you return to **Strong priority** after a reset, for example, you’ll see the same two cards if both still qualify. If one is locked out, xado keeps the other and looks for a replacement. Each preset remembers its own pair until you start a **New contract** or leave the Contract page.
+- The preset stays fixed for the draw. If you lock out one card, xado keeps the other and immediately looks for a replacement. To start fresh before choosing a card, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
 - **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Open **Data → Tournament tables** for sampling probabilities across presets.
 
 ## Rate

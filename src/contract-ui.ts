@@ -185,8 +185,8 @@ function recentTouches({ index, items, now }: Selection) {
 export function contractView(root: HTMLElement, actions: Actions) {
   let filters = session();
   let selected = "";
-  // Returning to a preset keeps its eligible choices until a contract is chosen.
-  const offered = new Map<string, number[]>();
+  // Keep the eligible choices when edits or filters refresh this draw.
+  let offered: number[] = [];
   let locationStatus = "";
   let choosing = false;
   let completed:
@@ -211,8 +211,10 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
       const tools = bar(button("New contract", () => {
         completed = undefined;
-        offered.clear();
-        reset();
+        selected = "";
+        locationStatus = "";
+        filters = session();
+        render(index);
       }, "action primary"));
       const { nid } = completed;
       if (index.notes.has(nid)) {
@@ -229,6 +231,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
     const currentDraw = metrics.get(selected) ?? distribution(s, defaultPresets[0], filters);
     if (!preset) {
       selected = "";
+      offered = [];
       const live = currentDraw.leaves.filter((e) => e.item.note.live);
       const list = details("Live cards · " + live.length);
       for (const { item: { note } } of live) {
@@ -244,24 +247,12 @@ export function contractView(root: HTMLElement, actions: Actions) {
         button("Settings", () => actions.go("#settings")),
       );
     }
-    function reset() {
-      selected = "";
-      locationStatus = "";
-      filters = session();
-      render(index);
-    }
     function refresh() {
       render(index);
       scrollTo(0, 0);
     }
-    const toolbar = bar();
-    if (selected) {
-      toolbar.append(button("Change preset", () => {
-        selected = "";
-        refresh();
-      }));
-    }
     if (settings?.homes.length && s.rules.some((r) => r.detector === "location")) {
+      const toolbar = bar();
       toolbar.append(button("Check location", async () => {
         const status = node("span", "Checking…", "sub");
         toolbar.append(status);
@@ -284,22 +275,14 @@ export function contractView(root: HTMLElement, actions: Actions) {
         }
         if (index === current) refresh();
       }));
+      root.append(toolbar);
     }
-    toolbar.append(button("Reset session", reset));
-    root.append(toolbar);
     if (locationStatus) root.append(node("p", locationStatus, "sub"));
     if (s.rules.length) {
       root.append(requirementSummary(s.rules, currentDraw.states, filters, refresh));
     }
     for (const [field, limit] of filters.limits) {
       root.append(node("p", field + " < " + limit.toFixed(4), "sub"));
-    }
-    if (filters.overrides.size || filters.limits.size || filters.nearHome !== undefined) {
-      root.append(button("Clear filters", () => {
-        filters = session();
-        locationStatus = "";
-        refresh();
-      }));
     }
     const stats = (d: Distribution) =>
       d.leaves.length + " eligible · β " + d.beta.toFixed(3) + " · " + d.entropy.toFixed(3) +
@@ -321,9 +304,9 @@ export function contractView(root: HTMLElement, actions: Actions) {
         root.append(button("Edit Contract presets", () => actions.go("#presets")));
       }
     } else {
-      const result = offer(s, preset, filters, offered.get(selected));
+      const result = offer(s, preset, filters, offered);
       const { items, base } = result;
-      offered.set(selected, items.map((i) => i.note.id));
+      offered = items.map((i) => i.note.id);
       root.append(node("h2", selected), node("p", stats(base), "sub"));
       for (const b of base.bounds) {
         root.append(

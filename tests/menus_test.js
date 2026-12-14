@@ -210,8 +210,10 @@ Deno.test("Contract shows only satisfied and unsatisfied lists, with implication
       assert.deepEqual(groups, [["Satisfied requirements", yes], ["Unsatisfied requirements", no]]);
       assert.ok(!root.all.some((el) => el.tag === "select"));
       assert.ok(!find("Outdoors") && !find("Unknown"));
+      assert.ok(!find("Reset session") && !find("Clear filters") && !find("Change preset"));
     };
-    contractView(root, {})(requirementFixture());
+    const index = requirementFixture();
+    contractView(root, {})(index);
     check("None", "None");
     await find("Work").onclick();
     check("Workshop, Tools", "Quiet");
@@ -228,8 +230,10 @@ Deno.test("Contract shows only satisfied and unsatisfied lists, with implication
     await toggle();
     check("Workshop, Tools", "Quiet");
     assert.ok(!find("Choose B"));
-    await find("Change preset").onclick();
+    await toggle();
+    contractView(root, {})(index);
     check("None", "None");
+    assert.ok(find("Choose a preset"));
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -542,7 +546,7 @@ Deno.test("Contract lists recent touches in a table, newest first, before and af
   }
 });
 
-Deno.test("Contract keeps eligible choices when revisiting a preset until a card is chosen", async () => {
+Deno.test("Contract keeps the preset and eligible choices until a new contract", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
@@ -553,20 +557,21 @@ Deno.test("Contract keeps eligible choices when revisiting a preset until a card
     const drew = () => root.all.some((el) => el.textContent?.startsWith("Draw β"));
     const data = fixture();
     data.notes[0].recurring = true;
-    contractView(root, { save: (_, change) => change() })(indexLibrary(data));
+    const index = indexLibrary(data);
+    const render = contractView(root, { save: (_, change) => change() });
+    render(index);
+    assert.ok(!find("Reset session") && !find("Change preset"));
     await click("Strong priority");
     assert.ok(drew() && find("Choose A") && find("Choose B"));
     assert.equal(root.all.filter((el) => el.className === "recurring-mark").length, 1);
     assert.ok(!find("Resample") && find("Excuses for both"));
-    await click("Change preset");
-    await click("Weak priority");
-    assert.ok(drew());
-    await click("Reset session");
-    await click("Strong priority");
+    assert.ok(!find("Reset session") && !find("Change preset") && !find("Weak priority"));
+    render(index);
     assert.ok(!drew() && find("Choose A") && find("Choose B"));
     await click("Choose A");
     await click("New contract");
-    await click("Strong priority");
+    assert.ok(find("Choose a preset"));
+    await click("Weak priority");
     assert.ok(drew());
   } finally {
     globalThis.document = previous;
@@ -676,7 +681,7 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
   }
 });
 
-Deno.test("Live cards count only eligible items and collapse on returning to preset selection", async () => {
+Deno.test("Live cards count only eligible items and collapse on starting a new contract", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
@@ -698,7 +703,8 @@ Deno.test("Live cards count only eligible items and collapse on returning to pre
     const find = (text) => root.all.find((el) => el.textContent === text);
     await find("Strong priority").onclick();
     assert.ok(!find("Live cards · 1"));
-    await find("Change preset").onclick();
+    await find("Set live").onclick();
+    await find("New contract").onclick();
     assert.ok(find("Live cards · 1"));
     assert.ok(!root.children[1].open);
     data.info.lockouts = [{ kind: "note", id: 1, until: Date.now() + 60000 }];
@@ -900,7 +906,7 @@ Deno.test("card details separate a past touch from locking the card or its folde
   }
 });
 
-Deno.test("Contract backdates one choice and only replaces the locked choice across reset", async () => {
+Deno.test("Contract immediately replaces only the locked choice and keeps the lock on reopening", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   const dialog = new Element("dialog");
   dialog.showModal = dialog.close = () => {};
@@ -948,10 +954,10 @@ Deno.test("Contract backdates one choice and only replaces the locked choice acr
     assert.deepEqual(index.data.touches, beforeLock);
     const replacement = data.notes.find((n) => n.title !== a && n.title !== b).title;
     assert.deepEqual(titles(), [a, replacement]);
-    await click(root, "Reset session");
+    contractView(root, {})(index);
     assert.ok(root.all.some((el) => el.textContent === "Temporary lockouts · 1"));
     await click(root, "Strong priority");
-    assert.deepEqual(titles(), [a, replacement]);
+    assert.deepEqual(titles().sort(), [a, replacement].sort());
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
