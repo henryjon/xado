@@ -17,15 +17,26 @@ function folderLibrary() {
   return data;
 }
 
-Deno.test("restore rejects obsolete card and folder schedules but keeps custom fields", () => {
+Deno.test("restore rejects outdated metadata but keeps custom fields and reviews", () => {
   const data = folderLibrary();
   data.notes[0].fields.queue = "User field";
+  data.notes[0].fields.sfld = "Also a user field";
+  data.folders[1].metadata.schedules[0].reviews[0].ivl = 3;
   assert.deepEqual(readBackup(JSON.stringify(data)).data, data);
-  const card = structuredClone(data);
-  card.notes[0].schedules.push({ ...card.notes[0].schedules[0], queue: 0 });
-  assert.throws(() => readBackup(JSON.stringify(card)), /Invalid/);
-  data.folders[1].metadata.schedules[0].queue = -1;
-  assert.throws(() => readBackup(JSON.stringify(data)), /Invalid/);
+  for (
+    const change of [
+      (d) => d.notes[0].sfld = "Old",
+      (d) => d.folders[1].metadata.guid = "old",
+      (d) => d.notes[0].schedules.push({ ...d.notes[0].schedules[0], queue: 0 }),
+      (d) => d.folders[1].metadata.schedules[0].ivl = 0,
+      (d) => d.info.fields.Priority.deck = "Old path",
+      (d) => d.notes[0].ratings.Priority.localNA = true,
+    ]
+  ) {
+    const old = structuredClone(data);
+    change(old);
+    assert.throws(() => readBackup(JSON.stringify(old)), /Invalid/);
+  }
 });
 
 Deno.test("folder metadata stays separate from active notes and supplies scores and touches", () => {

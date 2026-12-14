@@ -244,62 +244,45 @@ export function indexLibrary(data: Library) {
   };
 }
 
-// Temporary cleanup on open, restore and download. Only remove keys on their
-// original records. User fields and individual review entries can share names.
-export function removeObsoleteFields(index: Index): Index {
-  const noteKeys = ["sfld", "mid", "guid", "csum", "mod", "flags", "data", "usn"];
-  const scheduleKeys = [
-    "data",
-    "due",
-    "factor",
-    "lapses",
-    "usn",
-    "flags",
-    "type",
-    "reps",
-    "left",
-    "odue",
-    "ord",
-    "ivl",
-  ];
-  function without<T extends object>(row: T, keys: string[]): T {
-    if (!keys.some((key) => Object.hasOwn(row, key))) return row;
-    const copy = { ...row };
-    for (const key of keys) Reflect.deleteProperty(copy, key);
-    return copy;
+// Only external copies need the strict record shape check. Custom fields and
+// review details can have arbitrary keys, including names used by older apps.
+const itemKeys = new Set([
+  "id",
+  "schedules",
+  "title",
+  "body",
+  "fields",
+  "tags",
+  "recurring",
+  "live",
+  "touches",
+  "ratings",
+]);
+const scheduleKeys = new Set(["folderId", "originalFolderId", "template", "mod", "reviews"]);
+const fieldKeys = new Set(["question", "selected_is_lower", "time_dependent"]);
+
+export function readLibrary(data: Library): Index {
+  const index = indexLibrary(data);
+  for (const field of Object.values(data.info.fields)) {
+    check(Object.keys(field).every((key) => fieldKeys.has(key)));
   }
-  function cleanValues<T extends object>(rows: Record<string, T>, key: string) {
-    if (!Object.values(rows).some((row) => Object.hasOwn(row, key))) return rows;
-    return Object.fromEntries(
-      Object.entries(rows).map(([field, row]) => [field, without(row, [key])]),
+  for (const item of index.sources.values()) {
+    check(
+      Object.keys(item).every((key) =>
+        itemKeys.has(key) ||
+        (key === "states" && index.folderSources.has(item.id))
+      ),
     );
+    for (const s of item.schedules) check(Object.keys(s).every((key) => scheduleKeys.has(key)));
+    for (const rating of Object.values(item.ratings)) {
+      check(Object.keys(rating).every((key) => key === "source" || key === "atExport"));
+    }
   }
-  const { data } = index;
-  const fields = cleanValues(data.info.fields, "deck");
-  const info = fields === data.info.fields ? data.info : { ...data.info, fields };
-  let changed = info !== data.info;
-  function clean<T extends Note>(note: T): T {
-    const row = without(note, noteKeys);
-    const ratings = cleanValues(note.ratings, "localNA");
-    const schedules = note.schedules.map((s) => without(s, scheduleKeys));
-    if (
-      row === note && ratings === note.ratings &&
-      schedules.every((s, j) => s === note.schedules[j])
-    ) return note;
-    changed = true;
-    return { ...row, schedules, ratings };
-  }
-  const notes = data.notes.map(clean);
-  const folders = data.folders.map((folder) => {
-    if (!folder.metadata) return folder;
-    const metadata = clean(folder.metadata);
-    return metadata === folder.metadata ? folder : { ...folder, metadata };
-  });
-  return changed ? indexLibrary({ ...data, info, notes, folders }) : index;
+  return index;
 }
 
 export function readBackup(text: string): Index {
-  return removeObsoleteFields(indexLibrary(JSON.parse(text)));
+  return readLibrary(JSON.parse(text));
 }
 
 export function updateParameters(library: Index, id: number, parameters: Parameters): Index {
@@ -328,8 +311,6 @@ export interface Link {
   secret: string;
   revision: number;
   pending: boolean;
-  // Cleanup alone can yield to newer edits on another device.
-  cleanup?: boolean;
   checked: number;
 }
 
@@ -379,11 +360,8 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
         try {
           const records = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
           const { format, ...details } = info.result[0];
-          local.library = indexLibrary({ ...records, format, info: details } as Library);
-          const cleaned = removeObsoleteFields(local.library);
-          if (cleaned === local.library) return resolve(local);
-          const link = local.link && { ...local.link, cleanup: true };
-          resolve(writeLocal(db, local, cleaned, link));
+          const library = indexLibrary({ ...records, format, info: details } as Library);
+          resolve({ ...local, library });
         } catch (error) {
           reject(error);
         }
