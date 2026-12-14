@@ -1,3 +1,4 @@
+import { upgradeDatabase, upgradeSnapshot } from "./upgrade.ts";
 import { checkParameters, decayShapes, parameterLayout } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
 import { checkHistory } from "./history.ts";
@@ -7,14 +8,14 @@ import type { Historical, Lockout, Settings } from "./rules.ts";
 import { buildTree } from "./tree.ts";
 
 export interface Schedule {
-  did: number;
-  odid: number;
+  folderId: number;
+  originalFolderId: number;
   template: string;
   mod: number;
   queue: number;
   reviews: { id: number }[];
 }
-export interface Deck {
+export interface Folder {
   id: number;
   name: string;
   parentId: number | null;
@@ -30,12 +31,10 @@ export interface Rating {
 
 export interface Note {
   id: number;
-  // The first schedule sets the active folder and suspension. Older Anki
-  // notes may have additional templates with their own review histories.
+  // The first schedule sets the active folder and suspension.
   schedules: Schedule[];
   title: string;
   body?: string;
-  typeName: string;
   fields: Record<string, string>;
   tags: string[];
   recurring: boolean;
@@ -48,7 +47,7 @@ export interface Fit {
   nid: number;
   field: string;
   state: {
-    deck?: string;
+    folder?: string;
     shared_freshness_tournament?: string;
     covariance_by_parameter?: Record<string, Record<string, number>>;
     baseline_mean: number;
@@ -65,7 +64,7 @@ export interface FolderMetadata extends Note {
   states: Fit[];
 }
 
-export const currentFormat = "xado-cards-v9";
+export const currentFormat = "xado-cards-v10";
 export interface Library extends HistoryData {
   format: typeof currentFormat;
   info: {
@@ -86,11 +85,11 @@ export interface Library extends HistoryData {
     models?: Record<string, { draw: number; loss: number; count: number; at: number }>;
   };
   notes: Note[];
-  decks: Deck[];
+  folders: Folder[];
   states: Fit[];
 }
 
-const tables = ["notes", "decks", "states", "touches", "comparisons"] as const;
+const tables = ["notes", "folders", "states", "touches", "comparisons"] as const;
 
 function check(condition: unknown): asserts condition {
   if (!condition) throw new Error("Invalid or incomplete xado backup.");
@@ -103,84 +102,17 @@ function validId(value: number) {
 function checkLockouts(entries: Lockout[]) {
   check(
     Array.isArray(entries) &&
-      entries.every((x) => ["note", "deck"].includes(x.kind) && validId(x.id) && validId(x.until)),
+      entries.every((x) =>
+        ["note", "folder"].includes(x.kind) && validId(x.id) && validId(x.until)
+      ),
   );
 }
 
-// Temporary v8 conversion. Never change the input rows before the entire
-// library has been converted, validated and committed in one transaction.
-type PreviousLibrary = Omit<Library, "format"> & { format: "xado-cards-v8" };
-export class MigrationError extends Error {}
-
-function migrateLockouts(data: PreviousLibrary): Library {
-  const now = Date.now();
-  const locks = new Map<string, Lockout>();
-  function keep(entry: Lockout) {
-    const key = entry.kind + "/" + entry.id;
-    if (entry.until > now && entry.until > (locks.get(key)?.until ?? 0)) locks.set(key, entry);
-  }
-  if (data.info.lockouts !== undefined) {
-    checkLockouts(data.info.lockouts);
-    for (const entry of data.info.lockouts) keep(entry);
-  }
-  function convert<T extends Note>(note: T, kind: Lockout["kind"], id: number): T {
-    if (!Object.hasOwn(note.fields, "ShowAfter")) return note;
-    const { ShowAfter, ...fields } = note.fields;
-    const value = ShowAfter.trim();
-    if (value) {
-      // Date-only values used local midnight. Explicit offsets remain absolute.
-      const day = value.slice(0, 10);
-      const until = Date.parse(value.length === 10 ? day + "T00:00:00" : value.replace(" ", "T"));
-      if (
-        !/^\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?)?$/.test(
-          value,
-        ) ||
-        !Number.isFinite(until) || !Number.isFinite(Date.parse(day)) ||
-        new Date(day).toISOString().slice(0, 10) !== day
-      ) {
-        throw new MigrationError(
-          "Invalid ShowAfter date for " + kind + " " + id + ". Your local data is unchanged.",
-        );
-      }
-      keep({ kind, id, until });
-    }
-    return { ...note, fields };
-  }
-  const notes = data.notes.map((note) => convert(note, "note", note.id));
-  const decks = data.decks.map((deck) =>
-    deck.metadata ? { ...deck, metadata: convert(deck.metadata, "deck", deck.id) } : deck
-  );
-  const info = { ...data.info };
-  if (locks.size || info.lockouts) {
-    info.lockouts = [...locks.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.id - b.id);
-  }
-  return { ...data, format: currentFormat, info, notes, decks };
-}
-
-function homeDeck(schedule: Schedule, decks: Map<number, Deck>, root: string) {
-  const original = decks.get(schedule.odid);
+function homeFolder(schedule: Schedule, folders: Map<number, Folder>, root: string) {
+  const original = folders.get(schedule.originalFolderId);
   return original && (original.name === root || original.name.startsWith(root + "::"))
     ? original.id
-    : schedule.did;
-}
-
-// Existing libraries can still carry the old tag. Normalize cards on all
-// read paths (local, backup and sync) without changing the original snapshot.
-function normalizeLive(data: Library): Library {
-  let notes: Note[] | undefined;
-  for (const [i, note] of data.notes.entries()) {
-    check(note.live === undefined || typeof note.live === "boolean");
-    check(Array.isArray(note.tags));
-    const tagged = note.tags.some((tag) => tag.toLowerCase() === "live");
-    if (!tagged && note.live !== undefined) continue;
-    notes ??= data.notes.slice();
-    notes[i] = {
-      ...note,
-      live: note.live ?? tagged,
-      tags: tagged ? note.tags.filter((tag) => !/^live$/i.test(tag)) : note.tags,
-    };
-  }
-  return notes ? { ...data, notes } : data;
+    : schedule.folderId;
 }
 
 function validate(data: Library) {
@@ -192,17 +124,15 @@ function validate(data: Library) {
   check(typeof data.info.profile === "string" && Number.isFinite(Date.parse(data.info.created)));
   check(tables.every((name) => Array.isArray(data[name])));
   check(data.notes.length === data.info.count);
-  data = normalizeLive(data);
   const history = checkHistory(data);
   const notes = new Map(data.notes.map((n) => [n.id, n]));
-  const decks = new Map(data.decks.map((d) => [d.id, d]));
+  const folders = new Map(data.folders.map((d) => [d.id, d]));
   const fits = new Map(data.states.map((s) => [s.id, s]));
   check(
     notes.size === data.notes.length &&
-      decks.size === data.decks.length && fits.size === data.states.length,
+      folders.size === data.folders.length && fits.size === data.states.length,
   );
   const names = Object.keys(data.info.fields);
-  const naFields = new Set(names.map((name) => "na::" + name.toLowerCase()));
   check(names.length > 0);
   if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
   check(data.info.theme === undefined || data.info.theme === "light" || data.info.theme === "dark");
@@ -228,18 +158,20 @@ function validate(data: Library) {
     checkSettings({ rules: [], presets: [], homes: [], historical: data.info.retired }, names);
   }
   const sources = new Map(notes);
-  const folderSources = new Map<number, Deck>();
+  const folderSources = new Map<number, Folder>();
   for (const state of fits.values()) check(notes.has(state.nid));
-  for (const d of decks.values()) {
+  for (const d of folders.values()) {
     check(
-      validId(d.id) && typeof d.name === "string" && (d.parentId === null || decks.has(d.parentId)),
+      validId(d.id) && typeof d.name === "string" &&
+        (d.parentId === null || folders.has(d.parentId)),
     );
     check(checkParameters(d, names, data.info.root));
     const meta = d.metadata;
     if (meta === undefined) continue;
     check(!sources.has(meta.id));
     check(
-      meta.schedules.length === 1 && homeDeck(meta.schedules[0], decks, data.info.root) === d.id,
+      meta.schedules.length === 1 &&
+        homeFolder(meta.schedules[0], folders, data.info.root) === d.id,
     );
     sources.set(meta.id, meta);
     folderSources.set(meta.id, d);
@@ -249,27 +181,22 @@ function validate(data: Library) {
       fits.set(state.id, state);
     }
   }
-  check(sources.size > 0 || data.decks.some((d) => d.name === data.info.root));
+  check(sources.size > 0 || data.folders.some((d) => d.name === data.info.root));
   for (const n of sources.values()) {
     check(!("scheduling" in n) && Array.isArray(n.schedules) && n.schedules.length > 0);
     for (const s of n.schedules) {
       check(
-        !("id" in s) && !("nid" in s) && decks.has(s.did) && (s.odid === 0 || decks.has(s.odid)),
+        !("id" in s) && !("nid" in s) && folders.has(s.folderId) &&
+          (s.originalFolderId === 0 || folders.has(s.originalFolderId)),
       );
       check(typeof s.template === "string" && Number.isFinite(s.mod) && Array.isArray(s.reviews));
       check(s.reviews.every((review) => validId(review.id) && !("cid" in review)));
     }
-    check(validId(n.id) && typeof n.title === "string" && typeof n.typeName === "string");
+    check(validId(n.id) && typeof n.title === "string");
     check(n.body === undefined || typeof n.body === "string");
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
     check(typeof n.recurring === "boolean");
-    const folder = folderSources.has(n.id);
-    for (const tag of n.tags) {
-      const key = tag.toLowerCase();
-      check(key !== "rec" && !naFields.has(key));
-      check(folder ? key !== "allrec" && key !== "allrec::priority" : key !== "rep");
-    }
-    check(!Object.hasOwn(n.fields, "ShowAfter"));
+    check(typeof n.live === "boolean" || (folderSources.has(n.id) && n.live === undefined));
     check(
       Object.values(n.fields).every((v) => typeof v === "string") &&
         typeof n.fields.Title === "string",
@@ -300,44 +227,43 @@ function validate(data: Library) {
       );
     }
   }
-  return { notes, decks, fits, sources, folderSources, ...history, data };
+  return { notes, folders, fits, sources, folderSources, ...history, data };
 }
 
 export type Index = ReturnType<typeof indexLibrary>;
 
-export function indexLibrary(data: Library | PreviousLibrary) {
-  const index = validate(data?.format === "xado-cards-v8" ? migrateLockouts(data) : data);
+export function indexLibrary(data: Library) {
+  const index = validate(data);
   const tree = buildTree(index);
   const layouts = new Map(
     Object.keys(index.data.info.fields).map(
-      (field) => [field, parameterLayout(tree.root, index.decks, field)],
+      (field) => [field, parameterLayout(tree.root, index.folders, field)],
     ),
   );
   return {
     ...index,
     tree,
     layouts,
-    decayShapes: decayShapes(layouts.get("Priority"), tree, index.decks, index.fits),
+    decayShapes: decayShapes(layouts.get("Priority"), tree, index.folders, index.fits),
   };
 }
 
 export function readBackup(text: string): Index {
-  return indexLibrary(JSON.parse(text));
+  return indexLibrary(upgradeSnapshot(JSON.parse(text)));
 }
 
 export function updateParameters(library: Index, id: number, parameters: Parameters): Index {
-  const deck = library.decks.get(id);
-  if (!deck || deck.name === library.data.info.root) {
+  const folder = library.folders.get(id);
+  if (!folder || folder.name === library.data.info.root) {
     throw new Error("Cannot change the root tournament.");
   }
   return indexLibrary({
     ...library.data,
-    decks: library.data.decks.map((d) => d.id === id ? { ...d, parameters } : d),
+    folders: library.data.folders.map((d) => d.id === id ? { ...d, parameters } : d),
   });
 }
 
-// Port of get_continuous_field.state_mean. Use the source note's touches
-// for inherited scores. Untouched notes always use the seven-day estimate.
+// Inherited scores use the source's touches. Untouched items use a seven-day estimate.
 export function score(fit: Fit, source: Note, now: number): number {
   const state = fit.state;
   if (state.freshness_independent) return state.baseline_mean;
@@ -361,17 +287,18 @@ export interface Local {
   library: Index | null;
   link: Link | null;
   stamp: string;
-  // Diff against the actual rows on disk on the first save after conversion.
-  storedData?: Library | PreviousLibrary;
 }
 
 const stores = ["sync", "info", ...tables];
 
 export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("xado-cards", 9);
+    const req = indexedDB.open("xado-cards", 10);
     req.onupgradeneeded = (event) => {
-      // Only initialise new installations. Leave unsupported databases untouched.
+      if (event.oldVersion === 9) {
+        upgradeDatabase(req.transaction!, validate);
+        return;
+      }
       if (event.oldVersion !== 0) {
         req.transaction!.abort();
         reject(new DOMException("Unsupported xado database version.", "VersionError"));
@@ -406,13 +333,8 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
         try {
           const records = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
           const { format, ...details } = info.result[0];
-          const data = { ...records, format, info: details } as Library | PreviousLibrary;
-          local.library = indexLibrary(data);
-          if (local.library.data !== data) local.storedData = data;
-          if (format !== currentFormat) {
-            const link = local.link && { ...local.link, upgrade: true };
-            resolve(writeLocal(db, local, local.library, link));
-          } else resolve(local);
+          const library = indexLibrary({ ...records, format, info: details } as Library);
+          resolve({ ...local, library });
         } catch (error) {
           reject(error);
         }
@@ -431,7 +353,7 @@ export function writeLocal(
   link: Link | null,
 ): Promise<Local> {
   return new Promise((resolve, reject) => {
-    const changed = library !== previous.library || !!previous.storedData;
+    const changed = library !== previous.library;
     const tx = db.transaction(changed ? stores : ["sync"], "readwrite");
     const sync = tx.objectStore("sync");
     const read = sync.get("current");
@@ -448,7 +370,7 @@ export function writeLocal(
       if (!changed) return;
       // All editor operations replace immutable records. Diff by ID to avoid
       // rewriting thousands of history rows for a single touch or answer.
-      const before = previous.storedData ?? previous.library?.data;
+      const before = previous.library?.data;
       const info = tx.objectStore("info");
       if (!library || library.data.info !== before?.info) {
         info.clear();

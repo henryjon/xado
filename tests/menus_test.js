@@ -6,7 +6,7 @@ import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { setRecurring } from "../dist/editor.js";
 import { markRecurring, webLink } from "../dist/ui.js";
-import { fixture, fixtureDeck } from "./fixture.js";
+import { fixture, fixtureFolder } from "./fixture.js";
 
 Deno.test("Home links to Browse, Data and Settings with All cards in the navigation bar", async () => {
   const html = await Deno.readTextFile("dist/index.html");
@@ -60,26 +60,26 @@ Deno.test("∞ respects All recurring but never copies a Uniform folder’s swit
   try {
     const data = fixture();
     data.notes[0].recurring = true;
-    Object.assign(data.notes[1].schedules[0], { did: 1, odid: 2 });
+    Object.assign(data.notes[1].schedules[0], { folderId: 1, originalFolderId: 2 });
     const original = structuredClone(data.notes);
     let index = indexLibrary(data);
     const set = (changes) => {
-      index = updateParameters(index, 2, { ...index.decks.get(2).parameters, ...changes });
+      index = updateParameters(index, 2, { ...index.folders.get(2).parameters, ...changes });
     };
     const mark = (note) => markRecurring(new Element("button"), index, note).children[0];
-    const folder = () => mark(index.decks.get(2).metadata);
+    const folder = () => mark(index.folders.get(2).metadata);
     const card = (id) => mark(index.notes.get(id));
     assert.equal(card(1).textContent, "∞");
     assert.equal(card(1)["aria-label"], "Recurring");
     assert.equal(card(2), undefined);
     set({ branch: "recursive", allRecurring: true });
-    index = setRecurring(index, index.decks.get(2), false);
+    index = setRecurring(index, index.folders.get(2), false);
     assert.equal(folder(), undefined);
     assert.equal(card(2).textContent, "∞");
     set({ branch: "one" });
     assert.equal(card(1).textContent, "∞");
     assert.equal(card(2), undefined);
-    index = setRecurring(index, index.decks.get(2), true);
+    index = setRecurring(index, index.folders.get(2), true);
     assert.equal(folder().textContent, "∞");
     assert.equal(card(1).textContent, "∞");
     assert.equal(card(2), undefined);
@@ -98,26 +98,26 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
     const data = fixture();
-    data.decks.push(
-      fixtureDeck(3, 2, "xado::Child::Group"),
-      fixtureDeck(4, 3, "xado::Child::Group::Nested"),
+    data.folders.push(
+      fixtureFolder(3, 2, "xado::Child::Group"),
+      fixtureFolder(4, 3, "xado::Child::Group::Nested"),
     );
-    data.notes[0].schedules[0].did = 3;
-    data.notes[1].schedules[0].did = 4;
+    data.notes[0].schedules[0].folderId = 3;
+    data.notes[1].schedules[0].folderId = 4;
     let index = indexLibrary(data);
     for (const [id, branch] of [[2, "recursive"], [3, "one"], [4, "recursive"]]) {
-      const settings = index.decks.get(id).parameters;
+      const settings = index.folders.get(id).parameters;
       index = updateParameters(index, id, { ...settings, branch, allRecurring: true });
-      index = setRecurring(index, index.decks.get(id), false);
+      index = setRecurring(index, index.folders.get(id), false);
     }
     const marked = (note) => markRecurring(new Element("span"), index, note).children.length;
-    const folder = (id) => index.decks.get(id).metadata;
+    const folder = (id) => index.folders.get(id).metadata;
     assert.equal(marked(folder(2)), 0);
     assert.equal(marked(folder(3)), 1);
     assert.equal(marked(folder(4)), 0);
     assert.equal(marked(index.notes.get(1)), 0);
     assert.equal(marked(index.notes.get(2)), 0);
-    index = setRecurring(index, index.decks.get(4), true);
+    index = setRecurring(index, index.folders.get(4), true);
     assert.equal(marked(folder(4)), 1);
     assert.equal(marked(index.notes.get(2)), 0);
     const root = new Element("section");
@@ -176,7 +176,7 @@ function requirementFixture() {
       name,
       description: "",
       tags: [name],
-      decks: [],
+      folders: [],
       outside: false,
       detector: "manual",
       implies: name === "Workshop" ? ["Tools", "Quiet"] : [],
@@ -288,7 +288,7 @@ Deno.test("tables follow the last Contract's filters and preset only for the sam
         name: "Tools",
         description: "",
         tags: ["tools"],
-        decks: [],
+        folders: [],
         outside: false,
         detector: "manual",
         implies: [],
@@ -507,7 +507,7 @@ Deno.test("Contract lists recent touches in a table, newest first, before and af
     const render = contractView(root, {});
     render(indexLibrary(data));
     assert.ok(root.all.some((el) => el.textContent === "No recent touches."));
-    data.notes[1].schedules[0].did = 1;
+    data.notes[1].schedules[0].folderId = 1;
     const earlier = add(1, 47, "First");
     const latest = add(2, 1, "Latest");
     const repeated = add(1, 2, "Again");
@@ -724,22 +724,22 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
   Date.now = () => now;
   try {
     const data = fixture();
-    data.decks.push(
-      fixtureDeck(3, 2, "xado::Child::Inside"),
-      fixtureDeck(4, 1, "xado::Other"),
+    data.folders.push(
+      fixtureFolder(3, 2, "xado::Child::Inside"),
+      fixtureFolder(4, 1, "xado::Other"),
     );
     const [first, second] = data.notes;
     first.live = second.live = true;
     first.title = "Filtered";
     second.title = "Outside";
-    Object.assign(first.schedules[0], { did: 4, odid: 3 });
-    second.schedules[0].did = 4;
+    Object.assign(first.schedules[0], { folderId: 4, originalFolderId: 3 });
+    second.schedules[0].folderId = 4;
     data.info.lockouts = [
       { kind: "note", id: 1, until: start + 3000 },
-      { kind: "deck", id: 3, until: start + 1000 },
-      { kind: "deck", id: 2, until: start + 4000 },
-      { kind: "deck", id: 1, until: start + 500 },
-      { kind: "deck", id: 4, until: start + 2000 },
+      { kind: "folder", id: 3, until: start + 1000 },
+      { kind: "folder", id: 2, until: start + 4000 },
+      { kind: "folder", id: 1, until: start + 500 },
+      { kind: "folder", id: 4, until: start + 2000 },
       { kind: "note", id: 2, until: start },
     ];
     const index = indexLibrary(data);
@@ -787,7 +787,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   try {
     const data = fixture();
-    data.decks.push(fixtureDeck(3, 2, "xado::Child::inbox"));
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::inbox"));
     let index = indexLibrary(data);
     const changes = [];
     const actions = {
@@ -808,14 +808,14 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     assert.equal(find("select").value, "inbox");
     await dialog.all.find((el) => el.textContent === "Cancel").onclick();
     assert.equal(changes.length, 0);
-    assert.equal(index.decks.size, 3);
+    assert.equal(index.folders.size, 3);
 
     edit(index, actions);
     find("input").value = "Another destination";
     find("select").value = "2";
     await submit();
-    assert.equal(changes[0].next.decks.size, 3);
-    assert.equal(changes[0].next.data.notes.at(-1).schedules[0].did, 2);
+    assert.equal(changes[0].next.folders.size, 3);
+    assert.equal(changes[0].next.data.notes.at(-1).schedules[0].folderId, 2);
 
     index = changes[0].next;
     edit(index, actions);
@@ -836,12 +836,12 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     find("textarea").value = "Details";
     await submit();
     index = changes[2].next;
-    assert.equal(index.decks.size, 4);
+    assert.equal(index.folders.size, 4);
     assert.equal(index.tree.byId.get(inbox.id).cards.length, 2);
     assert.equal(index.data.notes.at(-1).body, "Details");
-    edit(index, actions, index.decks.get(2));
+    edit(index, actions, index.folders.get(2));
     assert.equal(find("select").value, "2");
-    edit(index, actions, index.decks.get(inbox.id), inbox.cards[0]);
+    edit(index, actions, index.folders.get(inbox.id), inbox.cards[0]);
     assert.equal(live().checked, true);
     live().checked = false;
     await submit();
@@ -950,12 +950,12 @@ Deno.test("card details separate a past touch from locking the card or its folde
     assert.ok(at >= start - 1800000 && at <= Date.now() - 1800000);
     assert.equal(index.data.info.lockouts, undefined);
     const touches = index.data.touches;
-    for (const [kind, id] of [["note", 1], ["deck", 2]]) {
+    for (const [kind, id] of [["note", 1], ["folder", 2]]) {
       await open("Lockout");
       const scope = field("select");
       assert.equal(scope.value, "note");
       assert.deepEqual(scope.children.map((o) => o.value), ["note", "2"]);
-      if (kind === "deck") scope.value = "2";
+      if (kind === "folder") scope.value = "2";
       field("input").value = "2h";
       await submit();
       const entry = index.data.info.lockouts.at(-1);
@@ -1034,16 +1034,16 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   try {
     const data = fixture();
-    data.decks.push(fixtureDeck(3, 2, "xado::Child::Inside"));
-    data.notes[1].schedules[0].did = 3;
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+    data.notes[1].schedules[0].folderId = 3;
     const index = indexLibrary(data);
-    const deck = index.decks.get(3);
+    const folder = index.folders.get(3);
     const options = () =>
       dialog.all.filter((el) => el.tag === "option").map((el) => [
         el.value,
         el.textContent,
       ]);
-    edit(index, {}, deck, index.notes.get(2));
+    edit(index, {}, folder, index.notes.get(2));
     assert.deepEqual(options(), [["1", "No folder"], ["2", "Child"], ["3", "Child::Inside"]]);
     const actions = cardActions(index, {}, index.notes.get(2));
     await actions.children.find((b) => b.textContent === "Lockout").onclick();
@@ -1072,14 +1072,14 @@ Deno.test("Editing Recurring only refits an item that controls its own Priority"
       },
     };
     const change = async (branch, allRecurring, enabled) => {
-      const settings = index.decks.get(2).parameters;
+      const settings = index.folders.get(2).parameters;
       index = updateParameters(index, 2, { ...settings, branch, allRecurring });
-      index = setRecurring(index, index.decks.get(2), false);
-      edit(index, actions, index.decks.get(2), index.notes.get(1));
+      index = setRecurring(index, index.folders.get(2), false);
+      edit(index, actions, index.folders.get(2), index.notes.get(1));
       dialog.all.find((el) => el.role === "switch").checked = enabled;
       await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
       assert.equal(index.notes.get(1).recurring, enabled);
-      assert.equal(index.decks.get(2).metadata.recurring, false);
+      assert.equal(index.folders.get(2).metadata.recurring, false);
     };
     await change("one", false, true);
     await change("recursive", true, false);
@@ -1103,8 +1103,8 @@ Deno.test("Edit folder hides Recurring with Branch off and retains the saved cho
     const submit = () =>
       dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     const open = (branch) => {
-      index = updateParameters(index, 2, { ...index.decks.get(2).parameters, branch });
-      edit(index, actions, index.decks.get(2), undefined, true);
+      index = updateParameters(index, 2, { ...index.folders.get(2).parameters, branch });
+      edit(index, actions, index.folders.get(2), undefined, true);
     };
     open("one");
     recurring().checked = true;
@@ -1113,9 +1113,9 @@ Deno.test("Edit folder hides Recurring with Branch off and retains the saved cho
     assert.equal(recurring(), undefined);
     dialog.all.find((el) => el.tag === "textarea").value = "Changed notes";
     await submit();
-    assert.equal(index.decks.get(2).metadata.body, "Changed notes");
-    assert.equal(index.decks.get(2).metadata.recurring, true);
-    edit(index, actions, index.decks.get(2), index.notes.get(1));
+    assert.equal(index.folders.get(2).metadata.body, "Changed notes");
+    assert.equal(index.folders.get(2).metadata.recurring, true);
+    edit(index, actions, index.folders.get(2), index.notes.get(1));
     assert.ok(recurring());
     open("recursive");
     assert.equal(recurring().checked, true);
@@ -1132,17 +1132,17 @@ Deno.test("Edit folder confirms the full branch count and cancellation makes no 
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   try {
     const data = fixture();
-    data.decks.push(fixtureDeck(3, 2, "xado::Child::Inside"));
-    data.notes[1].schedules[0].did = 3;
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+    data.notes[1].schedules[0].folderId = 3;
     const index = indexLibrary(data);
     const changes = [];
     const actions = { save: (_, apply, fields) => changes.push({ next: apply(), fields }) };
     const remove = () => dialog.all.find((el) => el.textContent === "Delete folder");
-    edit(index, actions, index.decks.get(1), undefined, true);
+    edit(index, actions, index.folders.get(1), undefined, true);
     assert.ok(!dialog.open);
     assert.equal(remove(), undefined);
     dialog.close();
-    edit(index, actions, index.decks.get(2), undefined, true);
+    edit(index, actions, index.folders.get(2), undefined, true);
     const fields = dialog.all.find((el) => el.tag === "fieldset");
     remove().closest = () => fields;
     let prompt;
@@ -1160,7 +1160,7 @@ Deno.test("Edit folder confirms the full branch count and cancellation makes no 
     assert.ok(!dialog.open);
     assert.equal(changes.length, 1);
     assert.deepEqual(changes[0].fields, ["Priority"]);
-    assert.deepEqual([...changes[0].next.decks.keys()], [1]);
+    assert.deepEqual([...changes[0].next.folders.keys()], [1]);
   } finally {
     globalThis.document = previous;
     globalThis.confirm = confirm;
@@ -1182,7 +1182,7 @@ Deno.test("each settings page shows only its own editor and never offers a file 
         name: "Rule A",
         description: "",
         tags: ["sample"],
-        decks: [],
+        folders: [],
         outside: false,
         detector: "manual",
         implies: [],

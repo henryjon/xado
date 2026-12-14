@@ -103,17 +103,19 @@ function addCapture(index: Index, item: Capture) {
   const domain = url.host.replace(/^www\./, "");
   const video = /(^|\.)youtube\.com$/.test(url.hostname) || url.hostname === "youtu.be";
   const path = video ? ["link", "video", "inbox"] : ["link", "inbox"];
-  let deck = index.decks.get(index.tree.root.id)!;
+  let folder = index.folders.get(index.tree.root.id)!;
   for (const part of path) {
-    const child = index.tree.byId.get(deck.id)!.children.find((f) => f.name.toLowerCase() === part);
-    if (child) deck = index.decks.get(child.id)!;
+    const child = index.tree.byId.get(folder.id)!.children.find((f) =>
+      f.name.toLowerCase() === part
+    );
+    if (child) folder = index.folders.get(child.id)!;
     else {
-      index = addFolder(index, deck, part);
-      deck = index.data.decks.at(-1)!;
+      index = addFolder(index, folder, part);
+      folder = index.data.folders.at(-1)!;
     }
   }
   return editCard(index, undefined, {
-    deck: deck.id,
+    folder: folder.id,
     title: item.title,
     url: item.url,
     domain,

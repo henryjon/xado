@@ -1,4 +1,4 @@
-import type { Deck, Index, Note } from "./storage.ts";
+import type { Folder, Index, Note } from "./storage.ts";
 import {
   addFolder,
   deleteCard,
@@ -60,13 +60,13 @@ function deleteCardButton(index: Index, actions: Actions, note: Note) {
   return remove;
 }
 
-function deleteFolderButton(index: Index, actions: Actions, deck: Deck) {
+function deleteFolderButton(index: Index, actions: Actions, folder: Folder) {
   const remove = button("Delete folder", async () => {
-    const plan = planFolderDeletion(index, deck.id);
+    const plan = planFolderDeletion(index, folder.id);
     const count = (n: number, name: string) =>
       n.toLocaleString() + " " + name + (n === 1 ? "" : "s");
     const lines = [
-      "Delete “" + folderLabel(index, deck) + "” and all its contents?",
+      "Delete “" + folderLabel(index, folder) + "” and all its contents?",
       "This includes " + count(plan.cardCount, "card") + " and " +
       count(plan.subfolderCount, "subfolder") + " in total.",
       "Touches and comparisons will remain. The deletion syncs to linked devices and cannot be undone.",
@@ -96,11 +96,11 @@ function deleteFolderButton(index: Index, actions: Actions, deck: Deck) {
   return remove;
 }
 
-function folderPicker(index: Index, selected?: Deck) {
-  const decks = index.data.decks.filter((d) => index.tree.byId.has(d.id)).sort((a, b) =>
+function folderPicker(index: Index, selected?: Folder) {
+  const folders = index.data.folders.filter((d) => index.tree.byId.has(d.id)).sort((a, b) =>
     a.name.localeCompare(b.name)
   );
-  const options = decks.map((d): [number, string] => [d.id, folderLabel(index, d)]);
+  const options = folders.map((d): [number, string] => [d.id, folderLabel(index, d)]);
   if (selected) return select(options, selected.id);
   const inbox = index.tree.root.children.find((child) => child.name.toLowerCase() === "inbox");
   if (inbox) return select(options, inbox.id);
@@ -110,15 +110,19 @@ function folderPicker(index: Index, selected?: Deck) {
 export function edit(
   index: Index,
   actions: Actions,
-  selected?: Deck,
+  selected?: Folder,
   existing?: Note,
-  folder = false,
+  isFolder = false,
 ) {
   const capture = !selected;
-  const deck = selected ?? index.decks.get(index.tree.root.id)!;
-  if (folder && deck.id === index.tree.root.id) return;
-  const note = folder ? deck.metadata : existing;
-  const shownTitle = note ? itemTitle(index, note) : folder ? deck.name.split("::").at(-1)! : "";
+  const folder = selected ?? index.folders.get(index.tree.root.id)!;
+  if (isFolder && folder.id === index.tree.root.id) return;
+  const note = isFolder ? folder.metadata : existing;
+  const shownTitle = note
+    ? itemTitle(index, note)
+    : isFolder
+    ? folder.name.split("::").at(-1)!
+    : "";
   const title = input(shownTitle);
   title.required = true;
   if (capture) {
@@ -128,13 +132,11 @@ export function edit(
   const notes = area(note?.body || note?.fields.Notes || "");
   const url = input(note?.fields.Url);
   const domain = input(note?.fields.Domain);
-  const tags = input(
-    note?.tags.filter((t) => !folder || !/^rep$|^rec::priority$/i.test(t)).join(" "),
-  );
-  const recurring = !folder || modeFor(deck, "Priority")
+  const tags = input(note?.tags.join(" "));
+  const recurring = !isFolder || modeFor(folder, "Priority")
     ? switchControl("Recurring", !!note?.recurring)
     : undefined;
-  const live = folder ? undefined : switchControl("Live", !!note?.live);
+  const live = isFolder ? undefined : switchControl("Live", !!note?.live);
   const suspended = toggle("Suspend in Contract", existing?.schedules[0].queue === -1);
   const destination = folderPicker(index, selected);
   const metadata = [
@@ -153,15 +155,15 @@ export function edit(
     );
   } else {
     controls.push(...metadata);
-    if (!folder) controls.push(label("Folder", destination), suspended.control);
+    if (!isFolder) controls.push(label("Folder", destination), suspended.control);
   }
   const remove = existing
     ? deleteCardButton(index, actions, existing)
-    : folder
-    ? deleteFolderButton(index, actions, deck)
+    : isFolder
+    ? deleteFolderButton(index, actions, folder)
     : undefined;
   modal(
-    folder ? "Edit folder details" : existing ? "Edit card" : "New card",
+    isFolder ? "Edit folder details" : existing ? "Edit card" : "New card",
     controls,
     () => {
       const data = {
@@ -173,29 +175,30 @@ export function edit(
         recurring: recurring?.el.checked ?? note?.recurring ?? false,
         live: live?.el.checked,
         suspended: suspended.el.checked,
-        deck: Number(destination.value),
+        folder: Number(destination.value),
       };
-      const fields = !note || data.deck !== deck.id
+      const fields = !note || data.folder !== folder.id
         ? Object.keys(index.data.info.fields)
-        : data.recurring !== note.recurring && itemRecurrence(index, deck, existing).affectsPriority
+        : data.recurring !== note.recurring &&
+            itemRecurrence(index, folder, existing).affectsPriority
         ? ["Priority"]
         : [];
       return actions.save(index, () => {
         // Create a missing inbox and its first card in the same local transaction.
         if (destination.value === "inbox") {
-          const next = addFolder(index, deck, "inbox");
-          return editCard(next, undefined, { ...data, deck: next.data.decks.at(-1)!.id });
+          const next = addFolder(index, folder, "inbox");
+          return editCard(next, undefined, { ...data, folder: next.data.folders.at(-1)!.id });
         }
-        if (!folder) return editCard(index, existing?.id, data);
-        const ready = ensureFolder(index, deck);
-        return editFolder(ready, ready.decks.get(deck.id)!, data);
+        if (!isFolder) return editCard(index, existing?.id, data);
+        const ready = ensureFolder(index, folder);
+        return editFolder(ready, ready.folders.get(folder.id)!, data);
       }, fields);
     },
     "Save",
     remove,
   );
 }
-export function newFolder(index: Index, actions: Actions, parent: Deck) {
+export function newFolder(index: Index, actions: Actions, parent: Folder) {
   const name = input();
   name.required = true;
   modal(
@@ -208,7 +211,7 @@ export function newFolder(index: Index, actions: Actions, parent: Deck) {
   );
 }
 
-export function timingButtons(index: Index, actions: Actions, note: Note, deck: Deck) {
+export function timingButtons(index: Index, actions: Actions, note: Note, folder: Folder) {
   function durationInput(prompt: string) {
     const when = input("1h", "30m, 2h, 1d, 1w");
     const fields = [
@@ -227,8 +230,8 @@ export function timingButtons(index: Index, actions: Actions, note: Note, deck: 
   const lockout = button("Lockout", () => {
     const { when, fields } = durationInput("Duration");
     const scopes: [string, string][] = [["note", "Lock this card"]];
-    for (let f = index.tree.byId.get(deck.id); f?.parent; f = f.parent) {
-      scopes.push([String(f.id), "Lock " + folderLabel(index, index.decks.get(f.id)!)]);
+    for (let f = index.tree.byId.get(folder.id); f?.parent; f = f.parent) {
+      scopes.push([String(f.id), "Lock " + folderLabel(index, index.folders.get(f.id)!)]);
     }
     const scope = select(scopes, "note");
     modal("Lockout", [
@@ -241,7 +244,7 @@ export function timingButtons(index: Index, actions: Actions, note: Note, deck: 
       const ms = duration(when.value);
       return actions.save(index, () =>
         lock(index, {
-          kind: target === "note" ? "note" : "deck",
+          kind: target === "note" ? "note" : "folder",
           id: target === "note" ? note.id : Number(target),
           until: Date.now() + ms,
         }));
@@ -268,7 +271,7 @@ export function renderCardLockouts(root: HTMLElement, index: Index, note: Note) 
       ? "This card"
       : id === index.tree.root.id
       ? "All cards"
-      : "Folder · " + folderLabel(index, index.decks.get(id)!);
+      : "Folder · " + folderLabel(index, index.folders.get(id)!);
     const row = node("li");
     const time = node("time", "Until " + timestamp.format(until));
     time.dateTime = new Date(until).toISOString();
@@ -279,11 +282,11 @@ export function renderCardLockouts(root: HTMLElement, index: Index, note: Note) 
 }
 
 export function cardActions(index: Index, actions: Actions, note: Note) {
-  const deck = home(index, note);
+  const folder = home(index, note);
   return bar(
-    button("Edit card", () => edit(index, actions, deck, note), "action primary"),
+    button("Edit card", () => edit(index, actions, folder, note), "action primary"),
     button("Touch now", () => actions.save(index, () => touch(index, note.id))),
-    ...timingButtons(index, actions, note, deck),
+    ...timingButtons(index, actions, note, folder),
     ...historyButtons(actions, note),
     deleteCardButton(index, actions, note),
   );

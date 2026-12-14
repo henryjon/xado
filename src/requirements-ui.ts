@@ -35,8 +35,8 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
   const name = input(rule?.name), description = input(rule?.description);
   name.required = true;
   const tags = input(rule?.tags.join(" "));
-  const decks = area(rule ? relativeRule(index, rule).decks.join("\n") : "", 3);
-  decks.placeholder = "inbox\nwork::projects";
+  const folders = area(rule ? relativeRule(index, rule).folders.join("\n") : "", 3);
+  folders.placeholder = "inbox\nwork::projects";
   const outside = toggle("Match outside these folders", !!rule?.outside);
   const detector = select([["manual", "Manual"], ["hours", "Weekends and outside 08–18"], [
     "location",
@@ -50,7 +50,7 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
     label("Name", name),
     label("Description", description),
     label("Any tag · separated by spaces", tags),
-    label("Or any folder · one path per line", decks),
+    label("Or any folder · one path per line", folders),
     outside.control,
     label("How to determine status", detector),
     details("Also satisfies", ...other.map((t) => t.control)),
@@ -78,7 +78,7 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
         name: name.value.trim(),
         description: description.value.trim(),
         tags: tags.value.trim().split(/\s+/).filter(Boolean),
-        decks: decks.value.split("\n").map((x) => x.trim()).filter(Boolean),
+        folders: folders.value.split("\n").map((x) => x.trim()).filter(Boolean),
         outside: outside.el.checked,
         detector: detector.value as Rule["detector"],
         implies: other.filter((t) => t.el.checked).map((t) => t.name),
@@ -322,22 +322,22 @@ function presetList(index: Index, actions: Actions, presets: Preset[]) {
 
 function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rule[]) {
   const records = index.data.notes.map((note) => ({
-    deck: home(index, note),
+    folder: home(index, note),
     note,
     route: "#card/" + note.id,
-    folder: false,
+    isFolder: false,
   }));
-  for (const deck of index.data.decks) {
-    if (deck.metadata && deck.id !== index.tree.root.id) {
-      records.push({ deck, note: deck.metadata, route: "#tree/" + deck.id, folder: true });
+  for (const folder of index.data.folders) {
+    if (folder.metadata && folder.id !== index.tree.root.id) {
+      records.push({ folder, note: folder.metadata, route: "#tree/" + folder.id, isFolder: true });
     }
   }
   for (const rule of rules) {
     const predicate = qualifiedRule(index, rule);
     const matched = records.filter((r) =>
-      matches(predicate, r.deck.name, r.note.tags, r.note.live)
+      matches(predicate, r.folder.name, r.note.tags, r.note.live)
     );
-    const folders = matched.filter((r) => r.folder).length;
+    const folders = matched.filter((r) => r.isFolder).length;
     const box = panel(rule.name);
     const detector = {
       manual: "Set manually",
@@ -359,12 +359,12 @@ function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rul
       if (!list.open || list.childElementCount > 1) return;
       for (const r of matched) {
         const row = button(
-          r.folder ? "Folder · " + folderLabel(index, r.deck) : r.note.title || "Untitled",
+          r.isFolder ? "Folder · " + folderLabel(index, r.folder) : r.note.title || "Untitled",
           () => actions.go(r.route),
           "match",
         );
         markRecurring(row, index, r.note);
-        if (!r.folder) row.append(node("small", folderLabel(index, r.deck), "sub"));
+        if (!r.isFolder) row.append(node("small", folderLabel(index, r.folder), "sub"));
         list.append(row);
       }
     };

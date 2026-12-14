@@ -4,7 +4,7 @@ import { fitModel } from "../dist/model.js";
 import { fit } from "../dist/actions.js";
 
 function player(nid, tournament, recurring = false, shared = "") {
-  return { nid, tournament, recurring, shared, deck: "Pool", initial: [] };
+  return { nid, tournament, recurring, shared, folder: "Pool", initial: [] };
 }
 function model(...players) {
   return fitModel({ players, answers: [], draw: 0 });
@@ -53,7 +53,7 @@ Deno.test("constant tournaments count the draw plus independent contrasts and om
   close(summaries[0].variance, 150);
 });
 
-Deno.test("ordinary decay includes deck pooling variance once and omits derived baselines", () => {
+Deno.test("ordinary decay includes folder pooling variance once and omits derived baselines", () => {
   const fit = model(player(1, "A", true), player(2, "A"));
   const [summary] = fit.summaries;
   // One draw, one free constant baseline, five weights and five pool targets.

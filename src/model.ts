@@ -1,7 +1,7 @@
-// The Python freshness model in effective baseline/weight coordinates.
+// Freshness is modelled using a baseline and decay weights.
 // The optimiser uses one non-negative component per shared participant
 // plus five non-negative common components. Their sums are the weights.
-const deckPenalty = .01;
+const folderPenalty = .01;
 const poolingPenalty = .1;
 export const scales = [1 / 24, 1, 7, 30, 365];
 export const labels = [
@@ -14,7 +14,7 @@ export const labels = [
 ];
 export interface Player {
   nid: number;
-  deck: string;
+  folder: string;
   tournament: string;
   shared: string;
   recurring: boolean;
@@ -111,7 +111,7 @@ function minimize(start: Vector, positive: boolean[], evaluate: (x: Vector, g: V
     loss = newLoss;
   }
   if (residual > 1e-5) {
-    throw new Error("The model did not converge. Your previous scores are unchanged.");
+    throw new Error("The model folderId not converge. Your previous scores are unchanged.");
   }
   return { x, g, loss, residual, iter: 2000 };
 }
@@ -162,7 +162,7 @@ export function fitModel(input: Problem) {
     p.recurring ? scales.map((_, k) => p.initial[k + 1] ?? 0) : []
   );
   const shared = groups(players, (p) => p.recurring ? p.shared : "");
-  const pools = groups(players, (p) => p.recurring && !p.shared ? p.deck || "unknown" : "");
+  const pools = groups(players, (p) => p.recurring && !p.shared ? p.folder || "unknown" : "");
   const tournaments = groups(players, (p) => p.tournament).map((ids) => ({
     ids,
     rec: ids.filter((i) => players[i].recurring),
@@ -227,13 +227,13 @@ export function fitModel(input: Problem) {
       grad[i] = .02 * values[i];
       loss += .01 * values[i] * values[i];
     }
-    // Analytically eliminate the five exact-deck pooling targets.
+    // Analytically eliminate the five exact-folder pooling targets.
     for (const ids of pools) {
       for (let k = 1; k <= 5; k++) {
         let sum = 0;
         for (const i of ids) sum += values[6 * i + k];
-        const target = sum / (ids.length + deckPenalty / poolingPenalty);
-        loss += deckPenalty * target * target;
+        const target = sum / (ids.length + folderPenalty / poolingPenalty);
+        loss += folderPenalty * target * target;
         for (const i of ids) {
           const delta = values[6 * i + k] - target;
           loss += poolingPenalty * delta * delta;
@@ -323,18 +323,18 @@ export function fitModel(input: Problem) {
     const cov = vectors.map((v) => vectors.map((w) => dot(v, w)));
     return { ...p, mean: means[i], vectors, cov, last: latest[i] };
   });
-  // The selector uses the trace in Python's independent parameter basis.
+  // The selector uses the trace in the independent parameter basis.
   // Card-level covariance alone omits the draw, pool targets and cross terms.
   const summaries: TournamentVariance[] = [];
   const drawVariance = dot(drawVector, drawVector);
-  const poolMembers = new Map(pools.map((ids) => [players[ids[0]].deck, ids]));
+  const poolMembers = new Map(pools.map((ids) => [players[ids[0]].folder, ids]));
   const sharedSize = new Map(shared.map((ids) => [players[ids[0]].shared, ids.length]));
-  function deckVariance(deck: string) {
-    const ids = poolMembers.get(deck)!;
+  function folderVariance(folder: string) {
+    const ids = poolMembers.get(folder)!;
     // Undo the analytical elimination above. For each timescale add the
-    // conditional variance of the deck mean and the variance of its prediction.
-    // The latter includes covariance with former members of this deck.
-    const precision = 2 * (deckPenalty + poolingPenalty * ids.length);
+    // conditional variance of the folder mean and the variance of its prediction.
+    // The latter includes covariance with former members of this folder.
+    const precision = 2 * (folderPenalty + poolingPenalty * ids.length);
     const coefficient = 2 * poolingPenalty / precision;
     let variance = scales.length / precision;
     for (let k = 1; k <= scales.length; k++) {
@@ -350,7 +350,7 @@ export function fitModel(input: Problem) {
     // centred baselines have n-1 orthonormal coordinates with the same trace.
     let parameters = 1 + ids.length - rec.length - (rec.length ? 0 : 1);
     let variance = drawVariance;
-    const decks = new Set<string>(), shapes = new Set<string>();
+    const folders = new Set<string>(), shapes = new Set<string>();
     for (const i of ids) {
       const c = curves[i];
       if (!c.recurring) {
@@ -363,7 +363,7 @@ export function fitModel(input: Problem) {
       if (!c.shared) {
         parameters += scales.length;
         variance += trace;
-        decks.add(c.deck);
+        folders.add(c.folder);
         continue;
       }
       // Project onto the unit all-ones vector for this member's amplitude.
@@ -381,9 +381,9 @@ export function fitModel(input: Problem) {
         variance += Math.max(0, trace - amplitude) * sharedSize.get(c.shared)!;
       }
     }
-    for (const deck of decks) {
+    for (const folder of folders) {
       parameters += scales.length;
-      variance += deckVariance(deck);
+      variance += folderVariance(folder);
     }
     if (!Number.isFinite(variance) || variance < 0) throw new Error("Invalid tournament variance.");
     summaries.push({ tournament: players[ids[0]].tournament, parameters, variance });

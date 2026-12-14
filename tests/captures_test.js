@@ -6,7 +6,7 @@ import { deleteCard, home, setLive, setRecurring } from "../dist/editor.js";
 import { itemRecurrence, resolveParameter } from "../dist/parameters.js";
 import { problem } from "../dist/competitions.js";
 import { server } from "./server.js";
-import { fixture, fixtureDeck } from "./fixture.js";
+import { fixture, fixtureFolder } from "./fixture.js";
 import { database } from "./indexed_db.js";
 
 const secret = "0123456789ab".repeat(4);
@@ -87,7 +87,7 @@ Deno.test("clean sync adds typed cards, reuses folders, refits once per field an
   assert.deepEqual(next.library.data.touches, data.touches);
   assert.deepEqual(next.library.data.comparisons, []);
   assert.equal(next.library.data.info.models.Priority.count, 0);
-  assert.equal(next.library.decks.size, 6);
+  assert.equal(next.library.folders.size, 6);
   for (const [i, note] of next.library.data.notes.slice(2).entries()) {
     assert.equal(
       home(next.library, note).name,
@@ -122,17 +122,17 @@ Deno.test("synced links stay one-off in existing recurring Uniform inboxes", asy
   using host = await server(secret);
   const data = fixture();
   data.info.settings = { rules: [], presets: [], historical: [], homes: [] };
-  data.decks.push(
-    fixtureDeck(3, 1, "xado::link"),
-    fixtureDeck(4, 3, "xado::link::inbox"),
-    fixtureDeck(5, 3, "xado::link::video"),
-    fixtureDeck(6, 5, "xado::link::video::inbox"),
+  data.folders.push(
+    fixtureFolder(3, 1, "xado::link"),
+    fixtureFolder(4, 3, "xado::link::inbox"),
+    fixtureFolder(5, 3, "xado::link::video"),
+    fixtureFolder(6, 5, "xado::link::video::inbox"),
   );
-  for (const deck of data.decks) {
-    if (deck.name.endsWith("::inbox")) deck.parameters.branch = "one";
+  for (const folder of data.folders) {
+    if (folder.name.endsWith("::inbox")) folder.parameters.branch = "one";
   }
   let index = indexLibrary(data);
-  for (const id of [4, 6]) index = setRecurring(index, index.decks.get(id), true);
+  for (const id of [4, 6]) index = setRecurring(index, index.folders.get(id), true);
   const mac = await sync(host, index, start);
   await send(host, "link");
   await send(host, "video", { ...sample, url: "https://youtu.be/123" });
@@ -140,17 +140,17 @@ Deno.test("synced links stay one-off in existing recurring Uniform inboxes", asy
   const { library } = await sync(host, null, empty);
   const players = problem(library, "Priority").players.filter((p) => p.tournament);
   for (const id of [4, 6]) {
-    const deck = library.decks.get(id);
+    const folder = library.folders.get(id);
     const [note] = library.tree.byId.get(id).cards;
     assert.equal(note.recurring, false);
-    assert.equal(itemRecurrence(library, deck, note).recurring, false);
-    assert.equal(itemRecurrence(library, deck).recurring, true);
-    const priority = resolveParameter(library, deck, "Priority", note);
-    assert.equal(priority.source, deck.metadata);
+    assert.equal(itemRecurrence(library, folder, note).recurring, false);
+    assert.equal(itemRecurrence(library, folder).recurring, true);
+    const priority = resolveParameter(library, folder, "Priority", note);
+    assert.equal(priority.source, folder.metadata);
     assert.equal(priority.sourceRecurring, true);
     assert.equal(priority.fit.state.freshness_independent, false);
     assert.equal(players.some((p) => p.nid === note.id), false);
-    assert.equal(players.find((p) => p.nid === deck.metadata.id).recurring, true);
+    assert.equal(players.find((p) => p.nid === folder.metadata.id).recurring, true);
   }
 });
 

@@ -92,8 +92,8 @@ function eventDetails(event: Event, index: Index) {
   }
   const panel = node("div", undefined, "event-details");
   panel.append(fields);
-  if ("legacy" in event && event.legacy) {
-    panel.append(raw("Original ratings and titles", event.legacy));
+  if ("originalRatings" in event && event.originalRatings) {
+    panel.append(raw("Original ratings and titles", event.originalRatings));
   }
   return panel;
 }

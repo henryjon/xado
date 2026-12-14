@@ -141,7 +141,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
   let failures: string[] = [];
   // The joint covariance isn't part of an exported library. Recover it in
   // the worker without writing to storage or triggering sync on a page view.
-  async function loadRankings(index: Index) {
+  async function loadTournaments(index: Index) {
     const token = ++generation;
     const status = node("p");
     status.setAttribute("role", "status");
@@ -163,9 +163,9 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     failures = problems;
     render(index);
   }
-  function showRankings(index: Index) {
+  function showTournaments(index: Index) {
     if (rankedIndex !== index) {
-      void loadRankings(index);
+      void loadTournaments(index);
       return;
     }
     const power = uncertaintyPower();
@@ -328,7 +328,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       return;
     }
     if (!active) {
-      showRankings(index);
+      showTournaments(index);
       return;
     }
     const q = question;
@@ -365,8 +365,8 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     for (const side of ["first", "second"] as const) {
       const { nid, days } = q[side];
       const note = index.sources.get(nid)!;
-      const folder = index.folderSources.get(nid);
-      const deck = folder ?? home(index, note);
+      const participantFolder = index.folderSources.get(nid);
+      const folder = participantFolder ?? home(index, note);
       const box = node("div", undefined, "rate-item");
       const letter = side === "first" ? "A" : "B";
       const title = itemTitle(index, note) || "Untitled";
@@ -374,7 +374,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       card.append(
         node(
           "span",
-          letter + " · " + (folder ? "Folder · " : "") + folderLabel(index, deck),
+          letter + " · " + (participantFolder ? "Folder · " : "") + folderLabel(index, folder),
           "sub",
         ),
       );
@@ -387,7 +387,8 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       card.append(copy);
       const editItem = button(
         "Edit",
-        () => edit(index, actions, deck, folder ? undefined : note, !!folder),
+        () =>
+          edit(index, actions, folder, participantFolder ? undefined : note, !!participantFolder),
       );
       editItem.setAttribute("aria-label", "Edit " + title);
       box.append(card, editItem);

@@ -1,4 +1,4 @@
-import type { Deck, Index, Library, Note } from "./storage.ts";
+import type { Folder, Index, Library, Note } from "./storage.ts";
 
 // Backups and model fits use the original qualified names as stable keys.
 // Only remove a leading path component, never a matching word deeper down.
@@ -8,72 +8,72 @@ export function folderPath(index: Index, name: string) {
   return name.startsWith(root + "::") ? name.slice(root.length + 2) : name;
 }
 
-export function folderLabel(index: Index, deck: Deck) {
-  return folderPath(index, deck.name) || "No folder";
+export function folderLabel(index: Index, folder: Folder) {
+  return folderPath(index, folder.name) || "No folder";
 }
 
 export function tournamentLabel(index: Index, name: string) {
   return folderPath(index, name) || "Overall";
 }
 
-// Imported representative notes sometimes use their full path as the title.
+// A folder title can also be its full path.
 export function itemTitle(index: Index, note: Note) {
   return index.folderSources.has(note.id) && note.title.startsWith(index.data.info.root + "::")
     ? folderPath(index, note.title)
     : note.title;
 }
 
-export interface Folder {
+export interface FolderNode {
   id: number;
   name: string;
-  parent: Folder | null;
-  children: Folder[];
+  parent: FolderNode | null;
+  children: FolderNode[];
   cards: Note[];
   total: number;
 }
 
-// A filtered Anki card still belongs in its original deck when it's under xado.
-export function cardFolder(tree: { byId: Map<number, Folder>; root: Folder }, note: Note) {
-  const { odid, did } = note.schedules[0];
-  return tree.byId.get(odid || did) ?? tree.byId.get(did) ?? tree.root;
+// Filtered cards use their original folder when it is in the tree.
+export function cardFolder(tree: { byId: Map<number, FolderNode>; root: FolderNode }, note: Note) {
+  const { originalFolderId, folderId } = note.schedules[0];
+  return tree.byId.get(originalFolderId || folderId) ?? tree.byId.get(folderId) ?? tree.root;
 }
 
-// Keep the navigation index outside the imported data and all sync payloads.
+// Keep the navigation index outside the stored data and all sync payloads.
 export function buildTree(library: { data: Library }) {
-  const { decks, info, notes } = library.data;
-  const rootDeck = decks.find((d) => d.name === info.root);
-  const root: Folder = {
-    id: rootDeck?.id ?? 0,
+  const { folders, info, notes } = library.data;
+  const rootFolder = folders.find((d) => d.name === info.root);
+  const root: FolderNode = {
+    id: rootFolder?.id ?? 0,
     name: "",
     parent: null,
     children: [],
     cards: [],
     total: 0,
   };
-  const children = new Map<number | null, Deck[]>();
-  for (const deck of decks) {
-    const siblings = children.get(deck.parentId) ?? [];
-    siblings.push(deck);
-    children.set(deck.parentId, siblings);
+  const children = new Map<number | null, Folder[]>();
+  for (const folder of folders) {
+    const siblings = children.get(folder.parentId) ?? [];
+    siblings.push(folder);
+    children.set(folder.parentId, siblings);
   }
 
   const byId = new Map([[root.id, root]]);
   const order = [root];
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
   for (const parent of order) {
-    for (const deck of children.get(parent.id || null) ?? []) {
-      if (byId.has(deck.id)) continue;
-      const folder: Folder = {
-        id: deck.id,
-        name: deck.name.split("::").at(-1) || deck.name,
+    for (const folder of children.get(parent.id || null) ?? []) {
+      if (byId.has(folder.id)) continue;
+      const node: FolderNode = {
+        id: folder.id,
+        name: folder.name.split("::").at(-1) || folder.name,
         parent,
         children: [],
         cards: [],
         total: 0,
       };
-      parent.children.push(folder);
-      byId.set(deck.id, folder);
-      order.push(folder);
+      parent.children.push(node);
+      byId.set(folder.id, node);
+      order.push(node);
     }
     parent.children.sort((a, b) => collator.compare(a.name, b.name));
   }

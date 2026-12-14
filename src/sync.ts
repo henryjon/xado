@@ -1,3 +1,4 @@
+import { upgradeSnapshot } from "./upgrade.ts";
 import { indexLibrary } from "./storage.ts";
 import type { Index, Link } from "./storage.ts";
 import { importCaptures } from "./captures.ts";
@@ -64,8 +65,9 @@ async function unseal(body: ArrayBuffer, key: CryptoKey, revision: number) {
     const plain = await crypto.subtle.decrypt(algorithm(iv, revision), key, body.slice(12));
     const stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"));
     const data = await new Response(stream).json();
-    const library = indexLibrary(data);
-    return { library, upgrade: library.data.format !== data.format };
+    const format = data.format;
+    const library = indexLibrary(upgradeSnapshot(data));
+    return { library, upgrade: library.data.format !== format };
   } catch {
     throw new SyncError("Could not verify the synced copy. Your local cards are unchanged.");
   }
@@ -90,7 +92,7 @@ type Outcome = { conflict: Conflict } | { library: Index | null; link: Link };
 // uploaded immediately before a restart. Compare records by ID on retries.
 function sameLibrary(a: Index, b: Index) {
   if (JSON.stringify(a.data.info) !== JSON.stringify(b.data.info)) return false;
-  for (const name of ["notes", "decks", "fits", "touches", "comparisons"] as const) {
+  for (const name of ["notes", "folders", "fits", "touches", "comparisons"] as const) {
     const left: ReadonlyMap<number | string, unknown> = a[name];
     const right: ReadonlyMap<number | string, unknown> = b[name];
     if (left.size !== right.size) return false;

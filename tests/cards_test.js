@@ -10,7 +10,7 @@ import {
 import { database } from "./indexed_db.js";
 import { fixture } from "./fixture.js";
 
-Deno.test("duplicate titles stay distinct, inherited scores use the representative's age", () => {
+Deno.test("duplicate titles stay distinct, inherited scores use the source's age", () => {
   const lib = indexLibrary(JSON.parse(JSON.stringify(fixture())));
   assert.equal(lib.notes.size, 2);
   const child = lib.notes.get(2);
@@ -29,8 +29,8 @@ Deno.test("reject broken snapshots before starting a database write", () => {
     const corrupt of [
       (x) => x.format = "other",
       (x) => x.notes.pop(),
-      (x) => x.notes[0].schedules[0].did = 999,
-      (x) => x.decks.pop(),
+      (x) => x.notes[0].schedules[0].folderId = 999,
+      (x) => x.folders.pop(),
       (x) => x.states.pop(),
       (x) => x.states[0].state.decay_timescales_days[0] = 0,
       (x) => x.notes[0].ratings.Priority.source = 42,
@@ -47,9 +47,9 @@ Deno.test("reject broken snapshots before starting a database write", () => {
 Deno.test("each note appears once and preserves the reviews from all its templates", () => {
   const data = fixture();
   const schedules = data.notes[0].schedules;
-  schedules[0].did = 1;
+  schedules[0].folderId = 1;
   schedules[0].reviews = [{ id: 400 }];
-  schedules.push({ ...schedules[0], did: 2, queue: -1, reviews: [{ id: 300 }] });
+  schedules.push({ ...schedules[0], folderId: 2, queue: -1, reviews: [{ id: 300 }] });
   const current = readBackup(JSON.stringify(data));
   assert.equal(current.data.info.count, 2);
   assert.equal(current.tree.root.total, 2);
@@ -57,10 +57,10 @@ Deno.test("each note appears once and preserves the reviews from all its templat
   assert.deepEqual(current.notes.get(1).schedules, schedules);
 });
 
-Deno.test("restore only accepts complete backups in the current format", () => {
+Deno.test("restore rejects unsupported formats", () => {
   const data = fixture();
   assert.deepEqual(readBackup(JSON.stringify(data)).data, data);
-  for (const format of ["xado-cards-v6", "xado-cards-v7", "unknown", undefined]) {
+  for (const format of ["xado-cards-v8", "unknown", undefined]) {
     assert.throws(() => readBackup(JSON.stringify({ ...data, format })), /complete xado backup/);
   }
 });
@@ -87,31 +87,6 @@ Deno.test("opening an unsupported local database aborts before changing its vers
   try {
     await assert.rejects(openLibrary(), { name: "VersionError" });
     await assert.rejects(openLibrary(), { name: "VersionError" });
-  } finally {
-    delete globalThis.indexedDB;
-  }
-});
-
-Deno.test("the first save replaces legacy live tags on disk without queuing a sync on startup", async () => {
-  globalThis.indexedDB = database();
-  try {
-    const db = await openLibrary();
-    const data = fixture();
-    for (const note of data.notes) delete note.live;
-    data.notes[0].tags = ["LIVE", "other"];
-    const link = { secret: "private", checked: 1, revision: 1, pending: false };
-    const original = await writeLocal(db, await loadLocal(db), { data }, link);
-    const loaded = await loadLocal(db);
-    assert.equal(loaded.stamp, original.stamp);
-    assert.deepEqual(loaded.link, link);
-    assert.equal(loaded.library.notes.get(1).live, true);
-    assert.equal(loaded.library.notes.get(2).live, false);
-    await writeLocal(db, loaded, loaded.library, link);
-    const tx = db.transaction(["notes"]);
-    const stored = tx.objectStore("notes").getAll();
-    await new Promise((resolve) => tx.oncomplete = resolve);
-    assert.deepEqual(stored.result, loaded.library.data.notes);
-    assert.deepEqual(stored.result[0].tags, ["other"]);
   } finally {
     delete globalThis.indexedDB;
   }

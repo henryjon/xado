@@ -94,37 +94,22 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(self.scan(), [])
         self.assertEqual([x[1]["notes"] for x in self.sent], ["later","fixed"])
 
-    def test_prepare_preserves_legacy_positions_and_new_rows_on_reinstall(self):
+    def test_prepare_follows_new_rows_and_reinstall_preserves_unsent_captures(self):
         self.state.unlink()
-        legacy = self.root / "old"
-        (legacy / "data").mkdir(parents=True)
-        (legacy / "data/link_data.json").write_text(json.dumps({
-            "emacs_index":["time",1], "shortcuts_index":["time",2],
-        }))
-        link = "2026-12-01|https://example.org|old\n"
-        old = legacy / self.emacs.name
-        self.save(old, link)
-        self.save(self.shortcuts, "\n"+link+"2026-12-02|https://example.org|new")
-        with patch.multiple(install_capture, STATE=self.state, SOURCES=self.sources, DATA=self.root, LEGACY=legacy):
+        item = "2026-12-01|https://example.org|seen\n"
+        self.save(self.shortcuts, item)
+        with patch.multiple(install_capture, STATE=self.state, SOURCES=self.sources, DATA=self.root):
             install_capture.prepare()
-            self.assertEqual(self.emacs.read_text(),link)
-            self.save(old, link+"2026-12-03|https://example.org|Emacs\n")
+            self.assertTrue(self.emacs.exists())
+            self.save(self.emacs, "2026-12-03|https://example.org|Emacs\n")
+            self.save(self.shortcuts, item + "2026-12-02|https://example.org|new")
             install_capture.prepare()
-            os.utime(self.emacs,(1,1))
-            self.assertEqual(self.scan(),[])
+            self.assertEqual(self.scan(), [])
             install_capture.prepare()
-            self.assertEqual(self.scan(),[])
-        self.assertEqual([x[1]["notes"] for x in self.sent],["Emacs","new"])
+            self.assertEqual(self.scan(), [])
+        self.assertEqual([x[1]["notes"] for x in self.sent], ["Emacs", "new"])
 
-    def test_installer_preserves_emacs_symlink_and_other_settings(self):
-        config = self.root / "emacs_init.el"
-        link = self.root / "init.el"
-        link.symlink_to(config)
-        config.write_text("before\n"+(install_capture.OLD_PATH+"\n")*2+"after")
-        for _ in range(2):
-            install_capture.update_emacs(link)
-        self.assertTrue(link.is_symlink())
-        self.assertEqual(config.read_text(),"before\n"+(install_capture.NEW_PATH+"\n")*2+"after")
+    def test_agent_runs_the_current_helper_every_minute(self):
         agent = plistlib.loads(install_capture.agent("/test/deno"))
         self.assertTrue(agent["RunAtLoad"])
         self.assertEqual(agent["StartInterval"],60)

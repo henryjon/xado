@@ -25,20 +25,20 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
     players.set(nid, {
       nid,
       tournament: "",
-      deck: state.deck ?? "",
+      folder: state.folder ?? "",
       shared: state.shared_freshness_tournament ?? "",
       recurring: time && !state.freshness_independent,
       initial: [state.baseline_mean, ...state.decay_weights_mean ?? []],
     });
   }
-  function active(nid: number, did: number, folder: boolean) {
-    const deck = index.decks.get(did)!;
-    const r = resolveParameter(index, deck, field, folder ? undefined : index.notes.get(nid));
+  function active(nid: number, folderId: number, isFolder: boolean) {
+    const folder = index.folders.get(folderId)!;
+    const r = resolveParameter(index, folder, field, isFolder ? undefined : index.notes.get(nid));
     if (r.inherited || r.tournament === undefined) return;
-    const tournament = index.decks.get(r.tournament)?.name ?? info.root;
+    const tournament = index.folders.get(r.tournament)?.name ?? info.root;
     players.set(nid, {
       nid,
-      deck: deck.name,
+      folder: folder.name,
       tournament,
       shared: r.shareDecay ? tournament : "",
       recurring: time && r.sourceRecurring,
@@ -46,12 +46,12 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
     });
   }
   for (const note of index.data.notes) {
-    const deck = home(index, note);
-    if (layout.tournamentForDeck.has(deck.id)) active(note.id, deck.id, false);
+    const folder = home(index, note);
+    if (layout.tournamentForCards.has(folder.id)) active(note.id, folder.id, false);
   }
-  for (const did of layout.tournamentForFolder.keys()) {
-    const meta = index.decks.get(did)?.metadata;
-    if (meta) active(meta.id, did, true);
+  for (const folderId of layout.tournamentForFolder.keys()) {
+    const meta = index.folders.get(folderId)?.metadata;
+    if (meta) active(meta.id, folderId, true);
   }
   const answers: Answer[] = [];
   for (const c of extra ? [...index.data.comparisons, extra] : index.data.comparisons) {
@@ -68,7 +68,7 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
           initial: [],
           tournament: "",
           shared: "",
-          deck: "",
+          folder: "",
           recurring: time && side.days !== null,
         });
       }
@@ -118,7 +118,7 @@ export function answer(
     archived: false,
   };
 }
-// Python uses local calendar dates. UTC day numbers avoid DST changing the gap.
+// Count local calendar days using UTC day numbers to avoid daylight saving offsets.
 export function uncertaintyPower(date = new Date()) {
   const today = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   return Math.max(0, 1 - .005 * ((today - Date.UTC(2026, 10, 3)) / 86400000));
@@ -128,7 +128,7 @@ export type RankedTournament = TournamentVariance & { field: string; score: numb
 export function rankTournaments(fields: Map<string, TournamentVariance[]>, power: number) {
   const rows: RankedTournament[] = [];
   for (const [field, tournaments] of fields) {
-    // As in Python, exact ties keep the field order and then the deck name.
+    // Exact ties keep the field order and then the folder name.
     const ordered = [...tournaments].sort((a, b) =>
       a.tournament < b.tournament ? -1 : a.tournament > b.tournament ? 1 : 0
     );
@@ -163,14 +163,14 @@ export function applyFit(index: Index, result: Result, entry?: Comparison) {
   const { field, draw, count, loss } = result;
   const models = { ...data.info.models, [field]: { draw, count, loss, at: Date.now() } };
   const states = new Map(data.states.map((f) => [f.id, f]));
-  const folders = new Map<number, Fit>();
+  const folderFits = new Map<number, Fit>();
   for (const fit of result.fits) {
     const folder = index.folderSources.get(fit.nid);
-    if (folder) folders.set(folder.id, fit);
+    if (folder) folderFits.set(folder.id, fit);
     else if (index.notes.has(fit.nid)) states.set(fit.id, fit);
   }
-  const decks = data.decks.map((d) => {
-    const fit = folders.get(d.id);
+  const folders = data.folders.map((d) => {
+    const fit = folderFits.get(d.id);
     if (!fit || !d.metadata) return d;
     return {
       ...d,
@@ -184,7 +184,7 @@ export function applyFit(index: Index, result: Result, entry?: Comparison) {
     ...data,
     info: { ...data.info, models },
     states: [...states.values()],
-    decks,
+    folders,
     comparisons: entry ? [...data.comparisons, entry] : data.comparisons,
   });
 }

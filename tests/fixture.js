@@ -1,4 +1,4 @@
-export function fixtureDeck(id, parentId, name) {
+export function fixtureFolder(id, parentId, name) {
   return {
     id,
     parentId,
@@ -9,7 +9,7 @@ export function fixtureDeck(id, parentId, name) {
 
 export function fixture() {
   return {
-    format: "xado-cards-v9",
+    format: "xado-cards-v10",
     info: {
       id: "sample",
       profile: "Example",
@@ -18,18 +18,24 @@ export function fixture() {
       root: "xado",
       fields: { Priority: {} },
     },
-    decks: [fixtureDeck(1, null, "xado"), fixtureDeck(2, 1, "xado::Child")],
+    folders: [fixtureFolder(1, null, "xado"), fixtureFolder(2, 1, "xado::Child")],
     touches: [{ id: "1/86400000", nid: 1, at: 86400000, title: "Same", source: "Library" }],
     comparisons: [],
     notes: [1, 2].map((id) => ({
       id,
-      schedules: [{ did: 2, odid: 0, template: "Task", mod: 123, queue: 0, reviews: [] }],
+      schedules: [{
+        folderId: 2,
+        originalFolderId: 0,
+        template: "Task",
+        mod: 123,
+        queue: 0,
+        reviews: [],
+      }],
       title: "Same",
       fields: { Title: "Same", Notes: "<br>" },
       tags: [],
       recurring: false,
       live: false,
-      typeName: "active",
       touches: id === 1 ? [86400000] : [],
       ratings: { Priority: { source: 1, atExport: 2 } },
     })),

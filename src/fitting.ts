@@ -21,7 +21,7 @@ export function runFit({ field, input, exclude, ask, previous, tournament }: Req
           ? { decay_weights_mean: c.mean.slice(1), decay_timescales_days: scales }
           : {}),
         covariance_by_parameter: covariance,
-        deck: c.deck,
+        folder: c.folder,
         tournament: c.tournament,
         ...(c.shared ? { shared_freshness_tournament: c.shared } : {}),
       },

@@ -1,5 +1,5 @@
-import type { Deck, Fit, Index, Note } from "./storage.ts";
-import type { Folder } from "./tree.ts";
+import type { Fit, Folder, Index, Note } from "./storage.ts";
+import type { FolderNode } from "./tree.ts";
 
 export type Branch = false | "one" | "recursive";
 export interface Parameters {
@@ -9,28 +9,27 @@ export interface Parameters {
   shareDecay: boolean;
 }
 
-export function checkParameters(deck: Deck, fields: string[], root: string) {
-  const p = deck.parameters;
+export function checkParameters(folder: Folder, fields: string[], root: string) {
+  const p = folder.parameters;
   if (!p || !p.one || ![false, "one", "recursive"].includes(p.branch)) return false;
-  if ((!fields.includes("Priority") || deck.name === root) && p.branch) return false;
+  if ((!fields.includes("Priority") || folder.name === root) && p.branch) return false;
   if (typeof p.allRecurring !== "boolean" || typeof p.shareDecay !== "boolean") {
     return false;
   }
   const others = fields.filter((f) => f !== "Priority");
   return Object.keys(p.one).length === others.length &&
-    others.every((f) => typeof p.one[f] === "boolean" && (deck.name !== root || !p.one[f]));
+    others.every((f) => typeof p.one[f] === "boolean" && (folder.name !== root || !p.one[f]));
 }
 
-export function modeFor(deck: Deck, field: string): Branch {
-  const settings = deck.parameters;
+export function modeFor(folder: Folder, field: string): Branch {
+  const settings = folder.parameters;
   if (field === "Priority") return settings.branch;
   return settings.one[field] ? "one" : false;
 }
 
-// Port of tournaments.py's tournament_decks. A sharing ancestor takes precedence
-// throughout its subtree without changing any nested folder's own settings.
-export function parameterLayout(root: Folder, decks: Map<number, Deck>, field: string) {
-  const tournamentForDeck = new Map<number, number>([[root.id, root.id]]);
+// A sharing ancestor takes precedence without changing nested folder settings.
+export function parameterLayout(root: FolderNode, folders: Map<number, Folder>, field: string) {
+  const tournamentForCards = new Map<number, number>([[root.id, root.id]]);
   const tournamentForFolder = new Map<number, number>();
   const inheritedFrom = new Map<number, number>();
   const sharedFreshness = new Set<number>();
@@ -45,28 +44,28 @@ export function parameterLayout(root: Folder, decks: Map<number, Deck>, field: s
         inheritedFrom.set(id, owner);
         continue;
       }
-      const tournament = tournamentForDeck.get(parent.id)!;
-      const deck = decks.get(id)!;
-      const mode = modeFor(deck, field);
+      const tournament = tournamentForCards.get(parent.id)!;
+      const folder = folders.get(id)!;
+      const mode = modeFor(folder, field);
       if (mode === false) {
-        tournamentForDeck.set(id, tournament);
+        tournamentForCards.set(id, tournament);
         continue;
       }
       tournamentForFolder.set(id, tournament);
       if (mode === "one") {
         inheritedFrom.set(id, id);
       } else {
-        tournamentForDeck.set(id, id);
-        if (deck.parameters.shareDecay) sharedFreshness.add(id);
-        if (deck.parameters.allRecurring) allRecurring.add(id);
+        tournamentForCards.set(id, id);
+        if (folder.parameters.shareDecay) sharedFreshness.add(id);
+        if (folder.parameters.allRecurring) allRecurring.add(id);
       }
     }
   }
-  return { tournamentForDeck, tournamentForFolder, inheritedFrom, sharedFreshness, allRecurring };
+  return { tournamentForCards, tournamentForFolder, inheritedFrom, sharedFreshness, allRecurring };
 }
 
-export function startsPriorityTournament(index: Index, deckId: number) {
-  return index.layouts.get("Priority")?.tournamentForDeck.get(deckId) === deckId;
+export function startsPriorityTournament(index: Index, folderId: number) {
+  return index.layouts.get("Priority")?.tournamentForCards.get(folderId) === folderId;
 }
 
 function recurrence(
@@ -80,29 +79,29 @@ function recurrence(
 
 // Only direct participants can be forced by All recurring. A Uniform folder
 // enters its parent tournament, while its descendants keep their own switches.
-export function itemRecurrence(index: Index, deck: Deck, cardNote?: Note) {
+export function itemRecurrence(index: Index, folder: Folder, cardNote?: Note) {
   const layout = index.layouts.get("Priority");
   const tournament = cardNote
-    ? layout?.tournamentForDeck.get(deck.id)
-    : layout?.tournamentForFolder.get(deck.id);
-  const item = cardNote ?? (deck.parameters.branch ? deck.metadata : undefined);
+    ? layout?.tournamentForCards.get(folder.id)
+    : layout?.tournamentForFolder.get(folder.id);
+  const item = cardNote ?? (folder.parameters.branch ? folder.metadata : undefined);
   const { forced, recurring } = recurrence(layout, tournament, item);
   return {
     recurring,
     forced,
     affectsPriority: tournament !== undefined && !forced,
-    inheritedFrom: tournament === undefined ? layout?.inheritedFrom.get(deck.id) : undefined,
+    inheritedFrom: tournament === undefined ? layout?.inheritedFrom.get(folder.id) : undefined,
   };
 }
 
-// The Python model uses one total weight per participant plus a common
+// The model uses one total weight per participant plus a common
 // zero-sum shape. Reuse the original fit when it already has that shape.
 // For newly grouped curves, pool the offsets, limiting their magnitude so
 // no participant gets a negative weight. No change to the saved fits.
 export function decayShapes(
   layout: ReturnType<typeof parameterLayout> | undefined,
-  tree: { byId: Map<number, Folder> },
-  decks: Map<number, Deck>,
+  tree: { byId: Map<number, FolderNode> },
+  folders: Map<number, Folder>,
   fits: Map<string, Fit>,
 ) {
   const shapes = new Map<number, number[]>();
@@ -120,9 +119,9 @@ export function decayShapes(
     groups.set(tournament, group);
   }
   for (const [id, tournament] of layout.tournamentForFolder) {
-    add(tournament, decks.get(id)?.metadata);
+    add(tournament, folders.get(id)?.metadata);
   }
-  for (const [id, tournament] of layout.tournamentForDeck) {
+  for (const [id, tournament] of layout.tournamentForCards) {
     if (!layout.sharedFreshness.has(tournament)) continue;
     for (const note of tree.byId.get(id)!.cards) add(tournament, note);
   }
@@ -170,16 +169,16 @@ function priorityFit(fit: Fit, recurring: boolean, shape?: number[]): Fit | unde
 
 // Keep export-time ratings intact. Resolve the live source from the current
 // tournament layout, including folders without an original fitted parameter.
-export function resolveParameter(index: Index, deck: Deck, field: string, cardNote?: Note) {
+export function resolveParameter(index: Index, folder: Folder, field: string, cardNote?: Note) {
   const layout = index.layouts.get(field)!;
-  const folderEntry = !cardNote && layout.tournamentForFolder.has(deck.id);
-  const ownerId = folderEntry ? deck.id : layout.inheritedFrom.get(deck.id);
-  const owner = ownerId === undefined ? undefined : index.decks.get(ownerId);
+  const folderEntry = !cardNote && layout.tournamentForFolder.has(folder.id);
+  const ownerId = folderEntry ? folder.id : layout.inheritedFrom.get(folder.id);
+  const owner = ownerId === undefined ? undefined : index.folders.get(ownerId);
   const source = owner ? owner.metadata : cardNote;
   const tournament = owner
     ? layout.tournamentForFolder.get(owner.id)
     : cardNote
-    ? layout.tournamentForDeck.get(deck.id)
+    ? layout.tournamentForCards.get(folder.id)
     : undefined;
   const original = source && index.fits.get(field + "/" + source.id);
   // Decay belongs to the source of the score, which may be a different item.
@@ -201,6 +200,6 @@ export function resolveParameter(index: Index, deck: Deck, field: string, cardNo
     shareDecay,
     owner,
     inherited: !!owner && !folderEntry,
-    localNA: !cardNote && !!owner && !modeFor(deck, field),
+    localNA: !cardNote && !!owner && !modeFor(folder, field),
   };
 }

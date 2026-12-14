@@ -44,7 +44,7 @@ export function pair(label: string, value: string | HTMLElement) {
 }
 
 export function webLink(value: string) {
-  // Some imported URLs still have HTML-escaped separators between query parameters.
+  // Some URLs still have HTML-escaped separators between query parameters.
   const text = value.trim().replace(/&amp;(?=[^&=#?\s]+=)/g, "&");
   if (!/^https?:\/\//i.test(text)) return value;
   let url: URL;

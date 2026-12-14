@@ -1,15 +1,17 @@
 import { indexLibrary } from "./storage.ts";
-import type { Deck, Index, Note, Schedule } from "./storage.ts";
+import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
 import { qualifiedRule } from "./rules.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
 function homeId(index: Index, schedule: Schedule) {
-  return index.tree.byId.has(schedule.odid) ? schedule.odid : schedule.did;
+  return index.tree.byId.has(schedule.originalFolderId)
+    ? schedule.originalFolderId
+    : schedule.folderId;
 }
 
 export function home(index: Index, note: Note) {
-  return index.decks.get(homeId(index, note.schedules[0]))!;
+  return index.folders.get(homeId(index, note.schedules[0]))!;
 }
 export interface Edit {
   title: string;
@@ -20,23 +22,23 @@ export interface Edit {
   tags: string[];
   recurring: boolean;
   live?: boolean;
-  deck: number;
+  folder: number;
   suspended: boolean;
 }
 function newId(index: Index) {
   let id = Date.now();
   while (
     index.data.info.retired?.some((p) => p.nid === id) || index.sources.has(id) ||
-    index.decks.has(id)
+    index.folders.has(id)
   ) id++;
   return id;
 }
-function fresh(index: Index, id: number, did: number, title: string): Note {
+function fresh(index: Index, id: number, folderId: number, title: string): Note {
   return {
     id,
     schedules: [{
-      did,
-      odid: 0,
+      folderId,
+      originalFolderId: 0,
       mod: Math.floor(Date.now() / 1000),
       queue: 0,
       template: "Xado",
@@ -45,7 +47,7 @@ function fresh(index: Index, id: number, did: number, title: string): Note {
     title,
     body: "",
     fields: { Title: title, Notes: "", Url: "" },
-    typeName: "Xado",
+    live: false,
     tags: [],
     recurring: false,
     touches: [],
@@ -58,23 +60,20 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   const { data } = index;
   const old = nid === undefined ? undefined : index.notes.get(nid);
   if (nid !== undefined && !old) throw new Error("Card no longer exists.");
-  if (!edit.title.trim() || !index.tree.byId.has(edit.deck) || !index.decks.has(edit.deck)) {
+  if (!edit.title.trim() || !index.tree.byId.has(edit.folder) || !index.folders.has(edit.folder)) {
     throw new Error("Choose a title and folder.");
   }
   if (edit.tags.some((t) => /^live$/i.test(t))) {
     throw new Error("Use the Live switch instead of the live tag.");
   }
-  if (edit.tags.some((t) => /^(rep|rec|na::.*)$/i.test(t))) {
-    throw new Error("Use folder settings and the Recurring switch for legacy flags.");
-  }
-  const note = old ?? fresh(index, newId(index), edit.deck, edit.title);
-  const moved = old && home(index, old).id !== edit.deck;
+  const note = old ?? fresh(index, newId(index), edit.folder, edit.title);
+  const moved = old && home(index, old).id !== edit.folder;
   const suspensionChanged = edit.suspended !== (note.schedules[0].queue === -1);
   const changed = editNote(note, edit);
   changed.live = edit.live ?? note.live ?? false;
   changed.schedules = note.schedules.map((s) => ({
     ...s,
-    ...(moved ? { did: edit.deck, odid: 0 } : {}),
+    ...(moved ? { folderId: edit.folder, originalFolderId: 0 } : {}),
     mod: Math.floor(Date.now() / 1000),
     ...(suspensionChanged ? { queue: edit.suspended ? -1 : 0 } : {}),
   }));
@@ -108,7 +107,7 @@ export function setLive(index: Index, nid: number, live: boolean) {
 
 // Change just the saved preference. All recurring and inherited Priority
 // are resolved separately and never overwrite the individual choice.
-export function setRecurring(index: Index, target: Note | Deck, recurring: boolean) {
+export function setRecurring(index: Index, target: Note | Folder, recurring: boolean) {
   if ("recurring" in target) {
     const notes = index.data.notes.map((n) => n.id === target.id ? { ...n, recurring } : n);
     return indexLibrary({ ...index.data, notes });
@@ -117,7 +116,7 @@ export function setRecurring(index: Index, target: Note | Deck, recurring: boole
   if (!modeFor(target, "Priority")) {
     throw new Error("Set Branch to Uniform or Recursive before changing Recurring.");
   }
-  const decks = data.decks.map((d) =>
+  const folders = data.folders.map((d) =>
     d.id === target.id
       ? {
         ...d,
@@ -125,37 +124,33 @@ export function setRecurring(index: Index, target: Note | Deck, recurring: boole
       }
       : d
   );
-  return indexLibrary({ ...data, decks });
+  return indexLibrary({ ...data, folders });
 }
 
-export function editFolder(index: Index, deck: Deck, edit: Edit) {
-  if (deck.id === index.tree.root.id) throw new Error("Cannot edit the root.");
+export function editFolder(index: Index, folder: Folder, edit: Edit) {
+  if (folder.id === index.tree.root.id) throw new Error("Cannot edit the root.");
   if (!edit.title.trim()) throw new Error("Provide a title.");
-  const m = deck.metadata;
+  const m = folder.metadata;
   if (!m) throw new Error("No folder metadata.");
-  if (edit.tags.some((t) => /^(rep|rec|rec::priority|allrec(?:::priority)?|na::.*)$/i.test(t))) {
-    throw new Error("Use folder settings and the Recurring switch for legacy flags.");
-  }
   const metadata = editNote(m, {
     ...edit,
-    recurring: modeFor(deck, "Priority") ? edit.recurring : m.recurring,
-    tags: [...edit.tags, ...m.tags.filter((t) => /^(rep|rec::priority)$/i.test(t))],
+    recurring: modeFor(folder, "Priority") ? edit.recurring : m.recurring,
   });
   return indexLibrary({
     ...index.data,
-    decks: index.data.decks.map((d) => d.id === deck.id ? { ...d, metadata } : d),
+    folders: index.data.folders.map((d) => d.id === folder.id ? { ...d, metadata } : d),
   });
 }
-export function addFolder(index: Index, parent: Deck, name: string) {
+export function addFolder(index: Index, parent: Folder, name: string) {
   name = name.trim();
   const full = parent.name + "::" + name;
   if (
     !name || name.includes("::") ||
-    index.data.decks.some((d) => d.name.toLowerCase() === full.toLowerCase())
+    index.data.folders.some((d) => d.name.toLowerCase() === full.toLowerCase())
   ) throw new Error("Choose a unique folder name.");
   const id = newId(index);
   const note = fresh(index, id, id, name);
-  const deck: Deck = {
+  const folder: Folder = {
     id,
     parentId: parent.id,
     name: full,
@@ -169,7 +164,7 @@ export function addFolder(index: Index, parent: Deck, name: string) {
       shareDecay: false,
     },
   };
-  return indexLibrary({ ...index.data, decks: [...index.data.decks, deck] });
+  return indexLibrary({ ...index.data, folders: [...index.data.folders, folder] });
 }
 export function deleteCard(index: Index, nid: number) {
   const note = index.notes.get(nid);
@@ -185,52 +180,52 @@ export function planFolderDeletion(index: Index, id: number) {
   // of which rows are visible in the current search.
   const branch = [target];
   for (const folder of branch) branch.push(...folder.children);
-  const decks = branch.map((folder) => index.decks.get(folder.id)!);
-  const deckIds = new Set(decks.map((deck) => deck.id));
-  const removed = new Map<number, Deck>();
+  const folders = branch.map((folder) => index.folders.get(folder.id)!);
+  const folderIds = new Set(folders.map((folder) => folder.id));
+  const removed = new Map<number, Folder>();
   for (const folder of branch) {
     for (const note of folder.cards) {
-      // A legacy note survives if another template belongs outside this branch.
-      if (note.schedules.every((s) => deckIds.has(homeId(index, s)))) {
-        removed.set(note.id, index.decks.get(folder.id)!);
+      // Keep cards with another schedule outside this branch.
+      if (note.schedules.every((s) => folderIds.has(homeId(index, s)))) {
+        removed.set(note.id, index.folders.get(folder.id)!);
       }
     }
   }
   const cardCount = removed.size;
-  for (const deck of decks) if (deck.metadata) removed.set(deck.metadata.id, deck);
-  const names = new Set(decks.map((deck) => deck.name));
+  for (const folder of folders) if (folder.metadata) removed.set(folder.metadata.id, folder);
+  const names = new Set(folders.map((folder) => folder.name));
   const settings = index.data.info.settings;
   return {
     cardCount,
-    subfolderCount: decks.length - 1,
+    subfolderCount: folders.length - 1,
     presets: settings?.presets.filter((p) => p.bounds.some((b) => removed.has(b.nid)))
       .map((p) => p.label) ?? [],
     requirements:
-      settings?.rules.filter((r) => qualifiedRule(index, r).decks.some((name) => names.has(name)))
+      settings?.rules.filter((r) => qualifiedRule(index, r).folders.some((name) => names.has(name)))
         .map((r) => r.name) ?? [],
-    apply: () => removeItems(index, deckIds, removed),
+    apply: () => removeItems(index, folderIds, removed),
   };
 }
 
 function removeItems(
   index: Index,
-  deckIds: Set<number>,
-  removed: Map<number, Deck>,
+  folderIds: Set<number>,
+  removed: Map<number, Folder>,
 ) {
   const { data } = index;
   const info = data.info;
   const retired: Historical[] = [...info.retired ?? []];
-  for (const [nid, deck] of removed) {
+  for (const [nid, folder] of removed) {
     for (const field of Object.keys(info.fields)) {
-      const rating = resolveParameter(index, deck, field, index.notes.get(nid));
+      const rating = resolveParameter(index, folder, field, index.notes.get(nid));
       const active = !rating.inherited && rating.tournament !== undefined;
       const fit = index.fits.get(field + "/" + nid)?.state;
       const recurring = field === "Priority" && info.fields[field].time_dependent !== false &&
         (active ? rating.sourceRecurring : fit?.freshness_independent === false);
       const shared = active
-        ? (rating.shareDecay ? index.decks.get(rating.tournament!)!.name : "")
+        ? (rating.shareDecay ? index.folders.get(rating.tournament!)!.name : "")
         : fit?.shared_freshness_tournament ?? "";
-      retired.push({ field, nid, deck: deck.name, recurring, shared: recurring ? shared : "" });
+      retired.push({ field, nid, folder: folder.name, recurring, shared: recurring ? shared : "" });
     }
   }
   const detach = <T extends Note>(note: T): T => {
@@ -245,9 +240,13 @@ function removeItems(
   // Keep surviving templates and restore filtered placements to their home.
   const retain = <T extends Note>(original: T): T => {
     const note = detach(original);
-    if (!note.schedules.some((s) => deckIds.has(s.did) || deckIds.has(s.odid))) return note;
-    const schedules = note.schedules.filter((s) => !deckIds.has(homeId(index, s))).map((s) =>
-      deckIds.has(s.did) || deckIds.has(s.odid) ? { ...s, did: homeId(index, s), odid: 0 } : s
+    if (
+      !note.schedules.some((s) => folderIds.has(s.folderId) || folderIds.has(s.originalFolderId))
+    ) return note;
+    const schedules = note.schedules.filter((s) => !folderIds.has(homeId(index, s))).map((s) =>
+      folderIds.has(s.folderId) || folderIds.has(s.originalFolderId)
+        ? { ...s, folderId: homeId(index, s), originalFolderId: 0 }
+        : s
     );
     return { ...note, schedules };
   };
@@ -260,14 +259,14 @@ function removeItems(
       count: notes.length,
       retired,
       lockouts: info.lockouts?.filter((l) =>
-        l.kind === "deck" ? !deckIds.has(l.id) : !removed.has(l.id)
+        l.kind === "folder" ? !folderIds.has(l.id) : !removed.has(l.id)
       ),
     },
     states: data.states.filter((s) => !removed.has(s.nid)),
-    decks: data.decks.filter((d) => !deckIds.has(d.id)).map((deck) => {
-      if (!deck.metadata) return deck;
-      const metadata = retain(deck.metadata);
-      return metadata === deck.metadata ? deck : { ...deck, metadata };
+    folders: data.folders.filter((d) => !folderIds.has(d.id)).map((folder) => {
+      if (!folder.metadata) return folder;
+      const metadata = retain(folder.metadata);
+      return metadata === folder.metadata ? folder : { ...folder, metadata };
     }),
   });
 }
@@ -309,14 +308,14 @@ export function duration(text: string) {
   return ms;
 }
 
-// Folders with no legacy representative acquire an identity when first edited.
-export function ensureFolder(index: Index, deck: Deck) {
-  if (deck.id === index.tree.root.id) throw new Error("Cannot edit the root.");
-  if (deck.metadata) return index;
-  const note = fresh(index, newId(index), deck.id, deck.name.split("::").at(-1)!);
+// Create folder metadata on the first edit.
+export function ensureFolder(index: Index, folder: Folder) {
+  if (folder.id === index.tree.root.id) throw new Error("Cannot edit the root.");
+  if (folder.metadata) return index;
+  const note = fresh(index, newId(index), folder.id, folder.name.split("::").at(-1)!);
   const metadata = { ...note, states: [] };
   return indexLibrary({
     ...index.data,
-    decks: index.data.decks.map((d) => d.id === deck.id ? { ...d, metadata } : d),
+    folders: index.data.folders.map((d) => d.id === folder.id ? { ...d, metadata } : d),
   });
 }

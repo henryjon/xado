@@ -3,7 +3,7 @@ export interface Touch {
   nid: number;
   at: number;
   title: string;
-  source: "Anki" | "Pythonista" | "Library" | "Xado";
+  source: "Review" | "Pythonista" | "Library" | "Xado";
 }
 
 export interface Participant {
@@ -21,7 +21,7 @@ export interface Comparison {
   second: Participant;
   outcome: "first" | "second" | "draw";
   archived: boolean;
-  legacy?: Record<string, string>;
+  originalRatings?: Record<string, string>;
 }
 
 export interface HistoryData {
@@ -47,7 +47,7 @@ export function checkHistory(data: HistoryData) {
   for (const t of data.touches) {
     if (
       !validNumber(t.nid) || !validNumber(t.at) || typeof t.title !== "string" ||
-      !["Anki", "Pythonista", "Library", "Xado"].includes(t.source) ||
+      !["Review", "Pythonista", "Library", "Xado"].includes(t.source) ||
       t.id !== t.nid + "/" + t.at || touches.has(t.id)
     ) {
       throw new Error("Invalid or duplicate touch.");
@@ -61,8 +61,11 @@ export function checkHistory(data: HistoryData) {
       typeof c.field !== "string" || !c.field || !participant(c.first) || !participant(c.second) ||
       !["first", "second", "draw"].includes(c.outcome) || typeof c.archived !== "boolean" ||
       c.id !== [c.field, c.at, c.first.nid, c.second.nid].join("/") || comparisons.has(c.id) ||
-      (c.legacy !== undefined && (!c.legacy || typeof c.legacy !== "object" ||
-        Array.isArray(c.legacy) || Object.values(c.legacy).some((v) => typeof v !== "string")))
+      (c.originalRatings !== undefined &&
+        (!c.originalRatings || typeof c.originalRatings !== "object" ||
+          Array.isArray(c.originalRatings) || Object.values(c.originalRatings).some((v) =>
+            typeof v !== "string"
+          )))
     ) {
       throw new Error("Invalid or duplicate comparison.");
     }

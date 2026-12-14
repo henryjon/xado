@@ -13,7 +13,9 @@ xado-capture.json
 links_from_capture.txt
 capture_state.json
 xado-cards*.json
-*.anki2*
+collection.*
+*.sqlite*
+*.db
 *.apkg
 *_model.json
 __pycache__/

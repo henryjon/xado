@@ -166,7 +166,7 @@ function recentTouches({ index, items, now }: Selection) {
   head.append(headers);
   for (const { nid, title, at } of history) {
     const item = items.get(nid)!;
-    const [first, ...rest] = folderLabel(index, item.deck).split("::");
+    const [first, ...rest] = folderLabel(index, item.folder).split("::");
     const folder = node("td", first);
     for (const part of rest) folder.append("::", node("wbr"), part);
     const row = node("tr"), when = node("td");
@@ -321,11 +321,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
       const pair = node("div", undefined, "choices");
       for (const [k, item] of items.entries()) {
-        const { deck, note, needs } = item;
+        const { folder, note, needs } = item;
         const box = panel();
         const letter = k === 0 ? "A" : "B";
         box.append(
-          node("div", folderLabel(index, deck), "sub"),
+          node("div", folderLabel(index, folder), "sub"),
           markRecurring(node("h2", note.title || "Untitled"), index, note),
         );
         const body = note.body || note.fields.Notes;
@@ -365,8 +365,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
           ),
           bar(
             button("Excuses", () => excuses([item], filters, refresh)),
-            button("Edit", () => edit(index, actions, deck, note)),
-            ...timingButtons(index, actions, note, deck),
+            button("Edit", () => edit(index, actions, folder, note)),
+            ...timingButtons(index, actions, note, folder),
           ),
           details(
             "Scores",
@@ -401,13 +401,13 @@ export function contractView(root: HTMLElement, actions: Actions) {
     if (locked.length) {
       const section = details("Temporary lockouts · " + locked.length);
       for (const l of locked) {
-        const deck = index.decks.get(l.id);
+        const folder = index.folders.get(l.id);
         const title = l.kind === "note"
           ? index.notes.get(l.id)?.title ?? "Missing card"
           : l.id === index.tree.root.id
           ? "All cards"
-          : deck
-          ? folderLabel(index, deck)
+          : folder
+          ? folderLabel(index, folder)
           : "Missing folder";
         section.append(
           bar(

@@ -35,7 +35,7 @@ const rule = {
   name: "Tools",
   description: "",
   tags: ["tools"],
-  decks: ["xado::Bench"],
+  folders: ["xado::Bench"],
   outside: false,
   detector: "manual",
   implies: [],
@@ -50,7 +50,7 @@ const edit = {
   tags: [],
   recurring: false,
   suspended: false,
-  deck: 1,
+  folder: 1,
 };
 const configured = () => {
   const data = fixture();
@@ -101,10 +101,10 @@ Deno.test("the theme survives backup, offline restart and encrypted sync", async
   }
 });
 
-Deno.test("existing live tags become switches that survive backup, offline restart and sync", async () => {
+Deno.test("Live switches and rules survive backup, offline restart and sync", async () => {
   const data = fixture();
-  for (const note of data.notes) delete note.live;
-  data.notes[0].tags = ["LiVe", "tools", "live::other", "live"];
+  data.notes[0].live = true;
+  data.notes[0].tags = ["tools", "live::other"];
   data.info.settings = { ...settings, rules: [{ ...rule, tags: ["live"] }] };
   const index = readBackup(JSON.stringify(data));
   assert.equal(index.notes.get(1).live, true);
@@ -193,8 +193,8 @@ Deno.test("Contract reaches target entropy, recalibrates after a draw and keeps 
 
 Deno.test("recursive probabilities multiply down the tree and Uniform gives siblings equal probability", () => {
   let i = editCard(configured(), undefined, edit);
-  i = ensureFolder(i, i.decks.get(2));
-  const set = (branch) => updateParameters(i, 2, { ...i.decks.get(2).parameters, branch });
+  i = ensureFolder(i, i.folders.get(2));
+  const set = (branch) => updateParameters(i, 2, { ...i.folders.get(2).parameters, branch });
   const recursive = distribution(
     prepare(set("recursive")),
     { ...preset, entropy: 1.25 },
@@ -216,17 +216,16 @@ Deno.test("recursive probabilities multiply down the tree and Uniform gives sibl
 Deno.test("scheduling, edits and scoped lockouts control eligibility without losing original fields", () => {
   const initial = configured();
   const now = Date.now();
-  let i = addFolder(initial, initial.decks.get(1), "Area");
-  const folder = i.data.decks.at(-1);
+  let i = addFolder(initial, initial.folders.get(1), "Area");
+  const folder = i.data.folders.at(-1);
   i = editFolder(i, folder, { ...edit, title: "New folder details" });
-  assert.equal(i.decks.get(folder.id).metadata.title, "New folder details");
-  i = editCard(i, 1, { ...edit, deck: folder.id, tags: ["tools", "tools"] });
+  assert.equal(i.folders.get(folder.id).metadata.title, "New folder details");
+  i = editCard(i, 1, { ...edit, folder: folder.id, tags: ["tools", "tools"] });
   assert.equal(prepare(i, now).available.has(1), true);
   assert.deepEqual(i.notes.get(1).tags, ["tools"]);
   assert.equal(i.tree.byId.get(folder.id).total, 1);
-  assert.equal(initial.notes.get(1).schedules[0].did, 2);
+  assert.equal(initial.notes.get(1).schedules[0].folderId, 2);
   assert.throws(() => editFolder(i, folder, { ...edit, title: "" }), /title/);
-  assert.throws(() => editCard(i, 1, { ...edit, tags: ["REP"] }));
   i = editCard(i, 1, { ...edit, suspended: true });
   assert.equal(prepare(i, now).available.has(1), false);
   i = editCard(i, 1, edit);
@@ -234,13 +233,13 @@ Deno.test("scheduling, edits and scoped lockouts control eligibility without los
   assert.equal(until - now, 5400000);
   assert.throws(() => duration("-1m"));
   i = lock(i, { kind: "note", id: 1, until });
-  i = lock(i, { kind: "deck", id: 2, until });
+  i = lock(i, { kind: "folder", id: 2, until });
   const count = (i, at) => distribution(prepare(i, at), preset, filters()).leaves.length;
   assert.equal(count(i, now), 0);
   assert.equal(count(i, until), 2);
   i = lock(i, { kind: "note", id: 1, until: 0 });
   assert.equal(count(i, now), 1);
-  i = lock(i, { kind: "deck", id: 1, until });
+  i = lock(i, { kind: "folder", id: 1, until });
   assert.equal(count(i, now), 0);
 });
 
@@ -290,7 +289,7 @@ Deno.test("recurring fits share shape while learning individual totals and centr
     initial: [],
     recurring: true,
     tournament: "A",
-    deck: "B",
+    folder: "B",
     shared: "A",
   }));
   const answers = [1, 7, 30, 365].map((days) => ({
@@ -351,14 +350,14 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
 
 Deno.test("deleting a branch keeps comparisons, warns about settings and removes only its lockouts", () => {
   let index = configured();
-  index = ensureFolder(index, index.decks.get(2));
-  index = addFolder(index, index.decks.get(2), "Inside");
-  const nested = index.data.decks.at(-1);
+  index = ensureFolder(index, index.folders.get(2));
+  index = addFolder(index, index.folders.get(2), "Inside");
+  const nested = index.data.folders.at(-1);
   const field = "Priority";
   const { question } = runFit({ field, input: problem(index, field), ask: true, exclude: [] });
   const event = answer(index, field, question, "first");
   const until = Date.now() + 60000;
-  const keep = { kind: "deck", id: 1, until };
+  const keep = { kind: "folder", id: 1, until };
   const bounded = (label, nid) => ({ ...preset, label, bounds: [{ field, op: "<=", nid }] });
   const before = indexLibrary({
     ...index.data,
@@ -367,10 +366,10 @@ Deno.test("deleting a branch keeps comparisons, warns about settings and removes
       ...index.data.info,
       settings: {
         ...settings,
-        rules: [{ ...rule, decks: [nested.name] }],
+        rules: [{ ...rule, folders: [nested.name] }],
         presets: [bounded("Card", 1), bounded("Folder", nested.metadata.id), preset],
       },
-      lockouts: [keep, { kind: "note", id: 1, until }, { kind: "deck", id: nested.id, until }],
+      lockouts: [keep, { kind: "note", id: 1, until }, { kind: "folder", id: nested.id, until }],
     },
   });
   const plan = planFolderDeletion(before, 2);

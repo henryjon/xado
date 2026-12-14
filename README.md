@@ -10,7 +10,7 @@ All home screen actions work offline after installation. Changes save on this de
 - **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
 - **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
 
-Tap a card to see its fields, deck, tags, Note ID and fitted continuous parameters. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
+Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
 
 Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
 
@@ -37,13 +37,13 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
 - **Parameters** lets you change **Ratings per round**. Enter a whole number of at least 1 and tap **Save**. The default is 5. A draw counts as one rating. Editing or skipping a pair does not count.
 - **Appearance** lets you choose **Light** or **Dark**. Light is the default. Your selection saves immediately and syncs to your other devices.
 
-Settings are part of your library. Changes work offline and sync with linked devices. The one-time settings importer has been retired. To recover settings, sync from a device that has them or restore a complete backup that includes them. Keep backups, tournament exports and your sync key private.
+Settings are part of your library. Changes work offline and sync with linked devices. To recover settings, sync from a device that has them or restore a complete backup that includes them. Keep backups, tournament exports and your sync key private.
 
 ## Contract
 
 **Live cards** shows the number of eligible live cards at the top of the preset list. Tap to expand it, then tap a title to open the card. Locking a card or a parent folder hides it from the list and count while leaving **Live** on. It returns when eligible again. The list disappears when you choose a preset. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
-Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the deck hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
+Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the folder hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 
 - **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
@@ -55,21 +55,21 @@ Choose a preset to draw up to two distinct cards. Each row gives the eligible co
 
 ## Rate
 
-Open **Rate** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row, as in Python. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
+Open **Rate** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
 
-The score is total parameter variance divided by `n^power`, where `n` is the number of fitted parameters used by the tournament. The count includes the field's draw parameter, independent baseline and decay parameters, and each shared shape or deck pool once. The exponent starts at 1 on 3 November 2026 and decreases by 0.005 per local calendar day until it reaches zero. Higher scores mean more uncertainty. Opening the list computes the rankings offline without changing your library.
+The score is total parameter variance divided by `n^power`, where `n` is the number of fitted parameters used by the tournament. The count includes the field's draw parameter, independent baseline and decay parameters, and each shared shape or folder pool once. The exponent starts at 1 on 3 November 2026 and decreases by 0.005 per local calendar day until it reaches zero. Higher scores mean more uncertainty. Opening the list orders the tournaments offline without changing your library.
 
 Tap either card to answer the field’s question, or tap **Draw** between them for a tie. **Edit** opens that item without recording a vote. Assume the hypothetical touch ages displayed for recurring participants. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
 
-After every answer a local worker refits the full field using its comparison history. End the session to see the new ranking. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters**. Tap **Continue** for another round or **End session** to see the rankings.
+After every answer a local worker refits the full field using its comparison history. End the session to see the new tournament order. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters**. Tap **Continue** for another round or **End session** to see the tournament list.
 
-Open **Tournament tables and model fits** and select a field for ranks, means and standard deviations at touch age zero. **Refit all fields** rebuilds every model without adding comparisons. The model uses the Python tournament constraints, five decay scales, sharing rules and draw parameter. The web version estimates information gain from the joint distribution of the score difference and draw logit, then refines the touch ages on a log scale. It can choose different pairs and ages from Python's Sobol sampling and Powell search.
+Open **Tournament tables and model fits** and select a field for ranks, means and standard deviations at touch age zero. **Refit all fields** rebuilds every model without adding comparisons. The model uses tournament constraints, five decay scales, sharing rules and a draw parameter. To select the next pair, xado estimates information gain from the joint distribution of the score difference and draw logit, then refines the touch ages on a log scale.
 
 ## Card and folder editing
 
 Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a card directly in Browse. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live, suspension or destination folder. **Touch now** logs a touch directly.
 
-Existing cards with the `live` tag have **Live** turned on automatically. The switch replaces the tag and syncs with the library. Requirements that matched `live` continue to match cards with the switch on.
+The **Live** switch syncs with the library. In a requirement, enter `live` under **Any tag** to match cards with the switch on.
 
 ## Capture links from Emacs and Shortcuts
 
@@ -77,7 +77,7 @@ Use the existing **L** and **l** templates in Emacs or the existing iPhone Short
 
 ### One-time setup on the Mac
 
-Save any open capture buffers and quit Emacs. Run these commands in Terminal with your existing Python 3 and Deno installations.
+Set your Emacs capture templates to append to `~/Documents/xado/my_data/links_from_capture.txt` if needed. Run these commands in Terminal with your existing Python 3 and Deno installations.
 
 ```sh
 cd "$HOME/Documents/xado/web"
@@ -85,9 +85,9 @@ git push origin main
 python3 -B tools/install_capture.py
 ```
 
-The installer updates the two capture templates in `~/.emacs.d/init.el`, following its symlink to your dotfiles. It keeps the original Anki file intact. The first setup uses the two positions from `anki_implementation/data/link_data.json` to skip previously processed records. The private progress file is `my_data/capture_state.json`. Keep it with your logs. You can run the installer again without resetting it.
+The installer reads only the two active logs and their private progress file, `my_data/capture_state.json`. Keep that file with your logs. A fresh setup starts at the end of the existing logs. Reinstalling keeps the checkpoint and any unsent links. The installer leaves your Emacs configuration alone.
 
-Reopen Emacs. Once Cloudflare finishes deploying, reopen the installed xado app online on both devices. Capture a link and leave either app open. Check **Browse → link → inbox** for ordinary pages or **Browse → link → video → inbox** for YouTube and youtu.be links. The app creates missing folders. Open the card to check its title, URL, notes, domain and CaptureDate.
+Once Cloudflare finishes deploying, reopen the installed xado app online on both devices. Capture a link and leave either app open. Check **Browse → link → inbox** for ordinary pages or **Browse → link → video → inbox** for YouTube and youtu.be links. The app creates missing folders. Open the card to check its title, URL, notes, domain and CaptureDate.
 
 ### Timing and troubleshooting
 
@@ -120,7 +120,7 @@ Deletions sync to linked devices. There is no undo. You can save a backup first 
 
 Touches and comparisons are part of the local library. Linked devices share them through encrypted sync. Check both counts using the database icon. To set up a new device, use **Sync from another device**.
 
-The touch log includes Anki reviews and Pythonista touches matched by Note ID and millisecond time. Each comparison keeps both participants, the result, field, timestamp and days since touch. **N/A** means the comparison did not use a touch age. Events found only in older logs or snapshots, including retired fields and removed comparisons, appear as **Archived** and stay outside the current models.
+The touch log matches each event by Note ID and millisecond time. Earlier reviews are labelled **Review**. Each comparison keeps both participants, the result, field, timestamp and days since touch. **N/A** means the comparison did not use a touch age. Events found only in older logs or snapshots, including retired fields and removed comparisons, appear as **Archived** and stay outside the current models.
 
 ## Recurring cards and folders
 
@@ -136,7 +136,7 @@ The switch shows the individual preference. If **All recurring** is active for t
 
 Open a folder in **Browse** to see its title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings. The app keeps the original path keys in backups and synced records so existing rules, history and fitted scores continue to work.
 
-Folder metadata has its own Note ID so inherited scores stay linked to the right history. Backups retain note types, scheduling details and reviews. The detail screens hide those fields.
+Folder metadata has its own Note ID so inherited scores stay linked to the right history. Backups retain scheduling details and reviews.
 
 ### Folder parameters
 
@@ -153,7 +153,7 @@ Open a subfolder in **Browse**. Turn on **One Frog**, **One Capacity** or **One 
 **Recursive** folders offer two extra switches. Switching away from Recursive hides them and suspends their effect. Their settings return when the tournament runs again.
 
 - **All recurring** treats every participant in this Priority tournament as recurring, including any subfolder competing as one entry. A nested tournament controls its own participants. Turning this off restores each participant's individual choice.
-- **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. The imported shared curves already follow the Python model. Without saved settings, xado previews this option using any existing fitted curves.
+- **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. Without saved settings, xado previews this option using any existing fitted curves.
 
 Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. In a library with saved settings, changing a switch refits the affected field. Moving, adding or deleting a card refits all fields. Sources with no fit appear as **Unrated**. Use **Refit all fields** in Rate to rebuild the models.
 
@@ -171,7 +171,7 @@ Use the installed apps for [xado.hjgiles001.workers.dev](https://xado.hjgiles001
    git -C "$HOME/Documents/xado/web" push origin main
    ```
 
-2. **Mac.** Reopen xado online. Click the database icon in the top right. If you still see **Local data** instead of **Data & sync**, give it a moment to update and reopen it. Check the card count. Copy the private key with this command.
+2. **Mac.** Reopen xado online. Click the database icon in the top right to open **Data & sync**. Check the card count. Copy the private key with this command.
 
    ```sh
    pbcopy < "$HOME/Documents/xado/private/xado-sync-key.txt"
@@ -193,9 +193,9 @@ Xado syncs the entire library when it changes. If both devices make independent 
 
 Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.
 
-**Restore backup** accepts complete `xado-cards-v9` backups with both history tables. This release also converts v8 libraries on load, restore or sync. Future ShowAfter dates become card or folder lockouts. Dates without times use local midnight. If a lockout already exists for the same card or folder, the later deadline wins. Blank and expired dates are discarded.
+**Restore backup** accepts complete `xado-cards-v10` backups with both history tables. This release also upgrades v9 libraries automatically on open, restore or sync. The upgrade renames folder references across the library and preserves your cards, settings, lockouts, history and fitted scores.
 
-Open the updated app on each device. In **Data & sync**, check that **Format** reads `xado-cards-v9` and that **Last synced** is current. Save a new backup before retiring the conversion code. Earlier formats than v8 are rejected without changing your library.
+For devices already linked, sync both and save a backup before publishing this update. After deployment, open the installed Mac app online. In **Data & sync**, check that **Format** reads `xado-cards-v10` and that **Last synced** is current. Repeat on the iPhone. Check the counts match and save a fresh backup. Versions before v9 are rejected without changing your library.
 
 Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including settings, and syncs to linked devices. If the backup lacks private settings, restoring it removes existing requirements, presets and saved home locations. To view a backup separately, disconnect that device first.
 
@@ -205,11 +205,11 @@ Check the card, touch and comparison counts before confirming. Restoring replace
 
 ## Task identity
 
-The Note ID identifies each task in All cards, Browse, Contract, Rate, Requirements and history. Each task keeps its scheduling data and reviews together. If an old Anki note had multiple templates, it appears once and retains every schedule. The first unsuspended template determines the active folder. If all templates were suspended, the task stays suspended.
+The Note ID identifies each task in All cards, Browse, Contract, Rate, Requirements and history. Each task keeps its scheduling data and reviews together. A card with multiple templates appears once and retains every schedule. The first unsuspended template determines the active folder. If all templates were suspended, the task stays suspended.
 
 ## Sync design
 
-Xado opens IndexedDB version 9 and uses `xado-cards-v9` for backups and synced copies. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores reference Note IDs and retain history after deletion. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+Xado opens IndexedDB version 10 and uses `xado-cards-v10` for backups and synced copies. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores reference Note IDs and retain history after deletion. Each folder stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `notes`, `folders` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 
@@ -237,7 +237,7 @@ Open [xado.hjgiles001.workers.dev](https://xado.hjgiles001.workers.dev/) in Safa
 
 ## Publish to henryjon/xado
 
-The Git repository starts in `~/Documents/xado/web`. Its remote `origin` points to [henryjon/xado](https://github.com/henryjon/xado). The sibling Anki project is outside this repository. Git ignores the generated `dist/` and ZIP. Local edits stay on this Mac until committed and pushed.
+The Git repository starts in `~/Documents/xado/web`. Its remote `origin` points to [henryjon/xado](https://github.com/henryjon/xado). Git ignores the generated `dist/` and ZIP. Local edits stay on this Mac until committed and pushed.
 
 ### Cloudflare Workers
 

@@ -4,19 +4,19 @@ import { buildTree, folderLabel, folderPath, itemTitle, tournamentLabel } from "
 import { addFolder, editFolder, ensureFolder, setRecurring } from "../dist/editor.js";
 import { prepare } from "../dist/contract.js";
 import { qualifiedRule, relativeRule } from "../dist/rules.js";
-import { fixture, fixtureDeck } from "./fixture.js";
+import { fixture, fixtureFolder } from "./fixture.js";
 
-Deno.test("Browse lists immediate children, empty decks and direct cards exactly once", () => {
+Deno.test("Browse lists immediate children, empty folders and direct cards exactly once", () => {
   const data = fixture();
-  data.decks.push(
-    fixtureDeck(3, 2, "xado::Child::Nested"),
-    fixtureDeck(4, 1, "xado::Group 10"),
-    fixtureDeck(5, 1, "xado::Group 2"),
-    fixtureDeck(6, 5, "xado::Group 2::Nested"),
+  data.folders.push(
+    fixtureFolder(3, 2, "xado::Child::Nested"),
+    fixtureFolder(4, 1, "xado::Group 10"),
+    fixtureFolder(5, 1, "xado::Group 2"),
+    fixtureFolder(6, 5, "xado::Group 2::Nested"),
   );
-  data.decks.reverse();
-  data.notes[0].schedules[0].did = 1;
-  data.notes[1].schedules[0].did = 3;
+  data.folders.reverse();
+  data.notes[0].schedules[0].folderId = 1;
+  data.notes[1].schedules[0].folderId = 3;
   const original = structuredClone(data);
   const { root, byId } = buildTree(indexLibrary(data));
   assert.equal(root.name, "");
@@ -36,12 +36,12 @@ Deno.test("Browse lists immediate children, empty decks and direct cards exactly
 
 Deno.test("the top level is unnamed and cannot be edited even when it has metadata", () => {
   const data = fixture();
-  for (const note of data.notes) note.schedules[0].did = 1;
-  data.decks[0].metadata = { ...data.notes.shift(), states: data.states };
+  for (const note of data.notes) note.schedules[0].folderId = 1;
+  data.folders[0].metadata = { ...data.notes.shift(), states: data.states };
   data.states = [];
   data.info.count = 1;
   const index = indexLibrary(data);
-  const top = index.decks.get(index.tree.root.id);
+  const top = index.folders.get(index.tree.root.id);
   assert.ok(top.metadata);
   assert.equal(folderPath(index, top.name), "");
   assert.equal(folderLabel(index, top), "No folder");
@@ -53,20 +53,20 @@ Deno.test("the top level is unnamed and cannot be edited even when it has metada
   assert.ok(!selection.folders.has(top.id));
   assert.ok(selection.available.has(2));
   const next = addFolder(index, top, "inbox");
-  const inbox = next.data.decks.at(-1);
+  const inbox = next.data.folders.at(-1);
   assert.equal(folderLabel(next, inbox), "inbox");
   const nested = addFolder(next, inbox, "next");
-  assert.equal(folderLabel(nested, nested.data.decks.at(-1)), "inbox::next");
-  assert.deepEqual(nested.decks.get(top.id), top);
+  assert.equal(folderLabel(nested, nested.data.folders.at(-1)), "inbox::next");
+  assert.deepEqual(nested.folders.get(top.id), top);
 });
 
 Deno.test("relative and imported paths match the same subtree without changing saved records", () => {
   const data = fixture();
-  data.decks.push(fixtureDeck(3, 2, "xado::Child::Inside"));
-  data.notes[1].schedules[0].did = 3;
+  data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+  data.notes[1].schedules[0].folderId = 3;
   const rule = {
     name: "Example",
-    decks: ["Child::Inside"],
+    folders: ["Child::Inside"],
     tags: [],
     description: "",
     outside: false,
@@ -76,34 +76,34 @@ Deno.test("relative and imported paths match the same subtree without changing s
   data.info.settings = { rules: [rule], presets: [], historical: [], homes: [] };
   const index = indexLibrary(data);
   const old = qualifiedRule(index, rule);
-  assert.deepEqual(old.decks, ["xado::Child::Inside"]);
+  assert.deepEqual(old.folders, ["xado::Child::Inside"]);
   assert.deepEqual(relativeRule(index, old), rule);
   assert.deepEqual(qualifiedRule(index, old), old);
   assert.deepEqual(prepare(index).items.get(2).needs, ["Example"]);
   assert.deepEqual(prepare(index).items.get(1).needs, []);
-  assert.deepEqual(index.data.info.settings.rules[0].decks, ["Child::Inside"]);
+  assert.deepEqual(index.data.info.settings.rules[0].folders, ["Child::Inside"]);
   assert.equal(folderPath(index, "xado::Child::xado::Inside"), "Child::xado::Inside");
   assert.equal(folderPath(index, "xado2::Inside"), "xado2::Inside");
-  const rep = ensureFolder(index, index.decks.get(3)).decks.get(3).metadata;
+  const metadata = ensureFolder(index, index.folders.get(3)).folders.get(3).metadata;
   const copy = indexLibrary({
     ...index.data,
-    decks: index.data.decks.map((d) =>
-      d.id === 3 ? { ...d, metadata: { ...rep, title: d.name } } : d
+    folders: index.data.folders.map((d) =>
+      d.id === 3 ? { ...d, metadata: { ...metadata, title: d.name } } : d
     ),
   });
-  assert.equal(itemTitle(copy, copy.decks.get(3).metadata), "Child::Inside");
+  assert.equal(itemTitle(copy, copy.folders.get(3).metadata), "Child::Inside");
   assert.equal(
     itemTitle(copy, { ...copy.notes.get(2), title: "xado::a literal card title" }),
     "xado::a literal card title",
   );
 });
 
-Deno.test("filtered cards use the original deck inside xado or the current one inside xado", () => {
+Deno.test("filtered cards use the original folder inside xado or the current one inside xado", () => {
   const data = fixture();
-  data.decks.push(fixtureDeck(9, null, "Outside"));
-  data.notes[0].schedules[0].odid = 2;
-  data.notes[0].schedules[0].did = 9;
-  data.notes[1].schedules[0].odid = 9;
+  data.folders.push(fixtureFolder(9, null, "Outside"));
+  data.notes[0].schedules[0].originalFolderId = 2;
+  data.notes[0].schedules[0].folderId = 9;
+  data.notes[1].schedules[0].originalFolderId = 9;
   const { root, byId } = buildTree(indexLibrary(data));
   assert.equal(byId.has(9), false);
   assert.deepEqual(root.children[0].cards, indexLibrary(data).data.notes);

@@ -5,7 +5,7 @@ export interface Rule {
   name: string;
   description: string;
   tags: string[];
-  decks: string[];
+  folders: string[];
   outside: boolean;
   detector: "manual" | "location" | "laptop" | "hours";
   implies: string[];
@@ -20,7 +20,7 @@ export interface Preset {
 export interface Historical {
   nid: number;
   field: string;
-  deck: string;
+  folder: string;
   recurring: boolean;
   shared: string;
 }
@@ -31,7 +31,7 @@ export interface Settings {
   historical: Historical[];
 }
 
-export type Lockout = { kind: "note" | "deck"; id: number; until: number };
+export type Lockout = { kind: "note" | "folder"; id: number; until: number };
 export type Context = Map<string, boolean>;
 
 function requireValid(value: unknown): asserts value {
@@ -51,7 +51,7 @@ export function checkSettings(settings: Settings, fields: string[]) {
   for (const rule of rules) {
     requireValid(
       typeof rule.name === "string" && rule.name.trim() && typeof rule.description === "string" &&
-        strings(rule.tags) && strings(rule.decks) && typeof rule.outside === "boolean" &&
+        strings(rule.tags) && strings(rule.folders) && typeof rule.outside === "boolean" &&
         ["manual", "location", "laptop", "hours"].includes(rule.detector) && refs(rule.implies),
     );
   }
@@ -80,39 +80,39 @@ export function checkSettings(settings: Settings, fields: string[]) {
   for (const h of historical) {
     requireValid(
       Number.isSafeInteger(h.nid) && h.nid > 0 && fields.includes(h.field) &&
-        typeof h.deck === "string" && typeof h.recurring === "boolean" &&
+        typeof h.folder === "string" && typeof h.recurring === "boolean" &&
         typeof h.shared === "string",
     );
   }
 }
-// Edit relative paths, preserving the old qualified form for sync and matching.
+// Edit relative paths, preserving qualified names for sync and matching.
 // A rule that explicitly covered the entire library must survive editing.
 export function relativeRule(index: Index, rule: Rule): Rule {
-  return { ...rule, decks: rule.decks.map((path) => folderPath(index, path) || "/") };
+  return { ...rule, folders: rule.folders.map((path) => folderPath(index, path) || "/") };
 }
 
 export function qualifiedRule(index: Index, rule: Rule): Rule {
   const root = index.data.info.root;
-  const decks = rule.decks.map((path) => {
+  const folders = rule.folders.map((path) => {
     if (path === "/") return root;
     if (path === root || path.startsWith(root + "::")) return path;
     return root + "::" + path;
   });
-  return { ...rule, decks };
+  return { ...rule, folders };
 }
 
 // A rule is a private, declarative predicate. No user code is executed.
-export function matches(rule: Rule, deck: string, tags: string[], live = false) {
-  // Preserve private rules that referenced the former card tag.
+export function matches(rule: Rule, folder: string, tags: string[], live = false) {
+  // The Live switch is also available as a requirement predicate.
   if (rule.tags.some((t) => tags.includes(t) || (live && /^live$/i.test(t)))) return true;
-  const inside = rule.decks.some((d) => deck === d || deck.startsWith(d + "::"));
-  return rule.decks.length > 0 && (rule.outside ? !inside : inside);
+  const inside = rule.folders.some((d) => folder === d || folder.startsWith(d + "::"));
+  return rule.folders.length > 0 && (rule.outside ? !inside : inside);
 }
 export function explain(rule: Rule) {
   const parts = rule.tags.map((t) => /^live$/i.test(t) ? "Live is on" : "Tag “" + t + "”");
-  if (rule.decks.length) {
+  if (rule.folders.length) {
     parts.push(
-      (rule.outside ? "Outside " : "In ") + rule.decks.join(" or ") + " (including subfolders)",
+      (rule.outside ? "Outside " : "In ") + rule.folders.join(" or ") + " (including subfolders)",
     );
   }
   return parts.join(" or ") || "No matches";

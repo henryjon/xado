@@ -31,13 +31,17 @@ function exampleBackup() {
   data.notes[0].touches.unshift(at);
   return {
     ...data,
-    touches: [{ id: "1/86400000", nid: 1, title: "Before rename", at: 86400000, source: "Anki" }, {
-      id: "1/" + at,
-      nid: 1,
-      title: "Current touch",
-      at,
-      source: "Pythonista",
-    }, { id: "44/" + at, nid: 44, title: "Missing", at, source: "Pythonista" }],
+    touches: [
+      { id: "1/86400000", nid: 1, title: "Before rename", at: 86400000, source: "Review" },
+      {
+        id: "1/" + at,
+        nid: 1,
+        title: "Current touch",
+        at,
+        source: "Pythonista",
+      },
+      { id: "44/" + at, nid: 44, title: "Missing", at, source: "Pythonista" },
+    ],
     comparisons: [
       comparison("Priority", 44, false),
       comparison("Priority", 45, false),
@@ -64,7 +68,7 @@ Deno.test("item touches combine exact note timestamps and logged events once, ne
   const index = indexLibrary(data);
   const touches = selectEvents(index, "#touches/1", "", true, "", "");
   assert.deepEqual(touches.map((t) => t.at), [data.touches[1].at, 86400000, 12345]);
-  assert.deepEqual(touches.map((t) => t.source), ["Pythonista", "Anki", "Library"]);
+  assert.deepEqual(touches.map((t) => t.source), ["Pythonista", "Review", "Library"]);
   assert.deepEqual(selectEvents(index, "#touches/1", "before", false, "", ""), [data.touches[0]]);
   assert.deepEqual(selectEvents(index, "#touches/2", "", true, "", ""), []);
   assert.equal(selectEvents(index, "#touches", "", true, "", "").length, 4);
@@ -106,7 +110,7 @@ Deno.test("item comparisons match either side by exact ID, including archived dr
 Deno.test("full backups preserve settings, deleted participants and comparisons in the same second", () => {
   const base = indexLibrary(exampleBackup());
   const edited = updateParameters(base, 2, {
-    ...base.decks.get(2).parameters,
+    ...base.folders.get(2).parameters,
     branch: "recursive",
     allRecurring: true,
   });

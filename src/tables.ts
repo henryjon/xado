@@ -84,8 +84,8 @@ export function samplingTables(
     logs.set(name, weights);
     for (const t of d.tables) {
       if (!t.entries.length) continue;
-      const rows = items.get(t.deck.name) ?? new Map<number, Item>();
-      items.set(t.deck.name, rows);
+      const rows = items.get(t.folder.name) ?? new Map<number, Item>();
+      items.set(t.folder.name, rows);
       for (const { item, log } of t.entries) {
         rows.set(item.note.id, item);
         weights.set(item.note.id, log);
@@ -103,7 +103,7 @@ export function samplingTables(
       name,
       sorted.map((i) => [
         i.note,
-        ...fields.map((f) => !i.folder || modeFor(i.deck, f) ? i.values[f] : ""),
+        ...fields.map((f) => !i.isFolder || modeFor(i.folder, f) ? i.values[f] : ""),
         ...columns.map((c) => Number.isFinite(value(i, c)) ? value(i, c) : "−∞"),
       ]),
     );
