@@ -65,7 +65,7 @@ export interface FolderMetadata extends Note {
   states: Fit[];
 }
 
-export const currentFormat = "xado-cards-v8";
+export const currentFormat = "xado-cards-v9";
 export interface Library extends HistoryData {
   format: typeof currentFormat;
   info: {
@@ -100,6 +100,63 @@ function validId(value: number) {
   return Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000;
 }
 
+function checkLockouts(entries: Lockout[]) {
+  check(
+    Array.isArray(entries) &&
+      entries.every((x) => ["note", "deck"].includes(x.kind) && validId(x.id) && validId(x.until)),
+  );
+}
+
+// Temporary v8 conversion. Never change the input rows before the entire
+// library has been converted, validated and committed in one transaction.
+type PreviousLibrary = Omit<Library, "format"> & { format: "xado-cards-v8" };
+export class MigrationError extends Error {}
+
+function migrateLockouts(data: PreviousLibrary): Library {
+  const now = Date.now();
+  const locks = new Map<string, Lockout>();
+  function keep(entry: Lockout) {
+    const key = entry.kind + "/" + entry.id;
+    if (entry.until > now && entry.until > (locks.get(key)?.until ?? 0)) locks.set(key, entry);
+  }
+  if (data.info.lockouts !== undefined) {
+    checkLockouts(data.info.lockouts);
+    for (const entry of data.info.lockouts) keep(entry);
+  }
+  function convert<T extends Note>(note: T, kind: Lockout["kind"], id: number): T {
+    if (!Object.hasOwn(note.fields, "ShowAfter")) return note;
+    const { ShowAfter, ...fields } = note.fields;
+    const value = ShowAfter.trim();
+    if (value) {
+      // Date-only values used local midnight. Explicit offsets remain absolute.
+      const day = value.slice(0, 10);
+      const until = Date.parse(value.length === 10 ? day + "T00:00:00" : value.replace(" ", "T"));
+      if (
+        !/^\d{4}-\d\d-\d\d(?:[ T]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?)?$/.test(
+          value,
+        ) ||
+        !Number.isFinite(until) || !Number.isFinite(Date.parse(day)) ||
+        new Date(day).toISOString().slice(0, 10) !== day
+      ) {
+        throw new MigrationError(
+          "Invalid ShowAfter date for " + kind + " " + id + ". Your local data is unchanged.",
+        );
+      }
+      keep({ kind, id, until });
+    }
+    return { ...note, fields };
+  }
+  const notes = data.notes.map((note) => convert(note, "note", note.id));
+  const decks = data.decks.map((deck) =>
+    deck.metadata ? { ...deck, metadata: convert(deck.metadata, "deck", deck.id) } : deck
+  );
+  const info = { ...data.info };
+  if (locks.size || info.lockouts) {
+    info.lockouts = [...locks.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.id - b.id);
+  }
+  return { ...data, format: currentFormat, info, notes, decks };
+}
+
 function homeDeck(schedule: Schedule, decks: Map<number, Deck>, root: string) {
   const original = decks.get(schedule.odid);
   return original && (original.name === root || original.name.startsWith(root + "::"))
@@ -107,7 +164,7 @@ function homeDeck(schedule: Schedule, decks: Map<number, Deck>, root: string) {
     : schedule.did;
 }
 
-// Existing v8 libraries can still carry the old tag. Normalize cards on all
+// Existing libraries can still carry the old tag. Normalize cards on all
 // read paths (local, backup and sync) without changing the original snapshot.
 function normalizeLive(data: Library): Library {
   let notes: Note[] | undefined;
@@ -166,14 +223,7 @@ function validate(data: Library) {
       );
     }
   }
-  if (data.info.lockouts !== undefined) {
-    check(
-      Array.isArray(data.info.lockouts) &&
-        data.info.lockouts.every((x) =>
-          ["note", "deck"].includes(x.kind) && validId(x.id) && validId(x.until)
-        ),
-    );
-  }
+  if (data.info.lockouts !== undefined) checkLockouts(data.info.lockouts);
   if (data.info.retired !== undefined) {
     checkSettings({ rules: [], presets: [], homes: [], historical: data.info.retired }, names);
   }
@@ -219,6 +269,7 @@ function validate(data: Library) {
       check(key !== "rec" && !naFields.has(key));
       check(folder ? key !== "allrec" && key !== "allrec::priority" : key !== "rep");
     }
+    check(!Object.hasOwn(n.fields, "ShowAfter"));
     check(
       Object.values(n.fields).every((v) => typeof v === "string") &&
         typeof n.fields.Title === "string",
@@ -254,8 +305,8 @@ function validate(data: Library) {
 
 export type Index = ReturnType<typeof indexLibrary>;
 
-export function indexLibrary(data: Library) {
-  const index = validate(data);
+export function indexLibrary(data: Library | PreviousLibrary) {
+  const index = validate(data?.format === "xado-cards-v8" ? migrateLockouts(data) : data);
   const tree = buildTree(index);
   const layouts = new Map(
     Object.keys(index.data.info.fields).map(
@@ -301,6 +352,8 @@ export interface Link {
   secret: string;
   revision: number;
   pending: boolean;
+  // A format-only upload can yield to a newer server copy without a conflict.
+  upgrade?: boolean;
   checked: number;
 }
 
@@ -309,7 +362,7 @@ export interface Local {
   link: Link | null;
   stamp: string;
   // Diff against the actual rows on disk on the first save after conversion.
-  storedNotes?: Note[];
+  storedData?: Library | PreviousLibrary;
 }
 
 const stores = ["sync", "info", ...tables];
@@ -351,11 +404,15 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
       tx.oncomplete = () => {
         if (!info.result.length) return resolve(local);
         try {
-          const data = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
+          const records = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
           const { format, ...details } = info.result[0];
-          const library = indexLibrary({ ...data, format, info: details } as Library);
-          if (library.data.notes !== data.notes) local.storedNotes = data.notes;
-          resolve({ ...local, library });
+          const data = { ...records, format, info: details } as Library | PreviousLibrary;
+          local.library = indexLibrary(data);
+          if (local.library.data !== data) local.storedData = data;
+          if (format !== currentFormat) {
+            const link = local.link && { ...local.link, upgrade: true };
+            resolve(writeLocal(db, local, local.library, link));
+          } else resolve(local);
         } catch (error) {
           reject(error);
         }
@@ -374,7 +431,7 @@ export function writeLocal(
   link: Link | null,
 ): Promise<Local> {
   return new Promise((resolve, reject) => {
-    const changed = library !== previous.library || !!previous.storedNotes;
+    const changed = library !== previous.library || !!previous.storedData;
     const tx = db.transaction(changed ? stores : ["sync"], "readwrite");
     const sync = tx.objectStore("sync");
     const read = sync.get("current");
@@ -391,16 +448,14 @@ export function writeLocal(
       if (!changed) return;
       // All editor operations replace immutable records. Diff by ID to avoid
       // rewriting thousands of history rows for a single touch or answer.
-      const before = previous.library?.data;
+      const before = previous.storedData ?? previous.library?.data;
       const info = tx.objectStore("info");
       if (!library || library.data.info !== before?.info) {
         info.clear();
         if (library) info.add({ ...library.data.info, format: library.data.format });
       }
       for (const name of tables) {
-        const oldRows = name === "notes" && previous.storedNotes
-          ? previous.storedNotes
-          : before?.[name];
+        const oldRows = before?.[name];
         if (library && library.data[name] === oldRows) continue;
         const table = tx.objectStore(name);
         if (!library || !oldRows) {

@@ -14,6 +14,8 @@ Tap a card to see its fields, deck, tags, Note ID and fitted continuous paramete
 
 Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
 
+When a card is locked, **Active lockouts** lists each restriction on the card or its parent folders, with local expiry times. The latest expiry appears first. The card stays locked until all applicable lockouts have ended. To remove one early, open **Contract → Temporary lockouts** and tap **Unlock**. Unlocking a folder removes that restriction for every card in the folder.
+
 Choose **View touches** for that card’s touch times or **View comparisons** for every matchup it took part in, including archived results. **This item** marks its side of each comparison, even if the title has changed. Tap the item name above the history to return. Folders with metadata have the same buttons for their own history. To see history across the whole library, use **Data**.
 
 ## Data
@@ -39,7 +41,7 @@ Settings are part of your library. Changes work offline and sync with linked dev
 
 ## Contract
 
-**Live cards** shows the number of eligible live cards at the top of the preset list. Tap to expand it, then tap a title to open the card. The list disappears when you choose a preset. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
+**Live cards** shows the number of eligible live cards at the top of the preset list. Tap to expand it, then tap a title to open the card. Locking a card or a parent folder hides it from the list and count while leaving **Live** on. It returns when eligible again. The list disappears when you choose a preset. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
 Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the deck hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 
@@ -65,7 +67,7 @@ Open **Tournament tables and model fits** and select a field for ranks, means an
 
 ## Card and folder editing
 
-Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a card directly in Browse. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live, suspension, ShowAfter or destination folder. Dates without times use local midnight. **Touch now** logs a touch directly.
+Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a card directly in Browse. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live, suspension or destination folder. **Touch now** logs a touch directly.
 
 Existing cards with the `live` tag have **Live** turned on automatically. The switch replaces the tag and syncs with the library. Requirements that matched `live` continue to match cards with the switch on.
 
@@ -191,7 +193,9 @@ Xado syncs the entire library when it changes. If both devices make independent 
 
 Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.
 
-**Restore backup** accepts only complete `xado-cards-v8` backups with both history tables. Older files are rejected before confirmation and leave the current library unchanged. Save a fresh backup from a device with your latest data.
+**Restore backup** accepts complete `xado-cards-v9` backups with both history tables. This release also converts v8 libraries on load, restore or sync. Future ShowAfter dates become card or folder lockouts. Dates without times use local midnight. If a lockout already exists for the same card or folder, the later deadline wins. Blank and expired dates are discarded.
+
+Open the updated app on each device. In **Data & sync**, check that **Format** reads `xado-cards-v9` and that **Last synced** is current. Save a new backup before retiring the conversion code. Earlier formats than v8 are rejected without changing your library.
 
 Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including settings, and syncs to linked devices. If the backup lacks private settings, restoring it removes existing requirements, presets and saved home locations. To view a backup separately, disconnect that device first.
 
@@ -205,7 +209,7 @@ The Note ID identifies each task in All cards, Browse, Contract, Rate, Requireme
 
 ## Sync design
 
-Xado opens IndexedDB version 9 and uses `xado-cards-v8` for backups and synced copies. It refuses older formats without rewriting them. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores reference Note IDs and retain history after deletion. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+Xado opens IndexedDB version 9 and uses `xado-cards-v9` for backups and synced copies. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores reference Note IDs and retain history after deletion. Each deck stores its switches in `parameters.one` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `notes`, `decks` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 

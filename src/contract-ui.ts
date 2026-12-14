@@ -187,6 +187,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
   let selected = "";
   // Keep the eligible choices when edits or filters refresh this draw.
   let offered: number[] = [];
+  let livePanel: HTMLDetailsElement | undefined;
   let locationStatus = "";
   let choosing = false;
   let completed:
@@ -195,6 +196,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
   let current: Index;
   return function render(index: Index) {
     current = index;
+    const liveOpen = livePanel?.open ?? false;
+    livePanel = undefined;
     lastContract.delete(index);
     root.replaceChildren(node("h1", "Contract"));
     const { settings } = index.data.info;
@@ -232,8 +235,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
     if (!preset) {
       selected = "";
       offered = [];
+      // Contract leaves already exclude locked cards and whole locked subtrees.
       const live = currentDraw.leaves.filter((e) => e.item.note.live);
       const list = details("Live cards · " + live.length);
+      list.open = liveOpen;
+      livePanel = list;
       for (const { item: { note } } of live) {
         const row = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
         list.append(markRecurring(row, index, note));
@@ -391,7 +397,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
     ) {
       lastContract.set(index, { filters, selected });
     }
-    const locked = (index.data.info.lockouts ?? []).filter((l) => l.until > s.now);
+    const { locked } = s;
     if (locked.length) {
       const section = details("Temporary lockouts · " + locked.length);
       for (const l of locked) {

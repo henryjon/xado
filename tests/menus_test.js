@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { competitionsView } from "../dist/competitions-ui.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
-import { cardActions, edit } from "../dist/edit-ui.js";
+import { cardActions, edit, renderCardLockouts } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { setRecurring } from "../dist/editor.js";
@@ -713,6 +713,69 @@ Deno.test("Live cards count only eligible items and collapse on starting a new c
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("card details and Live cards respect direct and inherited locks through expiry", () => {
+  const previous = globalThis.document, clock = Date.now;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  const start = clock();
+  let now = start;
+  Date.now = () => now;
+  try {
+    const data = fixture();
+    data.decks.push(
+      fixtureDeck(3, 2, "xado::Child::Inside"),
+      fixtureDeck(4, 1, "xado::Other"),
+    );
+    const [first, second] = data.notes;
+    first.live = second.live = true;
+    first.title = "Filtered";
+    second.title = "Outside";
+    Object.assign(first.schedules[0], { did: 4, odid: 3 });
+    second.schedules[0].did = 4;
+    data.info.lockouts = [
+      { kind: "note", id: 1, until: start + 3000 },
+      { kind: "deck", id: 3, until: start + 1000 },
+      { kind: "deck", id: 2, until: start + 4000 },
+      { kind: "deck", id: 1, until: start + 500 },
+      { kind: "deck", id: 4, until: start + 2000 },
+      { kind: "note", id: 2, until: start },
+    ];
+    const index = indexLibrary(data);
+    const details = new Element("section"), root = new Element("section");
+    const render = contractView(root, {});
+    const check = (elapsed, sources, titles) => {
+      now = start + elapsed;
+      renderCardLockouts(details, index, first);
+      assert.equal(details.hidden, !sources.length);
+      assert.deepEqual(
+        details.all.filter((c) => c.tag === "li").map((row) => [
+          row.children[0].textContent,
+          Date.parse(row.children[1].dateTime) - start,
+        ]),
+        sources,
+      );
+      render(index);
+      const live = root.children[1];
+      assert.equal(live.children[0].textContent, "Live cards · " + titles.length);
+      assert.deepEqual(
+        live.children.filter((c) => c.tag === "button").map((b) => b.textContent).sort(),
+        titles,
+      );
+      if (elapsed) assert.ok(live.open);
+      live.open = true;
+    };
+    const parent = ["Folder · Child", 4000], card = ["This card", 3000];
+    check(0, [parent, card, ["Folder · Child::Inside", 1000], ["All cards", 500]], []);
+    check(1000, [parent, card], []);
+    check(2000, [parent, card], ["Outside"]);
+    check(3000, [parent], ["Outside"]);
+    check(4000, [], ["Filtered", "Outside"]);
+    assert.ok(index.data.notes.every((n) => n.live));
+  } finally {
+    Date.now = clock;
+    globalThis.document = previous;
   }
 });
 

@@ -119,7 +119,6 @@ function addCapture(index: Index, item: Capture) {
     domain,
     captureDate: item.date,
     notes: item.notes,
-    after: "",
     tags: [],
     recurring: false,
     suspended: false,

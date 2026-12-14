@@ -10,7 +10,6 @@ function folderLibrary() {
   data.info.count = 1;
   data.decks[1].parameters.branch = "one";
   meta.tags = ["Work", "rEp"];
-  meta.fields.ShowAfter = "2026-12-01";
   meta.schedules[0].reviews = [{ id: 123, ease: 2 }];
   data.decks[1].metadata = { ...meta, states: data.states };
   data.states = [];

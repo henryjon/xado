@@ -11,20 +11,9 @@ function homeId(index: Index, schedule: Schedule) {
 export function home(index: Index, note: Note) {
   return index.decks.get(homeId(index, note.schedules[0]))!;
 }
-export function parseAfter(value: string) {
-  if (!value.trim()) return 0;
-  const match = /^(\d{4}-\d\d-\d\d)(?:[ T]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?)?$/
-    .exec(value.trim());
-  if (
-    !match || !Number.isFinite(Date.parse(match[1])) ||
-    new Date(match[1]).toISOString().slice(0, 10) !== match[1]
-  ) return NaN;
-  return Date.parse(match[0].length === 10 ? match[0] + "T00:00:00" : match[0].replace(" ", "T"));
-}
 export interface Edit {
   title: string;
   notes: string;
-  after: string;
   url: string;
   domain?: string;
   captureDate?: string;
@@ -55,7 +44,7 @@ function fresh(index: Index, id: number, did: number, title: string): Note {
     }],
     title,
     body: "",
-    fields: { Title: title, Notes: "", ShowAfter: "", Url: "" },
+    fields: { Title: title, Notes: "", Url: "" },
     typeName: "Xado",
     tags: [],
     recurring: false,
@@ -71,9 +60,6 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   if (nid !== undefined && !old) throw new Error("Card no longer exists.");
   if (!edit.title.trim() || !index.tree.byId.has(edit.deck) || !index.decks.has(edit.deck)) {
     throw new Error("Choose a title and folder.");
-  }
-  if (!Number.isFinite(parseAfter(edit.after))) {
-    throw new Error("Use a valid ISO date or date and time.");
   }
   if (edit.tags.some((t) => /^live$/i.test(t))) {
     throw new Error("Use the Live switch instead of the live tag.");
@@ -97,7 +83,7 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
 }
 function editNote<T extends Note>(note: T, edit: Edit): T {
   const title = edit.title.trim();
-  const fields: Record<string, string> = { ...note.fields, ShowAfter: edit.after.trim() };
+  const fields = { ...note.fields };
   if (title !== note.title) fields.Title = title;
   if (edit.notes !== (note.body || note.fields.Notes || "")) fields.Notes = edit.notes;
   if (edit.domain !== undefined) fields.Domain = edit.domain.trim();
@@ -144,9 +130,7 @@ export function setRecurring(index: Index, target: Note | Deck, recurring: boole
 
 export function editFolder(index: Index, deck: Deck, edit: Edit) {
   if (deck.id === index.tree.root.id) throw new Error("Cannot edit the root.");
-  if (!edit.title.trim() || !Number.isFinite(parseAfter(edit.after))) {
-    throw new Error("Provide a title and a valid ShowAfter date.");
-  }
+  if (!edit.title.trim()) throw new Error("Provide a title.");
   const m = deck.metadata;
   if (!m) throw new Error("No folder metadata.");
   if (edit.tags.some((t) => /^(rep|rec|rec::priority|allrec(?:::priority)?|na::.*)$/i.test(t))) {

@@ -316,6 +316,15 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 }
 #back { margin: 1.1rem 0 .65rem; color: var(--blue); }
 #title { overflow-wrap: anywhere; outline: none; }
+#card-lockouts ul { margin: 0; padding: 0; list-style: none; }
+#card-lockouts li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+  gap: .25rem 1rem; padding: .5rem 0; overflow-wrap: anywhere;
+}
+#card-lockouts li + li { border-top: 1px solid var(--line); }
+@media (max-width: 32rem) {
+  #card-lockouts li { grid-template-columns: minmax(0, 1fr); }
+}
 #folder-metadata { margin-bottom: 1.1rem; padding: 1.1rem 1.4rem .45rem; overflow-wrap: anywhere; }
 .folder-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
 .folder-heading h2 { margin: 0; flex: 1 1 13rem; }

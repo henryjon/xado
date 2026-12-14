@@ -16,7 +16,6 @@ import {
   editFolder,
   ensureFolder,
   lock,
-  parseAfter,
   planFolderDeletion,
   setLive,
   touch,
@@ -46,7 +45,6 @@ const settings = { rules: [rule], presets: [preset], homes: [[0, 0]], historical
 const filters = () => ({ overrides: new Map(), limits: new Map(), laptop: false });
 const edit = {
   title: "new",
-  after: "",
   url: "",
   notes: "text",
   tags: [],
@@ -222,13 +220,12 @@ Deno.test("scheduling, edits and scoped lockouts control eligibility without los
   const folder = i.data.decks.at(-1);
   i = editFolder(i, folder, { ...edit, title: "New folder details" });
   assert.equal(i.decks.get(folder.id).metadata.title, "New folder details");
-  i = editCard(i, 1, { ...edit, deck: folder.id, tags: ["tools", "tools"], after: "2099-01-01" });
-  assert.equal(prepare(i, now).available.has(1), false);
+  i = editCard(i, 1, { ...edit, deck: folder.id, tags: ["tools", "tools"] });
+  assert.equal(prepare(i, now).available.has(1), true);
   assert.deepEqual(i.notes.get(1).tags, ["tools"]);
   assert.equal(i.tree.byId.get(folder.id).total, 1);
   assert.equal(initial.notes.get(1).schedules[0].did, 2);
-  assert.equal(parseAfter("2025-05-01"), new Date(2025, 4, 1).getTime());
-  assert.throws(() => editCard(i, 1, { ...edit, after: "2025-02-29" }));
+  assert.throws(() => editFolder(i, folder, { ...edit, title: "" }), /title/);
   assert.throws(() => editCard(i, 1, { ...edit, tags: ["REP"] }));
   i = editCard(i, 1, { ...edit, suspended: true });
   assert.equal(prepare(i, now).available.has(1), false);

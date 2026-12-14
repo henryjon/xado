@@ -24,9 +24,10 @@ import {
   toggle,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
+import { cardLockouts } from "./contract.ts";
 import { itemRecurrence, modeFor } from "./parameters.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
-import { element, node } from "./ui.ts";
+import { element, node, timestamp } from "./ui.ts";
 
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
   const remove = button("Delete card", async () => {
@@ -127,7 +128,6 @@ export function edit(
   const notes = area(note?.body || note?.fields.Notes || "");
   const url = input(note?.fields.Url);
   const domain = input(note?.fields.Domain);
-  const after = input(note?.fields.ShowAfter, "YYYY-MM-DD or YYYY-MM-DD HH:MM");
   const tags = input(
     note?.tags.filter((t) => !folder || !/^rep$|^rec::priority$/i.test(t)).join(" "),
   );
@@ -141,7 +141,6 @@ export function edit(
     label("Notes", notes),
     label("URL", url),
     label("Domain", domain),
-    label("Show after", after),
     label("Tags · separate with spaces", tags),
   ];
   if (recurring) metadata.push(recurring.control);
@@ -168,7 +167,6 @@ export function edit(
       const data = {
         title: note && title.value === shownTitle ? note.title : title.value,
         notes: notes.value,
-        after: after.value,
         url: url.value,
         domain: domain.value,
         tags: tags.value.trim().split(/\s+/).filter(Boolean),
@@ -257,6 +255,27 @@ export function historyButtons(actions: Actions, note: Note) {
     button("View touches", () => actions.go("#touches/" + note.id)),
     button("View comparisons", () => actions.go("#comparisons/" + note.id)),
   ];
+}
+
+export function renderCardLockouts(root: HTMLElement, index: Index, note: Note) {
+  const entries = cardLockouts(index, note);
+  root.replaceChildren();
+  root.hidden = !entries.length;
+  if (!entries.length) return;
+  const list = node("ul");
+  for (const { kind, id, until } of entries) {
+    const source = kind === "note"
+      ? "This card"
+      : id === index.tree.root.id
+      ? "All cards"
+      : "Folder · " + folderLabel(index, index.decks.get(id)!);
+    const row = node("li");
+    const time = node("time", "Until " + timestamp.format(until));
+    time.dateTime = new Date(until).toISOString();
+    row.append(node("span", source), time);
+    list.append(row);
+  }
+  root.append(node("h2", "Active lockouts"), list);
 }
 
 export function cardActions(index: Index, actions: Actions, note: Note) {

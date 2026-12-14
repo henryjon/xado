@@ -32,6 +32,12 @@ export interface Folder {
   total: number;
 }
 
+// A filtered Anki card still belongs in its original deck when it's under xado.
+export function cardFolder(tree: { byId: Map<number, Folder>; root: Folder }, note: Note) {
+  const { odid, did } = note.schedules[0];
+  return tree.byId.get(odid || did) ?? tree.byId.get(did) ?? tree.root;
+}
+
 // Keep the navigation index outside the imported data and all sync payloads.
 export function buildTree(library: { data: Library }) {
   const { decks, info, notes } = library.data;
@@ -72,15 +78,11 @@ export function buildTree(library: { data: Library }) {
     parent.children.sort((a, b) => collator.compare(a.name, b.name));
   }
 
-  for (const note of notes) {
-    // A filtered Anki card still belongs in its original deck when it's under xado.
-    const { odid, did } = note.schedules[0];
-    const folder = byId.get(odid || did) ?? byId.get(did) ?? root;
-    folder.cards.push(note);
-  }
+  const tree = { root, byId };
+  for (const note of notes) cardFolder(tree, note).cards.push(note);
   for (const folder of order.reverse()) {
     folder.total += folder.cards.length;
     if (folder.parent) folder.parent.total += folder.total;
   }
-  return { root, byId };
+  return tree;
 }

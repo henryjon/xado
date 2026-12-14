@@ -2,9 +2,9 @@ import { score } from "./storage.ts";
 import type { Deck, Index, Note } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
 import { context, matches, qualifiedRule } from "./rules.ts";
-import { itemTitle } from "./tree.ts";
+import { cardFolder, itemTitle } from "./tree.ts";
+import type { Folder } from "./tree.ts";
 import type { Context, Preset, Rule } from "./rules.ts";
-import { parseAfter } from "./editor.ts";
 
 export type Item = {
   note: Note;
@@ -33,15 +33,26 @@ export function requirements(rules: Rule[], deck: Deck, note: Note) {
   return rules.filter((r) => matches(r, deck.name, note.tags, note.live)).map((r) => r.name);
 }
 
+export function activeLockouts(index: Index, now = Date.now()) {
+  return (index.data.info.lockouts ?? []).filter((entry) => entry.until > now);
+}
+
+export function cardLockouts(index: Index, note: Note, now = Date.now()) {
+  const folders = new Set<number>();
+  for (let f: Folder | null = cardFolder(index.tree, note); f; f = f.parent) folders.add(f.id);
+  return activeLockouts(index, now)
+    .filter((l) => l.kind === "note" ? l.id === note.id : folders.has(l.id))
+    .sort((a, b) => b.until - a.until);
+}
+
 export function prepare(index: Index, now = Date.now()) {
   const rules = index.data.info.settings?.rules.map((rule) => qualifiedRule(index, rule)) ?? [];
   const fields = Object.keys(index.data.info.fields);
   const items = new Map<number, Item>();
   const folders = new Map<number, Item>();
   const blocked = new Set<number>(), snoozed = new Set<number>();
-  for (const l of index.data.info.lockouts ?? []) {
-    if (l.until > now) (l.kind === "note" ? snoozed : blocked).add(l.id);
-  }
+  const locked = activeLockouts(index, now);
+  for (const l of locked) (l.kind === "note" ? snoozed : blocked).add(l.id);
   const available = new Set<number>();
   function add(deck: Deck, note: Note, folder = false) {
     const values: Record<string, number> = {};
@@ -52,10 +63,7 @@ export function prepare(index: Index, now = Date.now()) {
     const item = { deck, note, folder, values, needs: requirements(rules, deck, note) };
     items.set(note.id, item);
     if (folder) folders.set(deck.id, item);
-    else if (
-      note.schedules[0].queue !== -1 && !snoozed.has(note.id) &&
-      parseAfter(note.fields.ShowAfter ?? "") <= now
-    ) available.add(note.id);
+    else if (note.schedules[0].queue !== -1 && !snoozed.has(note.id)) available.add(note.id);
   }
   for (const folder of index.tree.byId.values()) {
     const deck = index.decks.get(folder.id);
@@ -63,7 +71,7 @@ export function prepare(index: Index, now = Date.now()) {
     if (folder.parent && deck.metadata) add(deck, deck.metadata, true);
     for (const note of folder.cards) add(deck, note);
   }
-  return { index, items, folders, rules, blocked, available, now };
+  return { index, items, folders, rules, blocked, available, locked, now };
 }
 export type Selection = ReturnType<typeof prepare>;
 

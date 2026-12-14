@@ -9,7 +9,7 @@ export function fixtureDeck(id, parentId, name) {
 
 export function fixture() {
   return {
-    format: "xado-cards-v8",
+    format: "xado-cards-v9",
     info: {
       id: "sample",
       profile: "Example",
@@ -25,7 +25,7 @@ export function fixture() {
       id,
       schedules: [{ did: 2, odid: 0, template: "Task", mod: 123, queue: 0, reviews: [] }],
       title: "Same",
-      fields: { Title: "Same", Notes: "<br>", ShowAfter: "" },
+      fields: { Title: "Same", Notes: "<br>" },
       tags: [],
       recurring: false,
       live: false,

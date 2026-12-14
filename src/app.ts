@@ -1,6 +1,7 @@
 import {
   currentFormat,
   loadLocal,
+  MigrationError,
   openLibrary,
   readBackup,
   score,
@@ -25,10 +26,11 @@ import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { cardActions, edit, historyButtons, newFolder } from "./edit-ui.ts";
+import { cardActions, edit, historyButtons, newFolder, renderCardLockouts } from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
+import { activeLockouts } from "./contract.ts";
 import { competitionsView } from "./competitions-ui.ts";
 
 const dialog = document.querySelector("dialog")!;
@@ -320,6 +322,23 @@ function renderCard(note: Note, index: Index) {
   const { blocks } = metadataSections(index, deck, note);
   element("metadata").replaceChildren(...blocks);
   element("card-actions").replaceChildren(cardActions(index, actions, note));
+  refreshOnUnlock(index, () => renderCardLockouts(element("card-lockouts"), index, note));
+}
+
+// Expiry changes eligibility even offline, without a write or a sync.
+let unlockTimer: number | undefined;
+function refreshOnUnlock(index: Index, update: () => void) {
+  const now = Date.now();
+  const locks = activeLockouts(index, now);
+  if (locks.length) {
+    const next = Math.min(...locks.map((l) => l.until));
+    // Browser timers have a signed 32-bit delay, shorter than a month.
+    unlockTimer = setTimeout(
+      () => refreshOnUnlock(index, update),
+      Math.min(next - now, 2147483647),
+    );
+  }
+  update();
 }
 
 function parameterControls(deck: Deck, index: Index) {
@@ -493,7 +512,6 @@ function renderFolder(deck: Deck | undefined, index: Index, expanded: boolean) {
   const note = deck.metadata;
   const { scores, blocks } = metadataSections(index, deck, note, true);
   if (note.body || note.fields.Notes) panel.append(node("p", note.body || note.fields.Notes));
-  if (note.fields.ShowAfter) panel.append(node("p", "Show after " + note.fields.ShowAfter));
   const tags = visibleTags(note, true).filter((tag) => tag.toLowerCase() !== "rep");
   if (tags.length) {
     const group = node("div", undefined, "folder-tags");
@@ -608,6 +626,7 @@ function showWorkspace(route: string, index: Index) {
 }
 function navigate() {
   if (!local) return;
+  clearTimeout(unlockTimer);
   const { library } = local;
   let route = location.hash;
   // A bookmark or Forward can still point to a deleted folder.
@@ -636,6 +655,7 @@ function navigate() {
   }
   element("library-tools").replaceChildren();
   element("card-actions").replaceChildren();
+  element("card-lockouts").replaceChildren();
   element("navigation").hidden = !menu && !browsing;
   element("browse").hidden = !inTree || !library;
   element("detail").hidden = !note;
@@ -668,7 +688,8 @@ function navigate() {
 
   if (workflow) {
     showPath();
-    showWorkspace(route, library);
+    if (route === "#contract") refreshOnUnlock(library, () => showWorkspace(route, library));
+    else showWorkspace(route, library);
     scrollTo(0, 0);
     return;
   }
@@ -779,7 +800,7 @@ function syncStatus() {
       ? "Enter your private key to sync an encrypted copy of these cards across your devices."
       : "Before adding cards, enter the private key from your other device or restore a backup.";
   }
-  if (link.pending) return "Changes saved here. Waiting to upload.";
+  if (link.pending || link.upgrade) return "Changes saved here. Waiting to upload.";
   if (!link.revision) return "Connected. Waiting for cards from your other device.";
   return "Last synced · " + timestamp.format(link.checked);
 }
@@ -816,7 +837,7 @@ function updateControls() {
   manage.setAttribute("aria-label", manage.title);
   element("sync").dataset.state = warning
     ? "warning"
-    : link?.revision && !link.pending
+    : link?.revision && !link.pending && !link.upgrade
     ? "synced"
     : "";
   element("sync-state").textContent = syncStatus();
@@ -850,6 +871,7 @@ function display(next: Local) {
   element("touch-total").textContent = (library?.touches.size ?? 0).toLocaleString();
   element("comparison-total").textContent = (library?.comparisons.size ?? 0).toLocaleString();
   element("total").textContent = (library?.notes.size ?? 0).toLocaleString();
+  element("library-format").textContent = library?.data.format ?? "—";
   element("when").textContent = library
     ? timestamp.format(Date.parse(library.data.info.created))
     : "—";
@@ -941,6 +963,7 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
     // Avoid writing to disk every minute when nothing changed.
     if (unchanged) local.link = outcome.link;
     else display(await writeLocal(db, local, outcome.library, outcome.link));
+    if (outcome.link.upgrade) uploadTimer = setTimeout(() => void synchronize(), 1200);
   } catch (error) {
     problem = error instanceof SyncError
       ? error.message
@@ -1088,7 +1111,9 @@ async function main() {
     db = await openLibrary();
     display(await loadLocal(db));
   } catch (error) {
-    element("loading").textContent = error instanceof DOMException && error.name === "VersionError"
+    element("loading").textContent = error instanceof MigrationError
+      ? error.message
+      : error instanceof DOMException && error.name === "VersionError"
       ? "This version of xado cannot open the database on this device. Your local data is unchanged."
       : "Could not open your local database. Check website storage and reopen xado.";
     return;
