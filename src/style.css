@@ -614,7 +614,14 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .table-view td, .table-view th { padding: .7rem; border-bottom: 1px solid var(--line); }
 .table-view td { white-space: normal; min-width: 5rem; }
 .table-view td:first-child, .table-view td:last-child { min-width: 8rem; }
+.recent-touches { width: 100%; table-layout: fixed; }
+.table-view .recent-touches td { min-width: 0; vertical-align: top; }
+.recent-touches th:nth-child(2) { width: 30%; }
+.recent-touches th:last-child { width: 13rem; }
+.recent-touches :is(th, td):last-child { text-align: right; }
 @media (max-width: 680px) {
+  .recent-touches :is(th, td) { padding: .6rem .4rem; }
+  .recent-touches th:last-child { width: 6.5rem; }
   .choices { grid-template-columns: minmax(0,1fr); gap: .7rem; }
   .panel { padding: 1rem; }
   .action { padding-inline: .8rem; }

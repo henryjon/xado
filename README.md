@@ -47,8 +47,9 @@ Choose a preset to draw up to two distinct cards. Each row gives the eligible co
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
 - **Choose A** or **Choose B** saves a touch and leaves the Live switch unchanged. **Set live** on either card turns Live on and selects that card without recording a touch. Both actions try to copy the card URL. On the next screen, tap **Go to item** to open the chosen card’s details, or **New contract** to draw again.
 - **Backdate or lock** can log a previous touch or temporarily exclude a card or folder. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
-- **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. While Contract is open, each preset keeps its choices until you choose a card or a choice becomes ineligible. **Reset session** clears temporary filters. Timed lockouts survive closing and sync to linked devices.
-- **Touched in the last 48 hours** is below the draw. Open **Data → Tournament tables** for sampling probabilities across presets.
+- **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.
+- **Clear filters** clears manual requirement changes, Excuses and the last location check. **Reset session** also returns you to the preset picker. Both keep your saved settings, history and timed lockouts. While Contract is open, each preset keeps its choices until you choose a card or a choice becomes ineligible.
+- **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Open **Data → Tournament tables** for sampling probabilities across presets.
 
 ## Rate
 

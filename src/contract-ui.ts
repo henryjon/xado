@@ -143,6 +143,45 @@ function excuses(items: Item[], filters: Session, refresh: () => void) {
     refresh();
   }, "Apply exclusions");
 }
+
+function recentTouches({ index, items, now }: Selection) {
+  const history = index.data.touches.filter((t) =>
+    t.at <= now && t.at >= now - 48 * 3600000 && index.notes.has(t.nid)
+  ).sort((a, b) => b.at - a.at);
+  const label = "Touched in the last 48 hours";
+  const section = details(label + " · " + history.length);
+  if (!history.length) {
+    section.append(node("p", "No recent touches.", "sub"));
+    return section;
+  }
+  const wrap = node("div", undefined, "table-view");
+  const table = node("table", undefined, "recent-touches");
+  table.setAttribute("aria-label", label);
+  const head = node("thead"), headers = node("tr"), body = node("tbody");
+  for (const name of ["Title", "Folder", "Touched"]) {
+    const header = node("th", name);
+    header.scope = "col";
+    headers.append(header);
+  }
+  head.append(headers);
+  for (const { nid, title, at } of history) {
+    const item = items.get(nid)!;
+    const [first, ...rest] = folderLabel(index, item.deck).split("::");
+    const folder = node("td", first);
+    for (const part of rest) folder.append("::", node("wbr"), part);
+    const row = node("tr"), when = node("td");
+    const time = node("time", timestamp.format(at));
+    time.dateTime = new Date(at).toISOString();
+    when.append(time);
+    row.append(node("td", title || item.note.title || "Untitled"), folder, when);
+    body.append(row);
+  }
+  table.append(head, body);
+  wrap.append(table);
+  section.append(wrap);
+  return section;
+}
+
 export function contractView(root: HTMLElement, actions: Actions) {
   let filters = session();
   let selected = "";
@@ -390,20 +429,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
       root.append(section);
     }
-    const history = index.data.touches.filter((t) =>
-      t.at <= s.now && t.at >= s.now - 48 * 3600000 && index.notes.has(t.nid)
-    ).sort((a, b) => b.at - a.at);
-    root.append(
-      details(
-        "Touched in the last 48 hours · " + history.length,
-        ...history.map((t) =>
-          node(
-            "p",
-            t.title + " · " + folderLabel(index, s.items.get(t.nid)!.deck) + " · " +
-              timestamp.format(t.at),
-          )
-        ),
-      ),
-    );
+    root.append(recentTouches(s));
   };
 }

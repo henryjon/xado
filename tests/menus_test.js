@@ -487,6 +487,61 @@ Deno.test("Rate accepts the whole card or the central Draw button and keeps Edit
   }
 });
 
+Deno.test("Contract lists recent touches in a table, newest first, before and after a draw", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const root = new Element("section");
+    const data = fixture();
+    const now = Date.now();
+    const add = (nid, hoursAgo, title) => {
+      const at = now - hoursAgo * 3600000;
+      data.touches.push({ id: nid + "/" + at, nid, at, title, source: "Xado" });
+      return new Date(at).toISOString();
+    };
+    const render = contractView(root, {});
+    render(indexLibrary(data));
+    assert.ok(root.all.some((el) => el.textContent === "No recent touches."));
+    data.notes[1].schedules[0].did = 1;
+    const earlier = add(1, 47, "First");
+    const latest = add(2, 1, "Latest");
+    const repeated = add(1, 2, "Again");
+    add(1, 49, "Too old");
+    add(2, -1, "In the future");
+    add(99, 2, "Removed");
+    render(indexLibrary(data));
+    const check = () => {
+      assert.ok(root.all.some((el) => el.textContent === "Touched in the last 48 hours · 3"));
+      const table = root.all.find((el) => el.tag === "table");
+      const [head, body] = table.children;
+      assert.deepEqual(head.all.filter((c) => c.tag === "th").map((c) => c.textContent), [
+        "Title",
+        "Folder",
+        "Touched",
+      ]);
+      assert.deepEqual(
+        body.children.map(({ children: [title, folder, time] }) => [
+          title.textContent,
+          folder.textContent,
+          time.children[0].dateTime,
+        ]),
+        [
+          ["Latest", "No folder", latest],
+          ["Again", "Child", repeated],
+          ["First", "Child", earlier],
+        ],
+      );
+    };
+    check();
+    await root.all.find((el) => el.textContent === "Strong priority").onclick();
+    check();
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("Contract keeps eligible choices when revisiting a preset until a card is chosen", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
