@@ -28,7 +28,6 @@ export function fixture() {
         originalFolderId: 0,
         template: "Task",
         mod: 123,
-        queue: 0,
         reviews: [],
       }],
       title: "Same",

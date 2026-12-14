@@ -1,4 +1,4 @@
-import { indexLibrary, isSuspended } from "./storage.ts";
+import { indexLibrary } from "./storage.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
 import { qualifiedRule } from "./rules.ts";
@@ -23,7 +23,6 @@ export interface Edit {
   recurring: boolean;
   live?: boolean;
   folder: number;
-  suspended: boolean;
 }
 function newId(index: Index) {
   let id = Date.now();
@@ -40,7 +39,6 @@ function fresh(index: Index, id: number, folderId: number, title: string): Note 
       folderId,
       originalFolderId: 0,
       mod: Math.floor(Date.now() / 1000),
-      queue: 0,
       template: "Xado",
       reviews: [],
     }],
@@ -68,14 +66,12 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   }
   const note = old ?? fresh(index, newId(index), edit.folder, edit.title);
   const moved = old && home(index, old).id !== edit.folder;
-  const suspensionChanged = edit.suspended !== isSuspended(note);
   const changed = editNote(note, edit);
   changed.live = edit.live ?? note.live ?? false;
   changed.schedules = note.schedules.map((s) => ({
     ...s,
     ...(moved ? { folderId: edit.folder, originalFolderId: 0 } : {}),
     mod: Math.floor(Date.now() / 1000),
-    ...(suspensionChanged ? { queue: edit.suspended ? -1 : 0 } : {}),
   }));
   const notes = old ? data.notes.map((n) => n.id === nid ? changed : n) : [...data.notes, changed];
   return indexLibrary({ ...data, info: { ...data.info, count: notes.length }, notes });

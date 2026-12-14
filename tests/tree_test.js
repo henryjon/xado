@@ -51,7 +51,7 @@ Deno.test("the top level is unnamed and cannot be edited even when it has metada
   assert.throws(() => editFolder(index, top, {}), /root/);
   const selection = prepare(index);
   assert.ok(!selection.folders.has(top.id));
-  assert.ok(selection.available.has(2));
+  assert.deepEqual([...selection.items.keys()], [2]);
   const next = addFolder(index, top, "inbox");
   const inbox = next.data.folders.at(-1);
   assert.equal(folderLabel(next, inbox), "inbox");

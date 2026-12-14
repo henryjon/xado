@@ -49,7 +49,6 @@ const edit = {
   notes: "text",
   tags: [],
   recurring: false,
-  suspended: false,
   folder: 1,
 };
 const configured = () => {
@@ -213,7 +212,7 @@ Deno.test("recursive probabilities multiply down the tree and Uniform gives sibl
   assert.equal(flat.leaves.length, 3);
 });
 
-Deno.test("scheduling, edits and scoped lockouts control eligibility without losing original fields", () => {
+Deno.test("edits and scoped lockouts control eligibility without losing original fields", () => {
   const initial = configured();
   const now = Date.now();
   let i = addFolder(initial, initial.folders.get(1), "Area");
@@ -221,13 +220,13 @@ Deno.test("scheduling, edits and scoped lockouts control eligibility without los
   i = editFolder(i, folder, { ...edit, title: "New folder details" });
   assert.equal(i.folders.get(folder.id).metadata.title, "New folder details");
   i = editCard(i, 1, { ...edit, folder: folder.id, tags: ["tools", "tools"] });
-  assert.equal(prepare(i, now).available.has(1), true);
+  assert.ok(
+    distribution(prepare(i, now), preset, filters()).leaves.some((e) => e.item.note.id === 1),
+  );
   assert.deepEqual(i.notes.get(1).tags, ["tools"]);
   assert.equal(i.tree.byId.get(folder.id).total, 1);
   assert.equal(initial.notes.get(1).schedules[0].folderId, 2);
   assert.throws(() => editFolder(i, folder, { ...edit, title: "" }), /title/);
-  i = editCard(i, 1, { ...edit, suspended: true });
-  assert.equal(prepare(i, now).available.has(1), false);
   i = editCard(i, 1, edit);
   const until = now + duration("1.5h");
   assert.equal(until - now, 5400000);

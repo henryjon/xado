@@ -11,7 +11,6 @@ export interface Schedule {
   originalFolderId: number;
   template: string;
   mod: number;
-  queue: number;
   reviews: { id: number }[];
 }
 export interface Folder {
@@ -30,7 +29,7 @@ export interface Rating {
 
 export interface Note {
   id: number;
-  // The first schedule sets the active folder and suspension.
+  // The first schedule sets the active folder.
   schedules: Schedule[];
   title: string;
   body?: string;
@@ -40,10 +39,6 @@ export interface Note {
   live?: boolean;
   touches: number[];
   ratings: Record<string, Rating>;
-}
-
-export function isSuspended(note: Note) {
-  return note.schedules[0].queue === -1;
 }
 
 export interface Fit {

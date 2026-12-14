@@ -123,7 +123,6 @@ function addCapture(index: Index, item: Capture) {
     notes: item.notes,
     tags: [],
     recurring: false,
-    suspended: false,
   });
 }
 

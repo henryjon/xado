@@ -67,7 +67,7 @@ Open **Tournament tables and model fits** and select a field for ranks, means an
 
 ## Card and folder editing
 
-Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a card directly in Browse. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live, suspension or destination folder. **Touch now** logs a touch directly.
+Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a card directly in Browse. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live or destination folder. **Touch now** logs a touch directly.
 
 An amber dot beside a title marks a **Live** card. A card can show both the dot and the green **∞** for **Recurring**. The **Live** switch syncs with the library. In a requirement, enter `live` under **Any tag** to match cards with the switch on.
 
@@ -152,7 +152,7 @@ When a parent or higher folder shares a score, the corresponding switch is greye
 
 **Overall** identifies the top tournament in Rate and tournament tables. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
 
-**Recursive** folders offer two extra switches. Switching away from Recursive hides them and suspends their effect. Their settings return when the tournament runs again.
+**Recursive** folders offer two extra switches. Switching away from Recursive hides and disables them. Their settings return when the tournament runs again.
 
 - **All recurring** treats every participant in this Priority tournament as recurring, including any subfolder competing as one entry. A nested tournament controls its own participants. Turning this off restores each participant's individual choice.
 - **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. Without saved settings, xado previews this option using any existing fitted curves.
@@ -201,11 +201,11 @@ Run this in Mac Terminal whenever you want to refresh the copy.
 deno task --cwd "$HOME/Documents/xado/web" snapshot
 ```
 
-The command downloads the current encrypted revision from your sync service. It verifies the copy using your existing Mac key and prints the revision, download time in UTC, total cards and suspended cards. It never uploads changes or collects pending captures. A failed refresh leaves the previous file in place. There is no background refresh.
+The command downloads the current encrypted revision from your sync service. It verifies the copy using your existing Mac key and prints the revision, download time in UTC and total card count. It never uploads changes or collects pending captures. A failed refresh leaves the previous file in place. There is no background refresh.
 
 The encrypted library is saved in `~/Documents/xado/private/snapshot/xado-library.enc`, outside the Git repository. The revision and download time are readable in the file. Anyone who can access both this file and `private/xado-sync-key.txt` can read the library. Keep both private. Each refresh replaces the previous snapshot, so continue to save independent backups.
 
-To see the last snapshot’s counts and age offline, run
+To see the last snapshot’s card count and download time offline, run
 
 ```sh
 deno task --cwd "$HOME/Documents/xado/web" snapshot:summary
@@ -227,7 +227,7 @@ Check the card, touch and comparison counts before confirming. Restoring replace
 
 ## Task identity
 
-The Note ID identifies each task in All cards, Browse, Contract, Rate, Requirements and history. Each task keeps its scheduling data and reviews together. A card with multiple templates appears once and retains every schedule. The first unsuspended template determines the active folder. If all templates were suspended, the task stays suspended.
+The Note ID identifies each task in All cards, Browse, Contract, Rate, Requirements and history. Each task keeps its scheduling data and reviews together. A card with multiple templates appears once and retains every schedule. The first schedule determines the active folder.
 
 ## Sync design
 

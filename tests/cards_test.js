@@ -49,7 +49,7 @@ Deno.test("each note appears once and preserves the reviews from all its templat
   const schedules = data.notes[0].schedules;
   schedules[0].folderId = 1;
   schedules[0].reviews = [{ id: 400 }];
-  schedules.push({ ...schedules[0], folderId: 2, queue: -1, reviews: [{ id: 300 }] });
+  schedules.push({ ...schedules[0], folderId: 2, reviews: [{ id: 300 }] });
   const current = readBackup(JSON.stringify(data));
   assert.equal(current.data.info.count, 2);
   assert.equal(current.tree.root.total, 2);

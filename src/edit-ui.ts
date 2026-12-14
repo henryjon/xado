@@ -1,4 +1,3 @@
-import { isSuspended } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import {
   addFolder,
@@ -22,7 +21,6 @@ import {
   modal,
   select,
   switchControl,
-  toggle,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardLockouts } from "./contract.ts";
@@ -138,7 +136,6 @@ export function edit(
     ? switchControl("Recurring", !!note?.recurring)
     : undefined;
   const live = isFolder ? undefined : switchControl("Live", !!note?.live);
-  const suspended = toggle("Suspend in Contract", !!existing && isSuspended(existing));
   const destination = folderPicker(index, selected);
   const metadata = [
     label("Notes", notes),
@@ -152,11 +149,11 @@ export function edit(
   if (capture) {
     controls.push(
       label("Folder", destination),
-      details("More details", ...metadata, suspended.control),
+      details("More details", ...metadata),
     );
   } else {
     controls.push(...metadata);
-    if (!isFolder) controls.push(label("Folder", destination), suspended.control);
+    if (!isFolder) controls.push(label("Folder", destination));
   }
   const remove = existing
     ? deleteCardButton(index, actions, existing)
@@ -175,7 +172,6 @@ export function edit(
         tags: tags.value.trim().split(/\s+/).filter(Boolean),
         recurring: recurring?.el.checked ?? note?.recurring ?? false,
         live: live?.el.checked,
-        suspended: suspended.el.checked,
         folder: Number(destination.value),
       };
       const fields = !note || data.folder !== folder.id

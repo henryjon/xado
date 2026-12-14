@@ -827,7 +827,7 @@ Deno.test("Live cards count only eligible items and collapse on starting a new c
     const data = fixture();
     for (const note of data.notes) note.live = true;
     data.notes[0].title = "Available";
-    data.notes[1].schedules[0].queue = -1;
+    data.info.lockouts = [{ kind: "note", id: 2, until: Date.now() + 60000 }];
     const render = contractView(root, {});
     render(indexLibrary(data));
     const section = root.children[1];
@@ -844,7 +844,7 @@ Deno.test("Live cards count only eligible items and collapse on starting a new c
     await find("New contract").onclick();
     assert.ok(find("Live cards · 1"));
     assert.ok(!root.children[1].open);
-    data.info.lockouts = [{ kind: "note", id: 1, until: Date.now() + 60000 }];
+    data.info.lockouts.push({ kind: "note", id: 1, until: Date.now() + 60000 });
     render(indexLibrary(data));
     assert.equal(root.children[1].children[0].textContent, "Live cards · 0");
   } finally {

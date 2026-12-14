@@ -1,7 +1,6 @@
 // Mac only. The refresh reads one encrypted server revision. Reading the
 // saved file needs neither network access nor permission to write anything.
 import { deriveKeys, SyncError, unseal } from "../src/sync.ts";
-import { isSuspended } from "../src/storage.ts";
 import type { Index } from "../src/storage.ts";
 
 const endpoint = "https://xado.hjgiles001.workers.dev/api/sync";
@@ -74,10 +73,9 @@ export async function readSnapshot(): Promise<Snapshot> {
 }
 
 export function summary({ library, revision, fetchedAt }: Snapshot) {
-  const suspended = library.data.notes.filter(isSuspended).length;
   return [
     "Synced revision " + revision + " · downloaded " + fetchedAt,
-    library.notes.size + " cards · " + suspended + " suspended",
+    library.notes.size + " cards",
   ].join("\n");
 }
 

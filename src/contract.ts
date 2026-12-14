@@ -1,4 +1,4 @@
-import { isSuspended, score } from "./storage.ts";
+import { score } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
 import { context, matches, qualifiedRule } from "./rules.ts";
@@ -50,10 +50,9 @@ export function prepare(index: Index, now = Date.now()) {
   const fields = Object.keys(index.data.info.fields);
   const items = new Map<number, Item>();
   const folders = new Map<number, Item>();
-  const blocked = new Set<number>(), snoozed = new Set<number>();
+  const lockedFolders = new Set<number>(), lockedCards = new Set<number>();
   const locked = activeLockouts(index, now);
-  for (const l of locked) (l.kind === "note" ? snoozed : blocked).add(l.id);
-  const available = new Set<number>();
+  for (const l of locked) (l.kind === "note" ? lockedCards : lockedFolders).add(l.id);
   function add(folder: Folder, note: Note, isFolder = false) {
     const values: Record<string, number> = {};
     for (const field of fields) {
@@ -63,7 +62,6 @@ export function prepare(index: Index, now = Date.now()) {
     const item = { folder, note, isFolder, values, needs: requirements(rules, folder, note) };
     items.set(note.id, item);
     if (isFolder) folders.set(folder.id, item);
-    else if (!isSuspended(note) && !snoozed.has(note.id)) available.add(note.id);
   }
   for (const node of index.tree.byId.values()) {
     const folder = index.folders.get(node.id);
@@ -71,7 +69,7 @@ export function prepare(index: Index, now = Date.now()) {
     if (node.parent && folder.metadata) add(folder, folder.metadata, true);
     for (const note of node.cards) add(folder, note);
   }
-  return { index, items, folders, rules, blocked, available, locked, now };
+  return { index, items, folders, rules, lockedFolders, lockedCards, locked, now };
 }
 export type Selection = ReturnType<typeof prepare>;
 
@@ -155,7 +153,7 @@ export function distribution(
   session: Session,
   excluded = new Set<number>(),
 ) {
-  const { index, rules, items, folders, available } = s;
+  const { index, rules, items, folders, lockedFolders, lockedCards } = s;
   const states = context(
     rules,
     preset,
@@ -189,7 +187,7 @@ export function distribution(
   }
   const tables: Table[] = [], leaves: Entry[] = [];
   function walk(node: typeof index.tree.root, parent?: Table) {
-    if (s.blocked.has(node.id)) return;
+    if (lockedFolders.has(node.id)) return;
     const folder = index.folders.get(node.id)!;
     const folderItem = folders.get(node.id);
     if (parent && folderItem && !allows(folderItem)) return;
@@ -199,7 +197,7 @@ export function distribution(
     const t: Table = !parent || group ? { folder, entries: [] } : parent;
     if (t !== parent) tables.push(t);
     for (const note of node.cards) {
-      if (!available.has(note.id) || excluded.has(note.id)) continue;
+      if (lockedCards.has(note.id) || excluded.has(note.id)) continue;
       const item = items.get(note.id)!;
       if (!allows(item)) continue;
       const entry = { item, log: 0 };
