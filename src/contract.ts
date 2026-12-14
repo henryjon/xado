@@ -14,6 +14,7 @@ export type Item = {
   needs: string[];
 };
 type Entry = { item: Item; child?: Table; log: number };
+type Leaf = Entry & { root: Item };
 export type Table = { folder: Folder; entries: Entry[] };
 export interface Session {
   overrides: Context;
@@ -21,6 +22,10 @@ export interface Session {
   laptop: boolean;
   nearHome?: boolean;
 }
+export function baselineEntropy(index: Index) {
+  return index.data.info.scoreEntropy ?? 4;
+}
+
 export const defaultPresets: Preset[] = [1.3, 4].map((entropy, i) => ({
   label: i ? "Weak priority" : "Strong priority",
   entropy,
@@ -153,7 +158,7 @@ export function distribution(
   session: Session,
   excluded = new Set<number>(),
 ) {
-  const { index, rules, items, folders, lockedFolders, lockedCards } = s;
+  const { index, rules, items } = s;
   const states = context(
     rules,
     preset,
@@ -185,8 +190,18 @@ export function distribution(
     }
     return true;
   }
-  const tables: Table[] = [], leaves: Entry[] = [];
-  function walk(node: typeof index.tree.root, parent?: Table) {
+  return { ...priorityDistribution(s, preset.entropy, allows, excluded), states, bounds };
+}
+
+function priorityDistribution(
+  s: Selection,
+  target: number,
+  allows: (item: Item) => boolean = () => true,
+  excluded?: ReadonlySet<number>,
+) {
+  const { index, items, folders, lockedFolders, lockedCards } = s;
+  const tables: Table[] = [], leaves: Leaf[] = [];
+  function walk(node: typeof index.tree.root, parent?: Table, root?: Item) {
     if (lockedFolders.has(node.id)) return;
     const folder = index.folders.get(node.id)!;
     const folderItem = folders.get(node.id);
@@ -196,24 +211,59 @@ export function distribution(
     const group = !!parent && !!folderItem && !!folder.parameters.branch;
     const t: Table = !parent || group ? { folder, entries: [] } : parent;
     if (t !== parent) tables.push(t);
+    // Keep the first branch on the path through any number of subtournaments.
+    if (group && !root) root = folderItem;
     for (const note of node.cards) {
-      if (lockedCards.has(note.id) || excluded.has(note.id)) continue;
+      if (lockedCards.has(note.id) || excluded?.has(note.id)) continue;
       const item = items.get(note.id)!;
       if (!allows(item)) continue;
-      const entry = { item, log: 0 };
+      const entry = { item, root: root ?? item, log: 0 };
       t.entries.push(entry);
       leaves.push(entry);
     }
-    for (const child of node.children) walk(child, t);
+    for (const child of node.children) walk(child, t, root);
     if (group && t.entries.length) parent!.entries.push({ item: folderItem!, child: t, log: 0 });
   }
   walk(index.tree.root);
-  const result = tables.length
-    ? fitBeta(tables[0], tables, preset.entropy)
-    : { beta: 0, entropy: 0 };
-  return { ...result, states, bounds, leaves, tables };
+  const result = tables.length ? fitBeta(tables[0], tables, target) : { beta: 0, entropy: 0 };
+  return { ...result, leaves, tables };
 }
 export type Distribution = ReturnType<typeof distribution>;
+
+// Use each card's joint probability but only its root participant's Priority.
+// Shift the logs after dropping the other choice. This also handles a rejected
+// card so dominant that subtracting its probability from 1 would give zero.
+function expectedRootPriority(leaves: Leaf[], rejected?: number) {
+  let max = -Infinity, center = 0;
+  for (const { item, root, log } of leaves) {
+    if (item.note.id !== rejected && log > max) {
+      max = log;
+      center = root.values.Priority ?? 0;
+    }
+  }
+  let total = 0, offset = 0;
+  for (const { item, root, log } of leaves) {
+    if (item.note.id === rejected) continue;
+    const weight = Math.exp(log - max);
+    total += weight;
+    offset += weight * ((root.values.Priority ?? 0) - center);
+  }
+  return center + offset / total;
+}
+
+function choiceScores(s: Selection, actual: Distribution, items: Item[]) {
+  if (!items.length) return [];
+  const baseline = priorityDistribution(s, baselineEntropy(s.index));
+  const reference = expectedRootPriority(baseline.leaves);
+  return items.map((_, k) => {
+    // Condition the full filtered draw, keeping its fitted beta fixed.
+    const expected = expectedRootPriority(actual.leaves, items[1 - k]?.note.id);
+    const value = Math.exp(baseline.beta * (expected - reference));
+    // Keep extreme results representable in a JSON backup.
+    return Math.max(Number.MIN_VALUE, Math.min(Number.MAX_VALUE, value));
+  });
+}
+
 export function offer(
   s: Selection,
   preset: Preset,
@@ -238,9 +288,6 @@ export function offer(
   // A filtered-out candidate is replaced in its own slot.
   const spare = [...chosen].filter((n) => !keep.includes(n));
   const ordered = keep.slice(0, 2).map((n) => chosen.has(n) ? n : spare.shift()).concat(spare);
-  return {
-    base,
-    betas,
-    items: ordered.flatMap((nid) => nid === undefined ? [] : [s.items.get(nid)!]),
-  };
+  const items = ordered.flatMap((nid) => nid === undefined ? [] : [s.items.get(nid)!]);
+  return { base, betas, items, scores: choiceScores(s, base, items) };
 }

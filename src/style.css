@@ -590,6 +590,13 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .requirement-summary .sub { margin-top: .2rem; line-height: 1.4; }
 .requirement-edit [aria-pressed=true] { color: white; background: var(--primary); }
 .choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-block: 1rem; }
+.contract-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .8rem; }
+.card-score { display: block; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+.contract-meta .card-score {
+  color: var(--action-text); background: var(--soft); border-radius: .45rem;
+  padding: .2rem .5rem; font-size: .9rem; font-weight: 600; white-space: nowrap;
+}
+.recent-touches .card-score { margin-top: .25rem; }
 .rate-choices { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-auto-rows: 1fr; }
 .rate-item { display: grid; grid-template-columns: minmax(0, 1fr); }
 /* Keep Edit above the card and outside its voting button. */

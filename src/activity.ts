@@ -1,7 +1,7 @@
 import type { Index } from "./storage.ts";
 import type { Comparison, Participant, Touch } from "./history.ts";
 import { folderPath } from "./tree.ts";
-import { element, node, pair, raw, timestamp } from "./ui.ts";
+import { element, node, pair, raw, scoreLabel, timestamp } from "./ui.ts";
 
 export function activityPage(route: string) {
   const match = /^#(touches|comparisons)(?:\/([1-9]\d*))?$/.exec(route);
@@ -65,6 +65,7 @@ function eventDetails(event: Event, index: Index) {
       pair("Source", event.source),
       pair("Time (UTC)", new Date(event.at).toISOString()),
     );
+    if (event.score !== undefined) fields.append(pair("Score at touch", String(event.score)));
   } else {
     const side = (name: string, p: Participant) => {
       fields.append(
@@ -107,7 +108,9 @@ function eventRow(event: Event, index: Index, nid?: number) {
   const time = node("time", (nid === undefined ? timestamp : itemTime).format(event.at));
   time.dateTime = new Date(event.at).toISOString();
   if ("nid" in event) {
-    line.append(node("span", event.source, "event-label"), time);
+    line.append(node("span", event.source, "event-label"));
+    if (event.score !== undefined) line.append(scoreLabel(event.score));
+    line.append(time);
     const title = eventTitle(index, event);
     summary.append(line, node("span", title.replace(/<br\s*\/?>/gi, " "), "event-title"));
   } else {

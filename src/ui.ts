@@ -45,6 +45,17 @@ export function pair(label: string, value: string | HTMLElement) {
   return line;
 }
 
+export function scoreLabel(score: number, label = "Score") {
+  const rounded = Number(score.toPrecision(4));
+  const text = node(
+    "small",
+    label + " " + (Number.isFinite(rounded) ? rounded : score),
+    "card-score",
+  );
+  text.title = String(score);
+  return text;
+}
+
 export function webLink(value: string) {
   // Some URLs still have HTML-escaped separators between query parameters.
   const text = value.trim().replace(/&amp;(?=[^&=#?\s]+=)/g, "&");

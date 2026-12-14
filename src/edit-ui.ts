@@ -208,7 +208,13 @@ export function newFolder(index: Index, actions: Actions, parent: Folder) {
   );
 }
 
-export function timingButtons(index: Index, actions: Actions, note: Note, folder: Folder) {
+export function timingButtons(
+  index: Index,
+  actions: Actions,
+  note: Note,
+  folder: Folder,
+  score?: number,
+) {
   function durationInput(prompt: string) {
     const when = input("1h", "30m, 2h, 1d, 1w");
     const fields = [
@@ -221,7 +227,7 @@ export function timingButtons(index: Index, actions: Actions, note: Note, folder
     const { when, fields } = durationInput("How long ago?");
     modal("Backdate a touch", [node("p", note.title), ...fields], () => {
       const ms = duration(when.value);
-      return actions.save(index, () => touch(index, note.id, Date.now() - ms));
+      return actions.save(index, () => touch(index, note.id, Date.now() - ms, score));
     }, "Record touch");
   });
   const lockout = button("Lockout", () => {

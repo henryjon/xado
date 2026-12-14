@@ -9,7 +9,7 @@ import { edit, timingButtons } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel } from "./tree.ts";
-import { markTitle, node, timestamp, webLink } from "./ui.ts";
+import { markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
 
 function session(): Session {
   const laptop = /Macintosh|Windows|Linux x86/i.test(navigator.userAgent) &&
@@ -199,12 +199,13 @@ function recentTouches({ index, items, now }: Selection) {
     return section;
   }
   const { wrap, body } = cardTable(label, "recent-touches", ["Title", "Folder", "Touched"]);
-  for (const { nid, title, at } of history) {
+  for (const { nid, title, at, score } of history) {
     const item = items.get(nid)!;
     const row = node("tr"), when = node("td");
     const time = node("time", timestamp.format(at));
     time.dateTime = new Date(at).toISOString();
     when.append(time);
+    if (score !== undefined) when.append(scoreLabel(score, "Score at touch"));
     row.append(node("td", title || item.note.title || "Untitled"), folderCell(index, item), when);
     body.append(row);
   }
@@ -221,7 +222,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
   let locationStatus = "";
   let choosing = false;
   let completed:
-    | { nid: number; title: string; url: string; copied: boolean; touched: boolean }
+    | { nid: number; title: string; url: string; copied: boolean; score?: number }
     | undefined;
   let current: Index;
   return function render(index: Index) {
@@ -232,11 +233,13 @@ export function contractView(root: HTMLElement, actions: Actions) {
     root.replaceChildren(node("h1", "Contract"));
     const { settings } = index.data.info;
     if (completed) {
-      const result = panel(completed.touched ? "Touch saved" : "Card is live");
+      const result = panel(completed.score !== undefined ? "Touch saved" : "Card is live");
       result.append(
         markTitle(node("p", completed.title), index, index.notes.get(completed.nid)),
       );
-      if (!completed.touched) result.append(node("p", "No touch recorded", "sub"));
+      if (completed.score !== undefined) {
+        result.append(scoreLabel(completed.score, "Score at touch"));
+      } else result.append(node("p", "No touch recorded", "sub"));
       if (completed.url) {
         const url = node("p");
         url.append(completed.copied ? "URL copied" : webLink(completed.url));
@@ -333,7 +336,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
     } else {
       const result = offer(s, preset, filters, offered);
-      const { items, base } = result;
+      const { items, base, scores } = result;
       offered = items.map((i) => i.note.id);
       root.append(node("h2", selected), node("p", stats(base), "sub"));
       for (const b of base.bounds) {
@@ -346,8 +349,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
         const { folder, note, needs } = item;
         const box = panel();
         const letter = k === 0 ? "A" : "B";
+        const score = scores[k];
+        const meta = node("div", undefined, "contract-meta");
+        meta.append(node("span", folderLabel(index, folder), "sub"), scoreLabel(score));
         box.append(
-          node("div", folderLabel(index, folder), "sub"),
+          meta,
           markTitle(node("h2", note.title || "Untitled"), index, note),
         );
         const body = note.body || note.fields.Notes;
@@ -364,13 +370,15 @@ export function contractView(root: HTMLElement, actions: Actions) {
             const next = action === "live" && note.live
               ? index
               : await actions.save(index, () =>
-                action === "touch" ? touch(index, note.id) : setLive(index, note.id, true));
+                action === "touch"
+                  ? touch(index, note.id, undefined, score)
+                  : setLive(index, note.id, true));
             completed = {
               nid: note.id,
               title: note.title,
               url,
               copied: await copying,
-              touched: action === "touch",
+              score: action === "touch" ? score : undefined,
             };
             render(current === index ? next : current);
             scrollTo(0, 0);
@@ -388,10 +396,10 @@ export function contractView(root: HTMLElement, actions: Actions) {
           bar(
             button("Excuses", () => excuses([item], filters, refresh)),
             button("Edit", () => edit(index, actions, folder, note)),
-            ...timingButtons(index, actions, note, folder),
+            ...timingButtons(index, actions, note, folder, score),
           ),
           details(
-            "Scores",
+            "Parameter values",
             ...Object.entries(item.values).map(([field, v]) =>
               node("p", field + " · " + v.toFixed(4))
             ),

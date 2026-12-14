@@ -2,6 +2,7 @@ export interface Touch {
   id: string;
   nid: number;
   at: number;
+  score?: number;
   title: string;
   source: "Review" | "Pythonista" | "Library" | "Xado";
 }
@@ -47,6 +48,7 @@ export function checkHistory(data: HistoryData) {
   for (const t of data.touches) {
     if (
       !validNumber(t.nid) || !validNumber(t.at) || typeof t.title !== "string" ||
+      (t.score !== undefined && (!Number.isFinite(t.score) || t.score <= 0)) ||
       !["Review", "Pythonista", "Library", "Xado"].includes(t.source) ||
       t.id !== t.nid + "/" + t.at || touches.has(t.id)
     ) {

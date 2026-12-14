@@ -20,7 +20,7 @@ import {
   setLive,
   touch,
 } from "../dist/editor.js";
-import { distribution, offer, prepare } from "../dist/contract.js";
+import { baselineEntropy, distribution, offer, prepare } from "../dist/contract.js";
 import { answer, applyFit, problem } from "../dist/competitions.js";
 import { fit } from "../dist/actions.js";
 import { fitModel } from "../dist/model.js";
@@ -212,6 +212,116 @@ Deno.test("recursive probabilities multiply down the tree and Uniform gives sibl
   assert.equal(flat.leaves.length, 3);
 });
 
+Deno.test("Score uses the baseline beta, keeps both draws intact and conditions on the other choice", () => {
+  const index = configured();
+  assert.equal(baselineEntropy(index), 4);
+  // With priorities 3 and 0, the baseline odds are 3:1. The actual draw is uniform.
+  index.data.info.scoreEntropy = -.75 * Math.log2(.75) - .25 * Math.log2(.25);
+  const s = prepare(index);
+  const uniform = { ...preset, entropy: 1 };
+  const draw = offer(s, uniform, filters(), [], () => 0);
+  assert.deepEqual(draw.items.map((item) => item.note.id), [1, 2]);
+  close(draw.base.beta, 0);
+  assert.deepEqual(draw.base.leaves.map((e) => Math.exp(e.log)), [.5, .5]);
+  const baseline = distribution(s, { ...preset, entropy: baselineEntropy(index) }, filters());
+  close(baseline.beta, Math.log(3) / 3, .002);
+  const reference = 3 * Math.exp(baseline.leaves[0].log);
+  close(draw.scores[0], Math.exp(baseline.beta * (3 - reference)));
+  close(draw.scores[1], Math.exp(baseline.beta * -reference));
+  assert.ok(draw.scores[0] > 1 && draw.scores[1] < 1);
+  assert.deepEqual(offer(s, uniform, filters(), [2, 1]).scores, [...draw.scores].reverse());
+  // With only one eligible card the expectation already excludes its competitor.
+  const onlySecond = offer(s, { ...preset, unavailable: ["Tools"] }, filters());
+  assert.deepEqual(onlySecond.scores, [draw.scores[1]]);
+});
+
+Deno.test("the recursive draw uses only root Priority and removes just the rejected leaf", () => {
+  let index = editCard(configured(), undefined, edit);
+  const direct = index.data.notes.at(-1).id;
+  index = ensureFolder(index, index.folders.get(2));
+  index = addFolder(index, index.folders.get(2), "Nested");
+  const nested = index.data.folders.at(-1).id;
+  for (const id of [2, nested]) {
+    index = updateParameters(index, id, {
+      ...index.folders.get(id).parameters,
+      branch: "recursive",
+    });
+  }
+  for (const id of [1, 2]) index = editCard(index, id, { ...edit, folder: nested });
+  index.data.info.scoreEntropy = 1.15;
+  const s = prepare(index);
+  s.folders.get(2).values.Priority = 2;
+  s.folders.get(nested).values.Priority = 100;
+  s.items.get(1).values.Priority = -7;
+  s.items.get(2).values.Priority = -8;
+  s.items.get(direct).values.Priority = 0;
+  const baseline = distribution(s, { ...preset, entropy: 1.15 }, filters());
+  const reference = 2 * Math.exp(baseline.tables[0].entries.find((e) => e.child).log);
+  const draw = offer(s, { ...preset, entropy: 1.4 }, filters(), [1, 2]);
+  assert.equal(draw.base.tables.length, 3);
+  assert.notEqual(draw.base.beta, baseline.beta);
+  const p = (id) => Math.exp(draw.base.leaves.find((e) => e.item.note.id === id).log);
+  // In each case the sibling keeps its weight, as does the unoffered direct card.
+  for (const [k, id] of [1, 2].entries()) {
+    const actual = 2 * p(id) / (p(id) + p(direct));
+    close(draw.scores[k], Math.exp(baseline.beta * (actual - reference)));
+  }
+  assert.ok(draw.scores[0] > draw.scores[1]);
+  // A filter on the branch removes the whole subtree from the actual draw only.
+  const session = filters();
+  session.limits.set("Priority", 1);
+  const limited = offer(s, preset, session);
+  assert.deepEqual(limited.items.map((item) => item.note.id), [direct]);
+  close(limited.scores[0], Math.exp(-baseline.beta * reference));
+  // With only one root branch, changes within its subtournaments cannot change the expectation.
+  const locked = lock(index, { kind: "note", id: direct, until: s.now + 1000 });
+  locked.data.info.scoreEntropy = .8;
+  const siblings = offer(prepare(locked, s.now), preset, filters(), [1, 2]);
+  assert.ok(siblings.base.beta > 0);
+  assert.deepEqual(siblings.scores, [1, 1]);
+});
+
+Deno.test("the Score baseline excludes only lockouts and ignores limits and requirements", () => {
+  const index = editCard(configured(), undefined, edit);
+  const direct = index.data.notes.at(-1).id;
+  const now = Date.now();
+  index.data.info.scoreEntropy = .8;
+  index.data.info.lockouts = [
+    { kind: "folder", id: 2, until: now + 5 },
+    { kind: "note", id: direct, until: now + 1 },
+  ];
+  assert.deepEqual(offer(prepare(index, now), preset, filters()).scores, []);
+  assert.deepEqual(offer(prepare(index, now + 1), preset, filters()).scores, [1]);
+  const s = prepare(index, now + 5);
+  const session = filters();
+  session.limits.set("Priority", 3);
+  const limited = offer(s, preset, session, [2, direct]);
+  const restricted = offer(s, { ...preset, unavailable: ["Tools"] }, filters(), [2, direct]);
+  const bounded = offer(
+    s,
+    { ...preset, bounds: [{ field: "Priority", op: "<=", nid: 2 }] },
+    filters(),
+    [2, direct],
+  );
+  assert.deepEqual(limited.scores, restricted.scores);
+  assert.deepEqual(bounded.scores, restricted.scores);
+  assert.ok(limited.scores.every((score) => score > 0 && score < 1));
+});
+
+Deno.test("a touch saves the unrounded Score from before the recurring Priority changes", () => {
+  const data = fixture();
+  data.notes[0].recurring = true;
+  data.states[0].state.baseline_mean = .5;
+  data.info.scoreEntropy = .7;
+  const index = indexLibrary(data);
+  const before = offer(prepare(index), preset, filters(), [1, 2]).scores[0];
+  assert.ok(before > 1);
+  const touched = touch(index, 1, undefined, before);
+  assert.ok(offer(prepare(touched), preset, filters(), [1, 2]).scores[0] < 1);
+  assert.equal(touched.data.touches.at(-1).score, before);
+  assert.equal(touched.data.touches[0].score, undefined);
+});
+
 Deno.test("edits and scoped lockouts control eligibility without losing original fields", () => {
   const initial = configured();
   const now = Date.now();
@@ -312,12 +422,21 @@ Deno.test("recurring fits share shape while learning individual totals and centr
 
 Deno.test("deletion keeps fitting history, settings and lockouts through backup, local restart and encrypted sync", async () => {
   const index = configured(), field = "Priority";
+  index.data.info.scoreEntropy = .75;
   const ask = runFit({ field, input: problem(index, field), ask: true, exclude: [] });
-  const event = answer(index, field, ask.question, "first");
+  const event = answer(
+    index,
+    field,
+    ask.question,
+    ask.question.first.nid === 1 ? "first" : "second",
+  );
   const result = runFit({ field, input: problem(index, field, event), ask: false, exclude: [] });
   let next = applyFit(index, result, event);
   const at = Date.now() - 3600000;
-  next = touch(next, 1, at);
+  const draw = offer(prepare(next), preset, filters(), [1, 2]);
+  const savedScore = draw.scores[0];
+  assert.ok(savedScore > 1);
+  next = touch(next, 1, at, savedScore);
   next = lock(next, { kind: "note", id: 2, until: Date.now() + 60000 });
   next = deleteCard(next, 1);
   assert.equal(next.notes.has(1), false);
@@ -342,6 +461,8 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
     await syncOnce(reopened, start, undefined, host.fetch);
     const phone = await syncOnce(null, { ...start, pending: false }, undefined, host.fetch);
     assert.deepEqual(phone.library.data, reopened.data);
+    assert.equal(phone.library.touches.get("1/" + at).score, savedScore);
+    assert.equal(baselineEntropy(phone.library), .75);
   } finally {
     globalThis.indexedDB = previous;
   }

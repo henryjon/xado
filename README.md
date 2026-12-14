@@ -24,7 +24,7 @@ Tap **Data** on the home screen. Use **Data** above any of these views to return
 
 - **Tournament tables** shows each entry’s scores and the natural log of its overall sampling probability for each preset. Folder probabilities include all eligible descendants. Choose a tournament or export all tables to one CSV. If you just left Contract, the tables use its temporary filters and sort by the selected preset. **Reset table view** clears those choices. They also clear when the library changes or you restart xado.
 - **Comparisons** shows who rated higher or whether the pair drew. Filter by field or choose **Current model** or **Archived**. Tap a row for both note IDs, the original timestamp, the touch ages used at the time and any earlier rating details.
-- **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source and exact time.
+- **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source, exact time and full-precision **Score at touch** when available.
 
 Both histories start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 
@@ -34,7 +34,9 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
 
 - **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Enter one folder path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
-- **Parameters** lets you change **Ratings per round**. Enter a whole number of at least 1 and tap **Save**. The default is 5. A draw counts as one rating. Editing or skipping a pair does not count.
+- **Parameters** has separate settings for **Rate** and **Score**. Tap **Save** in the section you change.
+  - **Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
+  - **Score** starts with a baseline entropy of **4 bits**. Enter any nonnegative number, including a decimal. Lower targets favour higher Priority cards. This setting leaves the draw presets unchanged.
 - **Appearance** lets you choose **Light** or **Dark**. Light is the default. Your selection saves immediately and syncs to your other devices.
 
 Settings are part of your library. Changes work offline and sync with linked devices. To recover settings, sync from a device that has them or restore a complete backup that includes them. Keep backups, tournament exports and your sync key private.
@@ -45,13 +47,23 @@ Settings are part of your library. Changes work offline and sync with linked dev
 
 Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the folder hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 
+Each choice shows the **Score** that Contract will record if you choose it. A Score of 1 matches the baseline. Higher values mean a higher expected root Priority, and lower values mean a lower expected root Priority.
+
+`Score = exp(β_score × (E_actual[Priority] − E_baseline[Priority]))`
+
+Both draws compute card probabilities recursively. In both expectations, each card contributes its probability times the Priority of its entry in the root tournament. Every card beneath a root branch uses that branch’s Priority. A card competing directly at the root uses its own Priority.
+
+- The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** using every unlocked card. Card and folder lockouts apply. Requirements and other limits are ignored.
+- The actual distribution uses the chosen preset, requirements and limits. Choosing A removes B’s probability and scales all remaining probabilities proportionally. Choosing B removes A in the same way. Siblings of the removed card remain eligible. The calculation keeps the original filtered draw’s β fixed. With a single choice there is nothing to remove.
+- **Choose A**, **Choose B** and **Backdate** in Contract save the displayed Score at full precision before the touch changes any Priority. **Touch now** and **Backdate** on the card page leave Score blank.
+
 - **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
 - **Choose A** or **Choose B** saves a touch and leaves the Live switch unchanged. **Set live** on either card turns Live on and selects that card without recording a touch. Both actions try to copy the card URL. On the next screen, tap **Go to item** to open the chosen card’s details, or **New contract** to draw again.
 - **Backdate** records a past touch for that card. **Lockout** temporarily excludes the card or a parent folder from Contract. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.
 - The preset stays fixed for the draw. If you lock out one card, xado keeps the other and immediately looks for a replacement. To start fresh before choosing a card, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
-- **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Open **Data → Tournament tables** for sampling probabilities across presets.
+- **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Any recorded Score appears beside the touch time. Open **Data → Tournament tables** for sampling probabilities across presets.
 
 ## Rate
 

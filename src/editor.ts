@@ -1,4 +1,5 @@
 import { indexLibrary } from "./storage.ts";
+import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
 import { qualifiedRule } from "./rules.ts";
@@ -266,19 +267,21 @@ function removeItems(
     }),
   });
 }
-export function touch(index: Index, nid: number, at = Date.now()) {
+export function touch(index: Index, nid: number, at = Date.now(), score?: number) {
   const note = index.notes.get(nid);
   if (!note || !Number.isSafeInteger(at) || at <= 0 || at > Date.now()) {
     throw new Error("Choose a valid touch time.");
   }
   const id = nid + "/" + at;
   if (index.touches.has(id)) throw new Error("This touch has already been recorded.");
+  const event: Touch = { id, nid, at, title: note.title, source: "Xado" };
+  if (score !== undefined) event.score = score;
   return indexLibrary({
     ...index.data,
     notes: index.data.notes.map((n) =>
       n.id !== nid ? n : { ...n, touches: [at, ...n.touches].sort((a, b) => b - a) }
     ),
-    touches: [...index.data.touches, { id, nid, at, title: note.title, source: "Xado" }],
+    touches: [...index.data.touches, event],
   });
 }
 export function lock(index: Index, entry: Lockout) {

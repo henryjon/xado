@@ -1,6 +1,7 @@
 import { indexLibrary } from "./storage.ts";
 import type { Index } from "./storage.ts";
 import { ratingsPerRound } from "./competitions.ts";
+import { baselineEntropy } from "./contract.ts";
 import { home } from "./editor.ts";
 import { explain, matches, qualifiedRule, relativeRule } from "./rules.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
@@ -179,23 +180,27 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
   );
 }
 
-function rateParameters(index: Index, actions: Actions) {
-  const section = panel("Rate");
-  const current = ratingsPerRound(index);
+function parameterPanel(index: Index, actions: Actions, key: "ratingsPerRound" | "scoreEntropy") {
+  const rate = key === "ratingsPerRound";
+  const section = panel(rate ? "Rate" : "Score");
+  const current = rate ? ratingsPerRound(index) : baselineEntropy(index);
   const amount = input(String(current));
+  amount.name = key;
   amount.type = "number";
-  amount.inputMode = "numeric";
+  amount.inputMode = rate ? "numeric" : "decimal";
   amount.required = true;
-  amount.min = amount.step = "1";
+  amount.min = rate ? "1" : "0";
+  amount.step = rate ? "1" : "any";
   const form = node("form", undefined, "tools parameter-form");
   const submit = node("button", "Save", "action primary");
   submit.type = "submit";
   const error = node("p", undefined, "notice");
   error.setAttribute("role", "alert");
   const info = index.data.info;
+  const value = () => amount.value.trim() ? Number(amount.value) : NaN;
   function updateButton() {
-    submit.disabled = Number(amount.value) === current;
-    submit.textContent = submit.disabled && info.ratingsPerRound !== undefined ? "Saved" : "Save";
+    submit.disabled = value() === current;
+    submit.textContent = submit.disabled && info[key] !== undefined ? "Saved" : "Save";
     error.textContent = "";
   }
   updateButton();
@@ -204,7 +209,7 @@ function rateParameters(index: Index, actions: Actions) {
     event.preventDefault();
     if (submit.disabled) return;
     submit.disabled = amount.disabled = true;
-    const next = { ...info, ratingsPerRound: Number(amount.value) };
+    const next = { ...info, [key]: value() };
     try {
       await actions.save(index, () => indexLibrary({ ...index.data, info: next }));
     } catch (e) {
@@ -212,9 +217,15 @@ function rateParameters(index: Index, actions: Actions) {
       error.textContent = message(e);
     }
   };
-  form.append(label("Ratings per round", amount), submit);
+  form.append(label(rate ? "Ratings per round" : "Baseline entropy in bits", amount), submit);
   section.append(
-    node("p", "Rate pauses after this many answers. Draws count. Skipped pairs don’t.", "sub"),
+    node(
+      "p",
+      rate
+        ? "Rate pauses after this many answers. Draws count. Skipped pairs don’t."
+        : "Score compares the expected Priority in the root tournament after your choice with a baseline using all unlocked cards. A Score of 1 matches the baseline. This setting leaves your draw presets unchanged.",
+      "sub",
+    ),
     form,
     error,
   );
@@ -271,7 +282,11 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
     return;
   }
   if (route === "#parameters") {
-    root.replaceChildren(node("h1", "Parameters"), rateParameters(index, actions));
+    root.replaceChildren(
+      node("h1", "Parameters"),
+      parameterPanel(index, actions, "ratingsPerRound"),
+      parameterPanel(index, actions, "scoreEntropy"),
+    );
     return;
   }
   const presets = route === "#presets";

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { competitionsView } from "../dist/competitions-ui.js";
+import { renderActivity } from "../dist/activity.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { cardActions, edit, renderCardLockouts } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
@@ -542,6 +543,45 @@ Deno.test("Parameters saves a positive round length without changing other setti
   }
 });
 
+Deno.test("Baseline entropy defaults to four bits and accepts nonnegative decimals independently of presets", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.info.ratingsPerRound = 7;
+    const weak = { label: "Weak priority", entropy: 2, available: [], unavailable: [], bounds: [] };
+    data.info.settings = { rules: [], presets: [weak], homes: [], historical: [] };
+    const root = new Element("section");
+    let index = indexLibrary(data);
+    const show = () =>
+      settingsPage(root, index, { save: (_, change) => index = change() }, "#parameters");
+    const input = () => root.all.find((el) => el.name === "scoreEntropy");
+    const save = async (value) => {
+      input().value = value;
+      input().oninput();
+      const form = root.all.find((el) => el.tag === "form" && el.all.includes(input()));
+      await form.onsubmit({ preventDefault() {} });
+    };
+    show();
+    assert.equal(input().value, "4");
+    for (const invalid of ["", "-1", "Infinity", "invalid"]) {
+      await save(invalid);
+      assert.equal(index.data.info.scoreEntropy, undefined);
+      assert.ok(root.all.some((el) => el.role === "alert" && /entropy/.test(el.textContent)));
+    }
+    for (const value of ["0", "2.75"]) {
+      await save(value);
+      show();
+      assert.equal(index.data.info.scoreEntropy, Number(value));
+      assert.equal(input().value, value);
+      assert.equal(index.data.info.ratingsPerRound, 7);
+      assert.equal(index.data.info.settings.presets[0].entropy, 2);
+    }
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Rate pauses after the configured number of answers and ignores skips", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -715,7 +755,31 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
     for (const choice of ["Choose A", "Choose B"]) {
       const root = new Element("section");
       const find = (text) => root.all.find((el) => el.textContent === text);
-      const index = indexLibrary(fixture());
+      const data = fixture();
+      data.info.scoreEntropy = .72;
+      data.notes.push({ ...data.notes[1], id: 3, tags: ["hidden"] });
+      data.info.count = data.notes.length;
+      data.info.settings = {
+        rules: [{
+          name: "Visible",
+          description: "",
+          tags: ["hidden"],
+          folders: [],
+          outside: false,
+          detector: "manual",
+          implies: [],
+        }],
+        presets: [{
+          label: "Strong priority",
+          entropy: 1.3,
+          available: [],
+          unavailable: ["Visible"],
+          bounds: [],
+        }],
+        historical: [],
+        homes: [],
+      };
+      const index = indexLibrary(data);
       const routes = [];
       let saved;
       const render = contractView(root, {
@@ -725,19 +789,75 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
       render(index);
       await find("Strong priority").onclick();
       assert.ok(!find("Go to item"));
+      const boxes = root.all.find((el) => el.className === "choices").children;
+      const scores = boxes.map((box) => box.all.find((el) => el.className === "card-score"));
+      assert.ok(scores.every((el) => el.textContent.startsWith("Score ")));
+      const selected = scores[choice === "Choose A" ? 0 : 1];
+      const value = Number(selected.title);
+      const rounded = Number(value.toPrecision(4));
+      assert.ok(scores.some((el) => Number(el.title) > 1));
+      assert.ok(scores.some((el) => Number(el.title) < 1));
       await find(choice).onclick();
       assert.ok(find("Touch saved"));
       const touched = saved.data.touches.at(-1);
+      assert.equal(touched.score, value);
+      assert.notEqual(value, rounded);
+      assert.equal(find("Score at touch " + rounded).title, String(value));
       assert.equal(saved.notes.get(touched.nid).live, false);
       await find("Go to item").onclick();
       assert.deepEqual(routes, ["#card/" + touched.nid]);
       assert.equal(saved.touches.size, index.touches.size + 1);
       await find("New contract").onclick();
       assert.ok(find("Choose a preset") && !find("Go to item"));
+      assert.ok(find("Score at touch " + rounded));
     }
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Touch history shows Scores above and below one and leaves unscored events blank", () => {
+  const previous = globalThis.document;
+  const elements = new Map();
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, new Element("div"));
+      return elements.get(id);
+    },
+  };
+  try {
+    const data = fixture();
+    data.touches.push({
+      id: "1/90000000",
+      nid: 1,
+      title: "Now",
+      at: 90000000,
+      source: "Xado",
+      score: 2.5,
+    });
+    data.touches.push({
+      id: "1/88000000",
+      nid: 1,
+      title: "Earlier",
+      at: 88000000,
+      source: "Xado",
+      score: .25,
+    });
+    for (const page of ["#touches", "#touches/1"]) {
+      renderActivity(indexLibrary(data), page, "", true);
+      const [recent, earlier, old] = elements.get("rows").children;
+      assert.ok(recent.all.some((el) => el.textContent === "Score 2.5"));
+      assert.ok(earlier.all.some((el) => el.textContent === "Score 0.25"));
+      assert.ok(!old.all.some((el) => el.className === "card-score"));
+      recent.open = true;
+      recent.ontoggle();
+      assert.ok(recent.all.some((el) => el.textContent === "Score at touch"));
+      assert.ok(recent.all.some((el) => el.tag === "dd" && el.children[0] === "2.5"));
+    }
+  } finally {
+    globalThis.document = previous;
   }
 });
 
@@ -1093,6 +1213,7 @@ Deno.test("card details separate a past touch from locking the card or its folde
     await submit();
     const at = index.notes.get(1).touches[0];
     assert.ok(at >= start - 1800000 && at <= Date.now() - 1800000);
+    assert.ok(!("score" in index.touches.get("1/" + at)));
     assert.equal(index.data.info.lockouts, undefined);
     const touches = index.data.touches;
     for (const [kind, id] of [["note", 1], ["folder", 2]]) {
@@ -1109,6 +1230,8 @@ Deno.test("card details separate a past touch from locking the card or its folde
       assert.ok(entry.until >= start + 7200000 && entry.until <= Date.now() + 7200000);
       assert.deepEqual(index.data.touches, touches);
     }
+    await open("Touch now");
+    assert.ok(!("score" in index.data.touches.at(-1)));
   } finally {
     globalThis.document = previous;
   }
@@ -1148,10 +1271,12 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
         assert.ok(box.all.some((el) => el.tag === "button" && el.textContent === label));
       }
     }
+    const expected = boxes()[0].all.find((el) => el.className === "card-score").title;
     await click(boxes()[0], "Backdate");
     assert.ok(!dialog.all.some((el) => el.tag === "select"));
     await submit();
     assert.equal(index.data.touches.at(-1).title, a);
+    assert.equal(index.data.touches.at(-1).score, Number(expected));
     assert.equal(index.data.info.lockouts, undefined);
     assert.deepEqual(titles(), [a, b]);
     const beforeLock = index.data.touches;
