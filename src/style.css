@@ -583,6 +583,9 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .choices .panel { margin: 0; display: flex; flex-direction: column; }
 .choices .tools:first-of-type, .choices .tools:last-child { margin-top: auto; padding-top: .6rem; }
 .choices .tools { margin-bottom: 0; }
+@media (max-width: 56rem) {
+  .choices .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .body-text { white-space: pre-wrap; max-height: 14rem; overflow: auto; }
 .age { color: var(--purple); font-size: .93rem; margin-bottom: .4rem; }
 .preset-line {

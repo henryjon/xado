@@ -210,51 +210,48 @@ export function newFolder(index: Index, actions: Actions, parent: Deck) {
   );
 }
 
-export function timing(
-  index: Index,
-  actions: Actions,
-  note: Note,
-  deck: Deck,
-  mode: "backdate" | "lockout" | "both" = "both",
-) {
-  const when = input("1h", "30m, 2h, 1d, 1w");
-  const controls: HTMLElement[] = [node("p", note.title)];
-  let scope: HTMLSelectElement | undefined;
-  if (mode !== "backdate") {
+export function timingButtons(index: Index, actions: Actions, note: Note, deck: Deck) {
+  function durationInput(prompt: string) {
+    const when = input("1h", "30m, 2h, 1d, 1w");
+    const fields = [
+      label(prompt, when),
+      node("p", "Use 30m for 30 minutes, 2h for 2 hours or 1d for a day.", "sub"),
+    ];
+    return { when, fields };
+  }
+  const backdate = button("Backdate", () => {
+    const { when, fields } = durationInput("How long ago?");
+    modal("Backdate a touch", [node("p", note.title), ...fields], () => {
+      const ms = duration(when.value);
+      return actions.save(index, () => touch(index, note.id, Date.now() - ms));
+    }, "Record touch");
+  });
+  const lockout = button("Lockout", () => {
+    const { when, fields } = durationInput("Duration");
     const scopes: [string, string][] = [["note", "Lock this card"]];
-    if (mode === "both") scopes.unshift(["back", "Record a past touch"]);
     for (let f = index.tree.byId.get(deck.id); f?.parent; f = f.parent) {
       scopes.push([String(f.id), "Lock " + folderLabel(index, index.decks.get(f.id)!)]);
     }
-    scope = select(scopes, "note");
-    controls.push(label(mode === "both" ? "Action" : "Lockout scope", scope));
-  }
-  const [title, submit] = {
-    backdate: ["Backdate a touch", "Record touch"],
-    lockout: ["Lockout", "Apply lockout"],
-    both: ["Touch or lock temporarily", "Save"],
-  }[mode];
-  if (mode === "lockout") {
-    controls.push(node("p", "Temporarily exclude this selection from Contract."));
-  }
-  controls.push(
-    label(mode === "backdate" ? "How long ago?" : "Duration", when),
-    node("p", "Use 30m for 30 minutes, 2h for 2 hours or 1d for a day.", "sub"),
-  );
-  modal(title, controls, async () => {
-    const target = scope?.value ?? "back";
-    const ms = duration(when.value);
-    await actions.save(
-      index,
-      () =>
-        target === "back" ? touch(index, note.id, Date.now() - ms) : lock(index, {
+    const scope = select(scopes, "note");
+    modal("Lockout", [
+      node("p", note.title),
+      label("Lockout scope", scope),
+      node("p", "Temporarily exclude this selection from Contract."),
+      ...fields,
+    ], () => {
+      const target = scope.value;
+      const ms = duration(when.value);
+      return actions.save(index, () =>
+        lock(index, {
           kind: target === "note" ? "note" : "deck",
           id: target === "note" ? note.id : Number(target),
           until: Date.now() + ms,
-        }),
-    );
-  }, submit);
+        }));
+    }, "Apply lockout");
+  });
+  return [backdate, lockout];
 }
+
 export function historyButtons(actions: Actions, note: Note) {
   return [
     button("View touches", () => actions.go("#touches/" + note.id)),
@@ -267,8 +264,7 @@ export function cardActions(index: Index, actions: Actions, note: Note) {
   return bar(
     button("Edit card", () => edit(index, actions, deck, note), "action primary"),
     button("Touch now", () => actions.save(index, () => touch(index, note.id))),
-    button("Backdate", () => timing(index, actions, note, deck, "backdate")),
-    button("Lockout", () => timing(index, actions, note, deck, "lockout")),
+    ...timingButtons(index, actions, note, deck),
     ...historyButtons(actions, note),
     deleteCardButton(index, actions, note),
   );

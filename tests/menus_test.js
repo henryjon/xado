@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { competitionsView } from "../dist/competitions-ui.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
-import { cardActions, edit, timing } from "../dist/edit-ui.js";
+import { cardActions, edit } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { setRecurring } from "../dist/editor.js";
@@ -900,7 +900,65 @@ Deno.test("card details separate a past touch from locking the card or its folde
   }
 });
 
-Deno.test("card destinations and lock scopes omit the root and keep nested folder IDs", () => {
+Deno.test("Contract backdates one choice and only replaces the locked choice across reset", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.notes.push({ ...data.notes[1], id: 3 });
+    data.info.count = data.notes.length;
+    for (const note of data.notes) note.title = "Task " + note.id;
+    let index = indexLibrary(data);
+    const root = new Element("section");
+    const render = contractView(root, {
+      save: (_, change) => {
+        index = change();
+        render(index);
+        return index;
+      },
+    });
+    const click = (parent, label) => parent.all.find((el) => el.textContent === label).onclick();
+    const boxes = () => root.all.find((el) => el.className === "choices").children;
+    const titles = () => boxes().map((box) => box.all.find((el) => el.tag === "h2").textContent);
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    render(index);
+    await click(root, "Strong priority");
+    const [a, b] = titles();
+    for (const box of boxes()) {
+      assert.ok(!box.all.some((el) => el.textContent === "Backdate or lock"));
+      for (const label of ["Backdate", "Lockout"]) {
+        assert.ok(box.all.some((el) => el.tag === "button" && el.textContent === label));
+      }
+    }
+    await click(boxes()[0], "Backdate");
+    assert.ok(!dialog.all.some((el) => el.tag === "select"));
+    await submit();
+    assert.equal(index.data.touches.at(-1).title, a);
+    assert.equal(index.data.info.lockouts, undefined);
+    assert.deepEqual(titles(), [a, b]);
+    const beforeLock = index.data.touches;
+    await click(boxes()[1], "Lockout");
+    assert.equal(dialog.all.find((el) => el.tag === "select").value, "note");
+    await submit();
+    assert.equal(index.notes.get(index.data.info.lockouts[0].id).title, b);
+    assert.deepEqual(index.data.touches, beforeLock);
+    const replacement = data.notes.find((n) => n.title !== a && n.title !== b).title;
+    assert.deepEqual(titles(), [a, replacement]);
+    await click(root, "Reset session");
+    assert.ok(root.all.some((el) => el.textContent === "Temporary lockouts · 1"));
+    await click(root, "Strong priority");
+    assert.deepEqual(titles(), [a, replacement]);
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("card destinations and lock scopes omit the root and keep nested folder IDs", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
   dialog.showModal = () => {};
@@ -918,8 +976,13 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
       ]);
     edit(index, {}, deck, index.notes.get(2));
     assert.deepEqual(options(), [["1", "No folder"], ["2", "Child"], ["3", "Child::Inside"]]);
-    timing(index, {}, index.notes.get(2), deck);
-    assert.deepEqual(options().slice(2), [["3", "Lock Child::Inside"], ["2", "Lock Child"]]);
+    const actions = cardActions(index, {}, index.notes.get(2));
+    await actions.children.find((b) => b.textContent === "Lockout").onclick();
+    assert.deepEqual(options(), [
+      ["note", "Lock this card"],
+      ["3", "Lock Child::Inside"],
+      ["2", "Lock Child"],
+    ]);
   } finally {
     globalThis.document = previous;
   }

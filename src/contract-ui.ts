@@ -5,7 +5,7 @@ import { defaultPresets, distribution, offer, prepare } from "./contract.ts";
 import type { Distribution, Item, Selection, Session } from "./contract.ts";
 import { atHome } from "./rules.ts";
 import type { Context, Rule } from "./rules.ts";
-import { edit, timing } from "./edit-ui.ts";
+import { edit, timingButtons } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel } from "./tree.ts";
@@ -376,8 +376,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
           ),
           bar(
             button("Excuses", () => excuses([item], filters, refresh)),
-            button("Backdate or lock", () => timing(index, actions, note, deck)),
             button("Edit", () => edit(index, actions, deck, note)),
+            ...timingButtons(index, actions, note, deck),
           ),
           details(
             "Scores",
