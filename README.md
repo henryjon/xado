@@ -217,9 +217,7 @@ For other questions, Codex can call `readSnapshot()` from `tools/snapshot.ts` in
 
 Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.
 
-**Restore backup** accepts complete `xado-cards-v10` backups with both history tables. Earlier versions are rejected without changing your library.
-
-Xado removes the old suspension field from card and folder schedules when opening, syncing or restoring a library. After updating, open each installed app online and wait for **Last synced**. Refresh the manual Mac snapshot separately using the command above. Previously exported backup files stay unchanged.
+**Restore backup** accepts complete `xado-cards-v10` backups with current card and folder schedules and both history tables. Older formats and backups that still contain the obsolete `queue` field in a schedule are rejected without changing your library.
 
 Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including settings, and syncs to linked devices. If the backup lacks private settings, restoring it removes existing requirements, presets and saved home locations. To view a backup separately, disconnect that device first.
 

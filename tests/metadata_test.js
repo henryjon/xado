@@ -17,6 +17,17 @@ function folderLibrary() {
   return data;
 }
 
+Deno.test("restore rejects obsolete card and folder schedules but keeps custom fields", () => {
+  const data = folderLibrary();
+  data.notes[0].fields.queue = "User field";
+  assert.deepEqual(readBackup(JSON.stringify(data)).data, data);
+  const card = structuredClone(data);
+  card.notes[0].schedules.push({ ...card.notes[0].schedules[0], queue: 0 });
+  assert.throws(() => readBackup(JSON.stringify(card)), /Invalid/);
+  data.folders[1].metadata.schedules[0].queue = -1;
+  assert.throws(() => readBackup(JSON.stringify(data)), /Invalid/);
+});
+
 Deno.test("folder metadata stays separate from active notes and supplies scores and touches", () => {
   const data = folderLibrary();
   const index = readBackup(JSON.stringify(data));
