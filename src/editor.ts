@@ -27,6 +27,7 @@ export interface Edit {
   after: string;
   url: string;
   domain?: string;
+  captureDate?: string;
   tags: string[];
   recurring: boolean;
   live?: boolean;
@@ -100,6 +101,7 @@ function editNote<T extends Note>(note: T, edit: Edit): T {
   if (title !== note.title) fields.Title = title;
   if (edit.notes !== (note.body || note.fields.Notes || "")) fields.Notes = edit.notes;
   if (edit.domain !== undefined) fields.Domain = edit.domain.trim();
+  if (edit.captureDate !== undefined) fields.CaptureDate = edit.captureDate;
   if (edit.url !== (note.fields.Url ?? "")) fields.Url = edit.url.trim();
   return {
     ...note,

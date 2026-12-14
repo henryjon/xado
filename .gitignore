@@ -8,6 +8,10 @@
 .wrangler/
 node_modules/
 private/
+my_data/
+xado-capture.json
+links_from_capture.txt
+capture_state.json
 xado-cards*.json
 *.anki2*
 *.apkg

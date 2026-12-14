@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import worker, { XadoLibrary } from "../worker/index.js";
 import { deriveKeys, hex } from "../dist/sync.js";
+import { captureCredentials } from "../dist/captures.js";
 
 export async function server(secret) {
   const db = new DatabaseSync(":memory:");
@@ -30,8 +31,14 @@ export async function server(secret) {
   const { token } = await deriveKeys(secret);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   const verifier = hex(new Uint8Array(digest));
+  const capture = await captureCredentials(secret);
   const env = {
     SYNC_VERIFIER: verifier,
+    CAPTURE_VERIFIER: hex(
+      new Uint8Array(
+        await crypto.subtle.digest("SHA-256", new TextEncoder().encode(capture.token)),
+      ),
+    ),
     LIBRARIES: {
       getByName(id) {
         assert.equal(id, verifier);

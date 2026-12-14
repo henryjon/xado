@@ -65,6 +65,45 @@ Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a c
 
 Existing cards with the `live` tag have **Live** turned on automatically. The switch replaces the tag and syncs with the library. Requirements that matched `live` continue to match cards with the switch on.
 
+## Capture links from Emacs and Shortcuts
+
+Use the existing **L** and **l** templates in Emacs or the existing iPhone Shortcut. Emacs appends to `~/Documents/xado/my_data/links_from_capture.txt`. Shortcuts continues to append to `links.txt` in its iCloud folder. Each line contains `YYYY-MM-DD|URL|notes`. The notes can be empty. Keep both files as append-only logs.
+
+### One-time setup on the Mac
+
+Save any open capture buffers and quit Emacs. Run these commands in Terminal with your existing Python 3 and Deno installations.
+
+```sh
+cd "$HOME/Documents/xado/web"
+git push origin main
+python3 -B tools/install_capture.py
+```
+
+The installer updates the two capture templates in `~/.emacs.d/init.el`, following its symlink to your dotfiles. It keeps the original Anki file intact. The first setup uses the two positions from `anki_implementation/data/link_data.json` to skip previously processed records. The private progress file is `my_data/capture_state.json`. Keep it with your logs. You can run the installer again without resetting it.
+
+Reopen Emacs. Once Cloudflare finishes deploying, reopen the installed xado app online on both devices. Capture a link and leave either app open. Check **Browse → link → inbox** for ordinary pages or **Browse → link → video → inbox** for YouTube and youtu.be links. The app creates missing folders. Open the card to check its title, URL, notes, domain and CaptureDate.
+
+### Timing and troubleshooting
+
+The [Mac LaunchAgent](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) runs at login and every minute while the Mac is awake. It waits for 15 seconds of inactivity on a file before reading it. Leave time for iCloud to deliver Shortcuts changes. Capture works without a connection. Delivery to xado waits for the Mac to be online and a linked app to sync. No Terminal window needs to stay open.
+
+The Mac requests titles directly from the captured sites and follows redirects. It tries Reddit post titles and falls back to the post slug, then Open Graph, Twitter and HTML titles. If no title is available, the card uses the domain and path. Websites can see these page requests. The text files on your Mac contain plaintext and belong outside the Git repository.
+
+To check the sender, run `cat "$HOME/Documents/xado/my_data/capture_status.txt"`. **Capture up to date** means the sender has handed off the links. Open xado online and use **Data & sync → Sync now** to check delivery. A device with unsent edits or a newer remote copy finishes syncing those first. The next sync processes waiting links. Resolve any sync conflict in xado before retrying.
+
+If the status file is missing, check `launchctl print "gui/$(id -u)/dev.xado.capture"` and `~/Library/Logs/xado-capture.log`. Check that the helper can read Documents and the downloaded Shortcuts file. A malformed or oversized line stays in the source file for correction. Other valid lines still go through. A network failure leaves the record pending for the next run.
+
+To stop the helper and remove its automatic startup entry, run
+
+```sh
+launchctl bootout "gui/$(id -u)/dev.xado.capture"
+rm "$HOME/Library/LaunchAgents/dev.xado.capture.plist"
+```
+
+This leaves the logs, Emacs configuration, cards and progress intact.
+
+## Deleting items
+
 To delete a folder, open it in **Browse** and choose **Edit folder → Delete folder**. Check the folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows.
 
 Deleting a card or folder keeps past touches and comparisons for history and model fitting. The confirmation lists any affected Contract presets and requirements. Replace missing references in **Settings → Contract presets** and review folder paths in **Settings → Requirements**.
@@ -164,7 +203,11 @@ Xado opens IndexedDB version 9 and uses `xado-cards-v8` for backups and synced c
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 
-The Worker routes `/api/sync` to one [SQLite-backed Durable Object](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) configured by `wrangler.jsonc`. Deployment supplies the binding and migration. The server only accepts writes based on the current revision. Unchanged reads return no payload. The app limit is 4 MiB per encrypted snapshot. The service worker only caches app assets.
+The Worker routes `/api/sync` to one [SQLite-backed Durable Object](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/) configured by `wrangler.jsonc`. Deployment supplies the binding and migration. The server only accepts library writes based on the current revision. The app limit is 4 MiB per encrypted snapshot. The service worker only caches app assets.
+
+The Mac sender uses `private/xado-capture.json` with a separate upload credential, encryption key and receipt key. Keep it private. Only the one-way verifier goes in `wrangler.jsonc`. The sender can submit encrypted records up to 64 KiB to `/api/captures`. It cannot read or replace the library using that credential. Each receipt identifies the source, date, URL and occurrence, so deliberately capturing a link twice adds two cards. Editing the notes of a delivered entry does not update the existing card.
+
+When a linked app has no pending changes and is at the latest revision, it can collect up to 16 queued links per sync. It decrypts them, creates the cards and refits the models on the device. The Worker commits the updated encrypted snapshot and clears those payloads in the same transaction. Opaque receipts remain to prevent duplicate delivery. A failed transfer leaves either the queued links or the committed library available for the next sync.
 
 The Mac key is already provisioned. To verify that it matches the configured verifier, run this in `web/` with Deno installed.
 
@@ -218,5 +261,6 @@ The browser app in `src/` uses TypeScript, CSS, local SVG and PNG assets, and a 
 
 - `deno task start` to type-check, build and serve the local preview.
 - `deno task test` to rebuild and test offline caching, backup validation, IndexedDB persistence, tournament settings, private rule matching, Contract sampling, offline worker refits, edits, history preservation and filtering, encrypted transfers, conflicts and retries against in-memory SQLite. Run the device checklist as well.
+- `python3 -B -m unittest discover -s tests` to test capture parsing, title handling, retries and the Mac installer with temporary files.
 
 The build hashes the app files into the service worker revision. Installed copies check for updates on launch, returning to the foreground and reconnecting. A complete download activates automatically. A failed update leaves the previous version usable.

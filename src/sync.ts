@@ -1,5 +1,7 @@
 import { indexLibrary } from "./storage.ts";
 import type { Index, Link } from "./storage.ts";
+import { importCaptures } from "./captures.ts";
+import { refit } from "./actions.ts";
 
 const encoder = new TextEncoder();
 const endpoint = "/api/sync";
@@ -111,12 +113,15 @@ export async function syncOnce(
     throw new SyncError("Private sync requires an up-to-date browser and HTTPS.");
   }
   const { encryption, token } = await deriveKeys(link.secret);
-  async function call(revision: number, body?: Blob) {
+  const checkInbox = local && link.revision > 0 && !link.pending && !choice;
+  async function call(revision: number, body?: Blob, receipts?: string[]) {
     const headers = new Headers({
       Authorization: "Bearer " + token,
       [revisionHeader]: String(revision),
     });
     if (body) headers.set("Content-Type", body.type);
+    if (!body && checkInbox) headers.set("X-Xado-Inbox", "1");
+    if (receipts) headers.set("X-Xado-Captures", receipts.join(","));
     const response = await transport(endpoint, {
       method: body ? "PUT" : "GET",
       headers,
@@ -128,6 +133,11 @@ export async function syncOnce(
     });
     if (response.status === 401) {
       throw new SyncError("Sync key not recognized. Check the key and try again.");
+    }
+    if (response.status === 409 && receipts) {
+      // Another device advanced the library while we were preparing the
+      // captures. Our original copy was clean. Pull the winning snapshot.
+      return null;
     }
     if (response.status === 409) {
       throw new SyncError("Another device just synced. Retry to compare copies.");
@@ -143,11 +153,12 @@ export async function syncOnce(
     return { response, version };
   }
 
-  const { response, version } = await call(local ? link.revision : 0);
+  const { response, version } = (await call(local ? link.revision : 0))!;
   const done = (library: Index | null, revision: number) => ({
     library,
     link: { secret: link.secret, revision, pending: false, checked: Date.now() },
   });
+  let receipts: string[] | undefined;
   if (version !== (local ? link.revision : 0)) {
     if (response.status !== 200) throw new SyncError("Incomplete sync response. Retry later.");
     const remote = await unseal(await response.arrayBuffer(), encryption, version);
@@ -171,12 +182,34 @@ export async function syncOnce(
     }
     if (choice.keep === "cloud") return done(remote, version);
   } else {
-    if (response.status !== 204) throw new SyncError("Unexpected response from the sync service.");
-    if (!local || (!link.pending && version > 0)) return done(local, version);
+    const inbox = checkInbox && response.headers.get("X-Xado-Inbox") === "1";
+    if (response.status !== (inbox ? 200 : 204)) {
+      throw new SyncError("Unexpected response from the sync service.");
+    }
+    if (!local) return done(local, version);
+    if (inbox) {
+      try {
+        const batch = await importCaptures(local, normalizeKey(link.secret), await response.json());
+        receipts = batch.ids;
+        local = batch.index;
+        if (local.data.info.settings) {
+          local = await refit(local, Object.keys(local.data.info.fields));
+        }
+      } catch {
+        throw new SyncError("Could not add captured links. They are still queued for retry.");
+      }
+    } else if (!link.pending && version > 0) return done(local, version);
   }
 
   const upload = await seal(local, encryption, version + 1);
-  const result = await call(version, upload);
+  const result = await call(version, upload, receipts);
+  if (!result) {
+    const winner = (await call(version))!;
+    if (winner.version <= version) throw new SyncError("Sync changed. Try again.");
+    const library = await unseal(await winner.response.arrayBuffer(), encryption, winner.version);
+    if (library.data.info.id !== local.data.info.id) throw new SyncError("Different library.");
+    return done(library, winner.version);
+  }
   if (result.response.status !== 204 || result.version !== version + 1) {
     throw new SyncError("Upload not confirmed. Retry to check.");
   }

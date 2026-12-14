@@ -13,5 +13,8 @@
     "bindings": [{ "name": "LIBRARIES", "class_name": "XadoLibrary" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["XadoLibrary"] }],
-  "vars": { "SYNC_VERIFIER": "802f2ecfefde789b65d5e01af9752baac5677cf4c4bba8ef75ce0e6caefb6185" }
+  "vars": {
+    "CAPTURE_VERIFIER": "706eda796556894614d94141569df23404021e37bbded80bfaa7cc2de1a641ec",
+    "SYNC_VERIFIER": "802f2ecfefde789b65d5e01af9752baac5677cf4c4bba8ef75ce0e6caefb6185"
+  }
 }
