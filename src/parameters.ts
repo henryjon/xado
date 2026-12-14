@@ -200,6 +200,5 @@ export function resolveParameter(index: Index, folder: Folder, field: string, ca
     shareDecay,
     owner,
     inherited: !!owner && !folderEntry,
-    localNA: !cardNote && !!owner && !modeFor(folder, field),
   };
 }

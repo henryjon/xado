@@ -694,7 +694,7 @@ function syncStatus() {
       ? "Enter your private key to sync an encrypted copy of these cards across your devices."
       : "Before adding cards, enter the private key from your other device or restore a backup.";
   }
-  if (link.pending) return "Changes saved here. Waiting to upload.";
+  if (link.pending || link.cleanup) return "Changes saved here. Waiting to upload.";
   if (!link.revision) return "Connected. Waiting for cards from your other device.";
   return "Last synced · " + timestamp.format(link.checked);
 }
@@ -731,7 +731,7 @@ function updateControls() {
   manage.setAttribute("aria-label", manage.title);
   element("sync").dataset.state = warning
     ? "warning"
-    : link?.revision && !link.pending
+    : link?.revision && !link.pending && !link.cleanup
     ? "synced"
     : "";
   element("sync-state").textContent = syncStatus();
@@ -857,6 +857,7 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
     // Avoid writing to disk every minute when nothing changed.
     if (unchanged) local.link = outcome.link;
     else display(await writeLocal(db, local, outcome.library, outcome.link));
+    if (outcome.link.cleanup) uploadTimer = setTimeout(() => void synchronize(), 1200);
   } catch (error) {
     problem = error instanceof SyncError
       ? error.message

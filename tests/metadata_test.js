@@ -88,7 +88,7 @@ Deno.test("reject damaged folder backups and missing parameter settings", () => 
       (d) => delete d.folders[1].metadata,
       (d) => delete d.folders[1].parameters,
       (d) => delete d.folders[1].parameters.allRecurring,
-      (d) => d.notes[0].ratings.Priority.localNA = false,
+      (d) => d.notes[0].ratings.Priority.source = 999,
     ]
   ) {
     const data = folderLibrary();

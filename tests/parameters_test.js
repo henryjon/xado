@@ -52,7 +52,7 @@ function folders() {
     };
   }
   data.folders[1].metadata = metadata(10, [], rating(10));
-  data.folders[2].metadata = metadata(20, [], { ...rating(10), localNA: true });
+  data.folders[2].metadata = metadata(20, [], rating(10));
   return indexLibrary(data);
 }
 
@@ -80,7 +80,7 @@ Deno.test("One settings use local applicability, keep descendants' choices and r
   assert.equal(base.folders.get(3).parameters.one.Frog, false);
   const inherited = resolveParameter(base, base.folders.get(3), "Frog");
   assert.equal(inherited.source.id, 10);
-  assert.equal(inherited.localNA, true);
+  assert.equal(inherited.inherited, true);
   assert.equal(card(base, 2, "Frog").source.id, 10);
   const child = set(base, 3, { one: { Frog: true, Mint: true } });
   assert.equal(card(child, 2, "Frog").source.id, 10);

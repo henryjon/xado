@@ -219,6 +219,10 @@ Open the database icon → **Backups & local storage**. **Save backup** exports 
 
 **Restore backup** accepts complete `xado-cards-v10` backups with current card and folder schedules and both history tables. Older formats and backups that still contain the obsolete `queue` field in a schedule are rejected without changing your library.
 
+When you open the updated app, it removes unused import metadata, including the old sort field, from the library on that device. The cleanup also applies to downloads and restored backups. It preserves titles, custom fields, folder assignments, reviews, touches, comparisons and fitted scores. Previously exported files stay unchanged.
+
+Open the installed app on each device while online and wait for **Last synced**. To verify the change from the Mac, refresh the manual snapshot using the command above.
+
 Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including settings, and syncs to linked devices. If the backup lacks private settings, restoring it removes existing requirements, presets and saved home locations. To view a backup separately, disconnect that device first.
 
 **Disconnect this device** clears the saved key and stops sync here. **Remove local copy** also erases this device’s cards and history. Both leave the encrypted server copy and other devices alone. Disconnecting does not revoke other copies of the key. The server holds the latest snapshot, so keep independent backups.
