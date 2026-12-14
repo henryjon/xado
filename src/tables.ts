@@ -4,7 +4,7 @@ import { problem } from "./competitions.ts";
 import type { Distribution, Item } from "./contract.ts";
 import { features, labels } from "./model.ts";
 import { bar, button, label, select } from "./actions.ts";
-import { markRecurring, node } from "./ui.ts";
+import { markTitle, node } from "./ui.ts";
 import { itemTitle, tournamentLabel } from "./tree.ts";
 
 type Cell = string | number | Note;
@@ -51,7 +51,7 @@ function tables(index: Index, headers: string[], groups: Groups) {
           ? v.toFixed(4)
           : cellText(index, v);
         const cell = node("td", text);
-        if (typeof v === "object") markRecurring(cell, index, v);
+        if (typeof v === "object") markTitle(cell, index, v);
         tr.append(cell);
       }
       table.append(tr);

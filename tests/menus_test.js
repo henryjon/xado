@@ -4,8 +4,9 @@ import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { cardActions, edit, renderCardLockouts } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
-import { setRecurring } from "../dist/editor.js";
-import { markRecurring, webLink } from "../dist/ui.js";
+import { ensureFolder, setLive, setRecurring } from "../dist/editor.js";
+import { folderParameters, parameterValues } from "../dist/parameters-ui.js";
+import { markTitle, webLink } from "../dist/ui.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
 Deno.test("Home links to Browse, Data and Settings with All cards in the navigation bar", async () => {
@@ -54,6 +55,133 @@ class Element {
   }
 }
 
+Deno.test("Live and recurring markers are independent and only cards have a Live marker", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.notes[0].recurring = true;
+    data.notes[0].title = "Title";
+    const original = indexLibrary(data);
+    let index = setLive(setLive(original, 1, true), 2, true);
+    const marks = (note) =>
+      markTitle(new Element("span"), index, note).children.map((
+        el,
+      ) => [el.className, el["aria-label"]]);
+    const dot = ["live-mark", "Live"];
+    const infinity = ["recurring-mark", "Recurring"];
+    assert.deepEqual(marks(index.notes.get(1)), [infinity, dot]);
+    assert.deepEqual(marks(index.notes.get(2)), [dot]);
+    assert.equal(index.notes.get(1).title, "Title");
+    index = setLive(index, 1, false);
+    assert.deepEqual(marks(index.notes.get(1)), [infinity]);
+    index = ensureFolder(index, index.folders.get(2));
+    assert.deepEqual(marks({ ...index.folders.get(2).metadata, live: true }), []);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("inherited controls use the ancestor's score and restore saved choices when released", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.folders.push(
+      fixtureFolder(3, 2, "xado::Child::Middle"),
+      fixtureFolder(4, 3, "xado::Child::Middle::End"),
+    );
+    for (const field of ["Frog", "Capacity", "Mint"]) {
+      data.info.fields[field] = {};
+      for (const note of data.notes) note.ratings[field] = { source: null, atExport: null };
+      for (const folder of data.folders) folder.parameters.one[field] = false;
+    }
+    const parent = data.folders[1], middle = data.folders[2];
+    parent.parameters.one.Frog = true;
+    parent.parameters.branch = "one";
+    const meta = structuredClone(data.notes[0]);
+    meta.id = 10;
+    meta.states = ["Frog", "Priority"].map((field) => ({
+      id: field + "/10",
+      nid: 10,
+      field,
+      state: {
+        baseline_mean: field === "Frog" ? 4.125 : 2.5,
+        freshness_independent: true,
+        last_rated: null,
+      },
+    }));
+    parent.metadata = meta;
+    middle.parameters.branch = "recursive";
+    middle.parameters.allRecurring = true;
+    middle.parameters.one.Frog = true;
+    middle.parameters.one.Capacity = true;
+    data.notes[1].schedules[0].folderId = 4;
+    let index = indexLibrary(data);
+    index = ensureFolder(index, index.folders.get(3));
+    const changes = [];
+    const render = (id) =>
+      folderParameters(index, index.folders.get(id), (...args) => changes.push(args));
+    const find = (ui, id) => ui.controls.all.find((c) => c.id === id);
+    const child = render(3);
+    const end = render(4);
+    for (const ui of [child, end]) {
+      for (const id of ["one-Frog", "branch-false", "branch-one", "branch-recursive"]) {
+        assert.equal(find(ui, id).disabled, true);
+        assert.equal(find(ui, id).onchange, undefined);
+      }
+      assert.ok(!find(ui, "one-Mint").disabled);
+      assert.equal(find(ui, "one-Frog")["aria-describedby"], "score-Frog");
+      const frog = find(ui, "score-Frog");
+      assert.ok(frog.all.some((e) => e.textContent === "4.1250"));
+      assert.ok(frog.all.some((e) => e.textContent === "Inherited from Child"));
+      assert.ok(find(ui, "score-Priority").all.some((e) => e.textContent === "2.5000"));
+      assert.ok(!ui.scores.all.some((e) => e.textContent === "Mint"));
+    }
+    assert.ok(find(child, "one-Frog").checked);
+    assert.ok(!find(end, "one-Frog").checked);
+    assert.ok(find(child, "all-recurring").disabled && find(child, "share-decay").disabled);
+    assert.ok(!find(child, "one-Capacity").disabled);
+    assert.ok(find(end, "one-Capacity").disabled);
+    assert.ok(
+      find(end, "score-Capacity").all.some((e) => e.textContent === "Inherited from Child::Middle"),
+    );
+    assert.ok(find(end, "score-Capacity").all.some((e) => e.textContent === "Unrated"));
+    const card = parameterValues(index, index.folders.get(4), index.notes.get(2));
+    for (const { field, display, origin } of end.values) {
+      const onCard = card.find((v) => v.field === field);
+      assert.equal(display, onCard.display);
+      assert.equal(origin, onCard.origin);
+    }
+    const owner = render(2);
+    assert.ok(owner.scores.all.some((e) => e.textContent === "Frog"));
+    assert.ok(!find(owner, "branch-recursive").disabled && !find(owner, "one-Frog").disabled);
+    const mint = find(child, "one-Mint");
+    mint.checked = true;
+    mint.onchange();
+    assert.deepEqual(changes[0], [3, {
+      ...middle.parameters,
+      one: { ...middle.parameters.one, Mint: true },
+    }, "one-Mint"]);
+    index = updateParameters(index, 2, {
+      ...parent.parameters,
+      branch: "recursive",
+      one: { ...parent.parameters.one, Frog: false },
+    });
+    const enabled = render(3);
+    for (const id of ["branch-recursive", "all-recurring", "one-Frog"]) {
+      assert.ok(!find(enabled, id).disabled && find(enabled, id).checked);
+    }
+    assert.ok(!find(render(4), "branch-one").disabled);
+    assert.equal(
+      render(4).values.find((v) => v.field === "Frog").origin,
+      "Inherited from Child::Middle",
+    );
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("∞ respects All recurring but never copies a Uniform folder’s switch to its cards", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -66,7 +194,7 @@ Deno.test("∞ respects All recurring but never copies a Uniform folder’s swit
     const set = (changes) => {
       index = updateParameters(index, 2, { ...index.folders.get(2).parameters, ...changes });
     };
-    const mark = (note) => markRecurring(new Element("button"), index, note).children[0];
+    const mark = (note) => markTitle(new Element("button"), index, note).children[0];
     const folder = () => mark(index.folders.get(2).metadata);
     const card = (id) => mark(index.notes.get(id));
     assert.equal(card(1).textContent, "∞");
@@ -110,7 +238,7 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
       index = updateParameters(index, id, { ...settings, branch, allRecurring: true });
       index = setRecurring(index, index.folders.get(id), false);
     }
-    const marked = (note) => markRecurring(new Element("span"), index, note).children.length;
+    const marked = (note) => markTitle(new Element("span"), index, note).children.length;
     const folder = (id) => index.folders.get(id).metadata;
     assert.equal(marked(folder(2)), 0);
     assert.equal(marked(folder(3)), 1);
@@ -663,8 +791,17 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       assert.equal(live.tag, "details");
       assert.equal(live.children[0].tag, "summary");
       assert.equal(live.children[0].textContent, "Live cards · 1");
-      assert.equal(live.children[1].textContent, title);
-      await live.children[1].onclick();
+      const table = live.all.find((el) => el.tag === "table");
+      assert.deepEqual(table.all.filter((el) => el.tag === "th").map((el) => el.textContent), [
+        "Title",
+        "Folder",
+      ]);
+      const [card, folder] = table.all.find((el) => el.tag === "tbody").children[0].children;
+      const link = card.children[0];
+      assert.equal(link.textContent, title);
+      assert.equal(folder.textContent, "Child");
+      assert.ok(link.all.some((el) => el.className === "live-mark"));
+      await link.onclick();
       assert.equal(routes.pop(), "#card/" + note.id);
       await find("Strong priority").onclick();
       assert.ok(!find("Live cards · 1"));
@@ -698,7 +835,7 @@ Deno.test("Live cards count only eligible items and collapse on starting a new c
     assert.ok(!section.open);
     assert.equal(section.children[0].tag, "summary");
     assert.equal(section.children[0].textContent, "Live cards · 1");
-    assert.equal(section.children[1].textContent, "Available");
+    assert.equal(section.all.find((c) => c.tag === "button").textContent, "Available");
     section.open = true;
     const find = (text) => root.all.find((el) => el.textContent === text);
     await find("Strong priority").onclick();
@@ -760,7 +897,7 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
       const live = root.children[1];
       assert.equal(live.children[0].textContent, "Live cards · " + titles.length);
       assert.deepEqual(
-        live.children.filter((c) => c.tag === "button").map((b) => b.textContent).sort(),
+        live.all.filter((c) => c.tag === "button").map((b) => b.textContent).sort(),
         titles,
       );
       if (elapsed) assert.ok(live.open);
@@ -772,6 +909,14 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
     check(2000, [parent, card], ["Outside"]);
     check(3000, [parent], ["Outside"]);
     check(4000, [], ["Filtered", "Outside"]);
+    const rows = root.children[1].all.find((el) => el.tag === "tbody").children;
+    const folders = rows.map((
+      { children: [title, folder] },
+    ) => [
+      title.children[0].textContent,
+      folder.textContent + folder.children.filter((c) => typeof c === "string").join(""),
+    ]);
+    assert.deepEqual(folders.sort(), [["Filtered", "Child::Inside"], ["Outside", "Other"]]);
     assert.ok(index.data.notes.every((n) => n.live));
   } finally {
     Date.now = clock;

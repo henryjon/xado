@@ -9,7 +9,7 @@ import { edit, timingButtons } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel } from "./tree.ts";
-import { markRecurring, node, timestamp, webLink } from "./ui.ts";
+import { markTitle, node, timestamp, webLink } from "./ui.ts";
 
 function session(): Session {
   const laptop = /Macintosh|Windows|Linux x86/i.test(navigator.userAgent) &&
@@ -144,6 +144,50 @@ function excuses(items: Item[], filters: Session, refresh: () => void) {
   }, "Apply exclusions");
 }
 
+function cardTable(label: string, style: string, columns: string[]) {
+  const wrap = node("div", undefined, "table-view");
+  const table = node("table", undefined, style);
+  table.setAttribute("aria-label", label);
+  const head = node("thead"), headers = node("tr"), body = node("tbody");
+  for (const name of columns) {
+    const header = node("th", name);
+    header.scope = "col";
+    headers.append(header);
+  }
+  head.append(headers);
+  table.append(head, body);
+  wrap.append(table);
+  return { wrap, body };
+}
+
+function folderCell(index: Index, item: Item) {
+  const [first, ...rest] = folderLabel(index, item.folder).split("::");
+  const folder = node("td", first);
+  for (const part of rest) folder.append("::", node("wbr"), part);
+  return folder;
+}
+
+function liveCards(index: Index, draw: Distribution, actions: Actions) {
+  // Contract leaves already exclude locked cards and whole locked subtrees.
+  const live = draw.leaves.filter(({ item }) => item.note.live);
+  const section = details("Live cards · " + live.length);
+  if (!live.length) {
+    section.append(node("p", "No eligible live cards.", "sub"));
+    return section;
+  }
+  const { wrap, body } = cardTable("Live cards", "live-cards", ["Title", "Folder"]);
+  for (const { item } of live) {
+    const { note } = item;
+    const link = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
+    const row = node("tr"), title = node("td");
+    title.append(markTitle(link, index, note));
+    row.append(title, folderCell(index, item));
+    body.append(row);
+  }
+  section.append(wrap);
+  return section;
+}
+
 function recentTouches({ index, items, now }: Selection) {
   const history = index.data.touches.filter((t) =>
     t.at <= now && t.at >= now - 48 * 3600000 && index.notes.has(t.nid)
@@ -154,30 +198,16 @@ function recentTouches({ index, items, now }: Selection) {
     section.append(node("p", "No recent touches.", "sub"));
     return section;
   }
-  const wrap = node("div", undefined, "table-view");
-  const table = node("table", undefined, "recent-touches");
-  table.setAttribute("aria-label", label);
-  const head = node("thead"), headers = node("tr"), body = node("tbody");
-  for (const name of ["Title", "Folder", "Touched"]) {
-    const header = node("th", name);
-    header.scope = "col";
-    headers.append(header);
-  }
-  head.append(headers);
+  const { wrap, body } = cardTable(label, "recent-touches", ["Title", "Folder", "Touched"]);
   for (const { nid, title, at } of history) {
     const item = items.get(nid)!;
-    const [first, ...rest] = folderLabel(index, item.folder).split("::");
-    const folder = node("td", first);
-    for (const part of rest) folder.append("::", node("wbr"), part);
     const row = node("tr"), when = node("td");
     const time = node("time", timestamp.format(at));
     time.dateTime = new Date(at).toISOString();
     when.append(time);
-    row.append(node("td", title || item.note.title || "Untitled"), folder, when);
+    row.append(node("td", title || item.note.title || "Untitled"), folderCell(index, item), when);
     body.append(row);
   }
-  table.append(head, body);
-  wrap.append(table);
   section.append(wrap);
   return section;
 }
@@ -204,7 +234,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
     if (completed) {
       const result = panel(completed.touched ? "Touch saved" : "Card is live");
       result.append(
-        markRecurring(node("p", completed.title), index, index.notes.get(completed.nid)),
+        markTitle(node("p", completed.title), index, index.notes.get(completed.nid)),
       );
       if (!completed.touched) result.append(node("p", "No touch recorded", "sub"));
       if (completed.url) {
@@ -235,17 +265,9 @@ export function contractView(root: HTMLElement, actions: Actions) {
     if (!preset) {
       selected = "";
       offered = [];
-      // Contract leaves already exclude locked cards and whole locked subtrees.
-      const live = currentDraw.leaves.filter((e) => e.item.note.live);
-      const list = details("Live cards · " + live.length);
-      list.open = liveOpen;
-      livePanel = list;
-      for (const { item: { note } } of live) {
-        const row = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
-        list.append(markRecurring(row, index, note));
-      }
-      if (!live.length) list.append(node("p", "No eligible live cards.", "sub"));
-      root.append(list);
+      livePanel = liveCards(index, currentDraw, actions);
+      livePanel.open = liveOpen;
+      root.append(livePanel);
     }
     if (!settings) {
       root.append(
@@ -326,7 +348,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         const letter = k === 0 ? "A" : "B";
         box.append(
           node("div", folderLabel(index, folder), "sub"),
-          markRecurring(node("h2", note.title || "Untitled"), index, note),
+          markTitle(node("h2", note.title || "Untitled"), index, note),
         );
         const body = note.body || note.fields.Notes;
         if (body) box.append(node("p", body, "body-text"));

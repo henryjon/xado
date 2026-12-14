@@ -60,7 +60,7 @@ Deno.test("each note appears once and preserves the reviews from all its templat
 Deno.test("restore rejects unsupported formats", () => {
   const data = fixture();
   assert.deepEqual(readBackup(JSON.stringify(data)).data, data);
-  for (const format of ["xado-cards-v8", "unknown", undefined]) {
+  for (const format of ["xado-cards-v9", "unknown", undefined]) {
     assert.throws(() => readBackup(JSON.stringify({ ...data, format })), /complete xado backup/);
   }
 });
@@ -83,7 +83,7 @@ Deno.test("current snapshots require unique notes with identifier-free schedules
 });
 
 Deno.test("opening an unsupported local database aborts before changing its version", async () => {
-  globalThis.indexedDB = database(8);
+  globalThis.indexedDB = database(9);
   try {
     await assert.rejects(openLibrary(), { name: "VersionError" });
     await assert.rejects(openLibrary(), { name: "VersionError" });

@@ -1,4 +1,3 @@
-import { upgradeDatabase, upgradeSnapshot } from "./upgrade.ts";
 import { checkParameters, decayShapes, parameterLayout } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
 import { checkHistory } from "./history.ts";
@@ -249,7 +248,7 @@ export function indexLibrary(data: Library) {
 }
 
 export function readBackup(text: string): Index {
-  return indexLibrary(upgradeSnapshot(JSON.parse(text)));
+  return indexLibrary(JSON.parse(text));
 }
 
 export function updateParameters(library: Index, id: number, parameters: Parameters): Index {
@@ -278,8 +277,6 @@ export interface Link {
   secret: string;
   revision: number;
   pending: boolean;
-  // A format-only upload can yield to a newer server copy without a conflict.
-  upgrade?: boolean;
   checked: number;
 }
 
@@ -295,10 +292,6 @@ export function openLibrary(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open("xado-cards", 10);
     req.onupgradeneeded = (event) => {
-      if (event.oldVersion === 9) {
-        upgradeDatabase(req.transaction!, validate);
-        return;
-      }
       if (event.oldVersion !== 0) {
         req.transaction!.abort();
         reject(new DOMException("Unsupported xado database version.", "VersionError"));

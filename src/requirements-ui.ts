@@ -19,7 +19,7 @@ import {
   toggle,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { markRecurring, node } from "./ui.ts";
+import { markTitle, node } from "./ui.ts";
 
 function save(index: Index, actions: Actions, changes: Partial<Settings>) {
   const info = index.data.info;
@@ -363,7 +363,7 @@ function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rul
           () => actions.go(r.route),
           "match",
         );
-        markRecurring(row, index, r.note);
+        markTitle(row, index, r.note);
         if (!r.isFolder) row.append(node("small", folderLabel(index, r.folder), "sub"));
         list.append(row);
       }

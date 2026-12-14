@@ -41,7 +41,7 @@ Settings are part of your library. Changes work offline and sync with linked dev
 
 ## Contract
 
-**Live cards** shows the number of eligible live cards at the top of the preset list. Tap to expand it, then tap a title to open the card. Locking a card or a parent folder hides it from the list and count while leaving **Live** on. It returns when eligible again. The list disappears when you choose a preset. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
+**Live cards** shows the number of eligible live cards at the top of the preset list. Expand the table to see titles and folder paths. Tap a title to open the card. Locking a card or a parent folder hides it from the list and count while leaving **Live** on. It returns when eligible again. The list disappears when you choose a preset. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
 Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the folder hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 
@@ -69,7 +69,7 @@ Open **Tournament tables and model fits** and select a field for ranks, means an
 
 Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a card directly in Browse. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live, suspension or destination folder. **Touch now** logs a touch directly.
 
-The **Live** switch syncs with the library. In a requirement, enter `live` under **Any tag** to match cards with the switch on.
+An amber dot beside a title marks a **Live** card. A card can show both the dot and the green **∞** for **Recurring**. The **Live** switch syncs with the library. In a requirement, enter `live` under **Any tag** to match cards with the switch on.
 
 ## Capture links from Emacs and Shortcuts
 
@@ -140,7 +140,7 @@ Folder metadata has its own Note ID so inherited scores stay linked to the right
 
 ### Folder parameters
 
-Open a subfolder in **Browse**. Turn on **One Frog**, **One Capacity** or **One Mint** to show that score in the folder summary and **All folder details**. All cards below it share the score. Each switch is independent. **Priority** appears when **Branch** is **Uniform** or **Recursive**.
+Open a subfolder in **Browse**. Turn on **One Frog**, **One Capacity** or **One Mint** to show that score in the folder summary and **All folder details**. All cards below it share the score. Each switch is independent. **Uniform** and **Recursive** give the folder a Priority score in its parent tournament.
 
 | Branch | How Priority works |
 | --- | --- |
@@ -148,7 +148,9 @@ Open a subfolder in **Browse**. Turn on **One Frog**, **One Capacity** or **One 
 | **Uniform** | The folder competes as one entry. All descendants share its Priority. |
 | **Recursive** | The folder competes as one entry in its parent tournament and runs a separate tournament for its contents. |
 
-**Overall** identifies the top tournament in Rate and tournament tables. **Uniform** overrides nested Priority settings. The One switches do the same for their respective fields. Subfolder choices stay saved and take effect again when the parent stops sharing. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
+When a parent or higher folder shares a score, the corresponding switch is greyed out. The current score and the folder providing it appear beside the control, even when the local switch is off. **Uniform** also disables **Branch** and its tournament options in subfolders. **Recursive** leaves them editable. Saved choices take effect again when the ancestor stops sharing.
+
+**Overall** identifies the top tournament in Rate and tournament tables. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
 
 **Recursive** folders offer two extra switches. Switching away from Recursive hides them and suspends their effect. Their settings return when the tournament runs again.
 
@@ -159,7 +161,7 @@ Changes save immediately on the device, including offline, and sync automaticall
 
 ### When a rating is N/A
 
-A field with no rating source shows **N/A**. A field with a source and no fitted score shows **Unrated**. If a parent supplies a score for an enabled folder parameter, the summary marks it **Inherited**. Open **All folder details** to see which parent supplies it.
+A field with no rating source shows **N/A**. A field with a source and no fitted score shows **Unrated**. Inherited parameters also show the source folder in **All folder details**.
 
 ## Connect the Mac and iPhone
 
@@ -193,9 +195,7 @@ Xado syncs the entire library when it changes. If both devices make independent 
 
 Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.
 
-**Restore backup** accepts complete `xado-cards-v10` backups with both history tables. This release also upgrades v9 libraries automatically on open, restore or sync. The upgrade renames folder references across the library and preserves your cards, settings, lockouts, history and fitted scores.
-
-For devices already linked, sync both and save a backup before publishing this update. After deployment, open the installed Mac app online. In **Data & sync**, check that **Format** reads `xado-cards-v10` and that **Last synced** is current. Repeat on the iPhone. Check the counts match and save a fresh backup. Versions before v9 are rejected without changing your library.
+**Restore backup** accepts complete `xado-cards-v10` backups with both history tables. Earlier versions are rejected without changing your library.
 
 Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including settings, and syncs to linked devices. If the backup lacks private settings, restoring it removes existing requirements, presets and saved home locations. To view a backup separately, disconnect that device first.
 

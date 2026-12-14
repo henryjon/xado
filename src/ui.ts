@@ -17,7 +17,7 @@ export function node<T extends keyof HTMLElementTagNameMap>(
   return result;
 }
 
-export function markRecurring<T extends HTMLElement>(target: T, index: Index, note?: Note): T {
+export function markTitle<T extends HTMLElement>(target: T, index: Index, note?: Note): T {
   if (!note) return target;
   const folder = index.folderSources.get(note.id);
   const { recurring } = itemRecurrence(
@@ -25,13 +25,15 @@ export function markRecurring<T extends HTMLElement>(target: T, index: Index, no
     folder ?? home(index, note),
     folder ? undefined : note,
   );
-  if (recurring) {
-    const mark = node("b", "∞", "recurring-mark");
-    mark.title = "Recurring";
+  function marker(label: string, text: string, className: string) {
+    const mark = node("b", text, className);
+    mark.title = label;
     mark.setAttribute("role", "img");
-    mark.setAttribute("aria-label", "Recurring");
+    mark.setAttribute("aria-label", label);
     target.append(mark);
   }
+  if (recurring) marker("Recurring", "∞", "recurring-mark");
+  if (!folder && note.live) marker("Live", "", "live-mark");
   return target;
 }
 

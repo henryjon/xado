@@ -1,4 +1,3 @@
-import { upgradeSnapshot } from "./upgrade.ts";
 import { indexLibrary } from "./storage.ts";
 import type { Index, Link } from "./storage.ts";
 import { importCaptures } from "./captures.ts";
@@ -64,10 +63,7 @@ async function unseal(body: ArrayBuffer, key: CryptoKey, revision: number) {
     const iv = new Uint8Array(body.slice(0, 12));
     const plain = await crypto.subtle.decrypt(algorithm(iv, revision), key, body.slice(12));
     const stream = new Blob([plain]).stream().pipeThrough(new DecompressionStream("gzip"));
-    const data = await new Response(stream).json();
-    const format = data.format;
-    const library = indexLibrary(upgradeSnapshot(data));
-    return { library, upgrade: library.data.format !== format };
+    return indexLibrary(await new Response(stream).json());
   } catch {
     throw new SyncError("Could not verify the synced copy. Your local cards are unchanged.");
   }
@@ -117,7 +113,7 @@ export async function syncOnce(
     throw new SyncError("Private sync requires an up-to-date browser and HTTPS.");
   }
   const { encryption, token } = await deriveKeys(link.secret);
-  const checkInbox = local && link.revision > 0 && !link.pending && !link.upgrade && !choice;
+  const checkInbox = local && link.revision > 0 && !link.pending && !choice;
   async function call(revision: number, body?: Blob, receipts?: string[]) {
     const headers = new Headers({
       Authorization: "Bearer " + token,
@@ -158,30 +154,29 @@ export async function syncOnce(
   }
 
   const { response, version } = (await call(local ? link.revision : 0))!;
-  const done = (library: Index | null, revision: number, upgrade = false) => ({
+  const done = (library: Index | null, revision: number) => ({
     library,
     link: {
       secret: link.secret,
       revision,
       pending: false,
       checked: Date.now(),
-      ...(upgrade ? { upgrade: true } : {}),
     },
   });
   let receipts: string[] | undefined;
   if (version !== (local ? link.revision : 0)) {
     if (response.status !== 200) throw new SyncError("Incomplete sync response. Retry later.");
-    const { library: remote, upgrade } = await unseal(
+    const remote = await unseal(
       await response.arrayBuffer(),
       encryption,
       version,
     );
-    if (!local) return done(remote, version, upgrade);
+    if (!local) return done(remote, version);
     if (remote.data.info.id !== local.data.info.id) {
       throw new SyncError("This key belongs to a different library. No cards were replaced.");
     }
-    if (!link.pending) return done(remote, version, upgrade);
-    if (sameLibrary(local, remote)) return done(local, version, upgrade);
+    if (!link.pending) return done(remote, version);
+    if (sameLibrary(local, remote)) return done(local, version);
     if (choice?.revision !== version) {
       const { count, created } = remote.data.info;
       return {
@@ -194,7 +189,7 @@ export async function syncOnce(
         },
       };
     }
-    if (choice.keep === "cloud") return done(remote, version, upgrade);
+    if (choice.keep === "cloud") return done(remote, version);
   } else {
     const inbox = checkInbox && response.headers.get("X-Xado-Inbox") === "1";
     if (response.status !== (inbox ? 200 : 204)) {
@@ -212,7 +207,7 @@ export async function syncOnce(
       } catch {
         throw new SyncError("Could not add captured links. They are still queued for retry.");
       }
-    } else if (!link.pending && !link.upgrade && version > 0) return done(local, version);
+    } else if (!link.pending && version > 0) return done(local, version);
   }
 
   const upload = await seal(local, encryption, version + 1);
@@ -220,13 +215,13 @@ export async function syncOnce(
   if (!result) {
     const winner = (await call(version))!;
     if (winner.version <= version) throw new SyncError("Sync changed. Try again.");
-    const { library, upgrade } = await unseal(
+    const library = await unseal(
       await winner.response.arrayBuffer(),
       encryption,
       winner.version,
     );
     if (library.data.info.id !== local.data.info.id) throw new SyncError("Different library.");
-    return done(library, winner.version, upgrade);
+    return done(library, winner.version);
   }
   if (result.response.status !== 204 || result.version !== version + 1) {
     throw new SyncError("Upload not confirmed. Retry to check.");

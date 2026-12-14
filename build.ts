@@ -22,7 +22,7 @@ const files = [
   "settings.svg",
   "offline.ts",
   "storage.ts",
-  "upgrade.ts",
+  "parameters-ui.ts",
   "rules.ts",
   "questions.ts",
   "model.ts",

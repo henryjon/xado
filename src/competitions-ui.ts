@@ -16,7 +16,7 @@ import { home } from "./editor.ts";
 import { modelTables } from "./tables.ts";
 import type { Index } from "./storage.ts";
 import { folderLabel, itemTitle, tournamentLabel } from "./tree.ts";
-import { markRecurring, node, timestamp } from "./ui.ts";
+import { markTitle, node, timestamp } from "./ui.ts";
 
 function outcomes(p: number[], lower: boolean) {
   return ["A", "B", "Draw"].map((label, i) => {
@@ -380,7 +380,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       );
       if (days !== null) card.append(node("strong", ageLabel(days), "age"));
       const copy = node("span", undefined, "rate-copy");
-      copy.append(markRecurring(node("strong", title, "rate-title"), index, note));
+      copy.append(markTitle(node("strong", title, "rate-title"), index, note));
       if (note.body || note.fields.Notes) {
         copy.append(node("span", note.body || note.fields.Notes, "body-text"));
       }

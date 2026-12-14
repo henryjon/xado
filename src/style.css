@@ -25,6 +25,7 @@
   --purple: #6233bb;
   --green: #086656;
   --green-bg: #dcf5ee;
+  --live: #c36a08;
   --warning: #a54420;
   --danger: #a8272d;
   --danger-bg: #ffefef;
@@ -53,6 +54,7 @@
   --purple: #c5a6ff;
   --green: #62e1b5;
   --green-bg: #123e39;
+  --live: #ffba54;
   --warning: #ffb088;
   --danger: #ffadb0;
   --danger-bg: #50252f;
@@ -284,6 +286,18 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
   line-height: 1;
   vertical-align: middle;
 }
+.live-mark, .switch:has(#card-live:checked) > span::after {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: .5rem;
+  height: .5rem;
+  margin: 0 .15rem 0 .55rem;
+  border-radius: 50%;
+  background: var(--live);
+  box-shadow: 0 0 0 .16rem color-mix(in srgb, var(--live) 16%, transparent);
+  vertical-align: middle;
+}
 .row small { font-size: .875rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .folder { font-weight: 600; }
 .tournament span, #heading[data-tournament=true] { color: var(--purple); }
@@ -371,6 +385,17 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 .branch-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .branch-options span { display: grid; place-items: center; min-height: 44px; border-radius: .65rem; }
 .branch-options input:checked + span { background: var(--primary); color: white; }
+.parameters .inherited, .branch.inherited label { color: var(--muted); cursor: default; }
+.switch.inherited { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: .2rem; }
+.switch.inherited input:checked { background: var(--muted); }
+.inherited-score {
+  grid-column: 1 / -1; flex-basis: 100%; font-size: .85rem; font-weight: 400;
+  line-height: 1.4; overflow-wrap: anywhere;
+}
+.inherited-score strong { font-variant-numeric: tabular-nums; color: var(--action-text); }
+.branch.inherited { margin-bottom: .6rem; }
+.branch.inherited input:checked + span { background: var(--border); color: var(--ink); }
+.branch.inherited .branch-options { opacity: .7; }
 .parameters:disabled label { opacity: .6; cursor: default; }
 @media (max-width: 680px) {
   .one-switches { grid-template-columns: 1fr; gap: 0; }
@@ -383,7 +408,6 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 .folder-scores > div { display: block; padding: .6rem .8rem; background: var(--page); border: 0; border-radius: .65rem; }
 .folder-scores dt { font-size: .8rem; }
 .folder-scores dd { font-weight: 650; color: var(--action-text); font-variant-numeric: tabular-nums; margin-top: .1rem; }
-.folder-scores small { display: block; color: var(--muted); font-weight: 400; }
 #folder-details > summary { padding-block: .9rem; font-weight: 550; }
 #folder-details .metadata { margin: 0 0 .65rem; }
 #folder-details .metadata > :only-child, .folder-scores > :only-child { grid-column: 1 / -1; }
@@ -626,13 +650,19 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .table-view td, .table-view th { padding: .7rem; border-bottom: 1px solid var(--line); }
 .table-view td { white-space: normal; min-width: 5rem; }
 .table-view td:first-child, .table-view td:last-child { min-width: 8rem; }
-.recent-touches { width: 100%; table-layout: fixed; }
-.table-view .recent-touches td { min-width: 0; vertical-align: top; }
+.live-cards, .recent-touches { width: 100%; table-layout: fixed; }
+.table-view :is(.live-cards, .recent-touches) td { min-width: 0; overflow-wrap: anywhere; }
+.live-cards th:last-child { width: 38%; }
+.live-cards td:last-child { color: var(--muted); }
+.table-view .live-cards td:first-child { padding-block: 0; }
+.live-cards .match { padding-block: .6rem; color: var(--action-text); }
+.live-cards .match:hover { text-decoration: underline; }
+.recent-touches td { vertical-align: top; }
 .recent-touches th:nth-child(2) { width: 30%; }
 .recent-touches th:last-child { width: 13rem; }
 .recent-touches :is(th, td):last-child { text-align: right; }
 @media (max-width: 680px) {
-  .recent-touches :is(th, td) { padding: .6rem .4rem; }
+  :is(.live-cards, .recent-touches) :is(th, td) { padding: .6rem .4rem; }
   .recent-touches th:last-child { width: 6.5rem; }
   .choices { grid-template-columns: minmax(0,1fr); gap: .7rem; }
   .panel { padding: 1rem; }

@@ -3,24 +3,19 @@ import {
   loadLocal,
   openLibrary,
   readBackup,
-  score,
   updateParameters,
   writeLocal,
 } from "./storage.ts";
 import type { Fit, Folder, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
-import {
-  itemRecurrence,
-  modeFor,
-  resolveParameter,
-  startsPriorityTournament,
-} from "./parameters.ts";
+import { itemRecurrence, modeFor, startsPriorityTournament } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
+import { folderParameters, parameterValues } from "./parameters-ui.ts";
 import type { FolderNode } from "./tree.ts";
 import { folderLabel, folderPath, itemTitle, tournamentLabel } from "./tree.ts";
 import { startOffline } from "./offline.ts";
-import { element, markRecurring, node, pair, raw, timestamp, webLink } from "./ui.ts";
+import { element, markTitle, node, pair, raw, timestamp, webLink } from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, message, refit, switchControl } from "./actions.ts";
@@ -71,7 +66,7 @@ function icon(kind: "folder" | "tournament" | "cards") {
 function rowName(index: Index, name: string, note?: Note) {
   const label = node("span", undefined, "row-name");
   label.append(node("span", name));
-  return markRecurring(label, index, note);
+  return markTitle(label, index, note);
 }
 
 function renderList() {
@@ -207,8 +202,9 @@ function metadataSections(
   index: Index,
   folder: Folder,
   note: Note,
-  isFolder = false,
+  folderValues?: ReturnType<typeof parameterValues>,
 ) {
+  const isFolder = folderValues !== undefined;
   const { originalFolderId } = note.schedules[0];
   const home = !isFolder && originalFolderId && index.tree.byId.has(originalFolderId)
     ? index.folders.get(originalFolderId)!
@@ -251,27 +247,14 @@ function metadataSections(
   }
   overview.append(fields);
 
-  const visible = Object.keys(note.ratings).filter((field) => !isFolder || modeFor(folder, field));
-  if (!visible.length) return { blocks: [overview] };
+  const visible = folderValues ?? parameterValues(index, home, note);
+  if (!visible.length) return [overview];
   const ratings = section("Continuous parameters");
-  const scores = node("dl", undefined, "folder-scores");
-  const now = Date.now();
-  for (const field of visible) {
-    const rating = resolveParameter(index, home, field, isFolder ? undefined : note);
+  for (const { field, rating, current, display, origin } of visible) {
     const { source, fit, owner, tournament } = rating;
-    const current = source && fit ? score(fit, source, now) : null;
     const entry = node("div", undefined, "rating");
-    const display = current === null ? (source || owner ? "Unrated" : "N/A") : current.toFixed(4);
-    if (isFolder) {
-      const value = node("span", display);
-      if (rating.inherited) value.append(node("small", "Inherited"));
-      scores.append(pair(field, value));
-    }
     entry.append(node("span", field), node("strong", display));
-    if (source || owner) {
-      const origin = rating.inherited ? "Inherited from " + folderLabel(index, owner!) : "Direct";
-      entry.append(node("div", origin, "sub"));
-    }
+    if (source || owner) entry.append(node("div", origin, "sub"));
     if (field === "Priority" && tournament !== undefined) {
       const name = tournamentLabel(index, index.folders.get(tournament)!.name);
       entry.append(node("div", "Tournament · " + name, "sub"));
@@ -309,14 +292,14 @@ function metadataSections(
     if (own && own !== fit) entry.append(raw("Previous direct fit", fitDetails(index, own)));
     ratings.append(entry);
   }
-  return { blocks: [overview, ratings], scores };
+  return [overview, ratings];
 }
 
 function renderCard(note: Note, index: Index) {
   const folder = index.folders.get(note.schedules[0].folderId)!;
   element("title").textContent = note.title || "Untitled";
-  markRecurring(element("title"), index, note);
-  const { blocks } = metadataSections(index, folder, note);
+  markTitle(element("title"), index, note);
+  const blocks = metadataSections(index, folder, note);
   element("metadata").replaceChildren(...blocks);
   element("card-actions").replaceChildren(cardActions(index, actions, note));
   refreshOnUnlock(index, () => renderCardLockouts(element("card-lockouts"), index, note));
@@ -336,95 +319,6 @@ function refreshOnUnlock(index: Index, update: () => void) {
     );
   }
   update();
-}
-
-function parameterControls(folder: Folder, index: Index) {
-  const p = folder.parameters;
-  const controls = node("fieldset", undefined, "parameters");
-  controls.id = "parameter-controls";
-  controls.setAttribute("aria-label", "Folder parameters");
-  controls.disabled = busy || !!conflict;
-
-  function toggle(text: string, id: string, enabled: boolean, change: (on: boolean) => Parameters) {
-    const { control, el } = switchControl(text, enabled);
-    el.id = id;
-    el.onchange = () => editParameters(folder.id, change(el.checked), id);
-    return control;
-  }
-  const switches = node("div", undefined, "one-switches");
-  for (const [field, enabled] of Object.entries(p.one)) {
-    switches.append(
-      toggle(
-        "One " + field,
-        "one-" + field,
-        enabled,
-        (on) => ({ ...p, one: { ...p.one, [field]: on } }),
-      ),
-    );
-  }
-  if (Object.keys(p.one).length) controls.append(switches);
-
-  let hint = "Turn on a switch to share one score across this folder.";
-  if (index.layouts.has("Priority")) {
-    const branch = node("div", undefined, "branch");
-    branch.setAttribute("role", "radiogroup");
-    branch.setAttribute("aria-label", "Branch");
-    branch.append(node("strong", "Branch"));
-    const options = node("div", undefined, "branch-options");
-    for (
-      const [value, text] of [[false, "False"], ["one", "Uniform"], [
-        "recursive",
-        "Recursive",
-      ]] as const
-    ) {
-      const label = node("label");
-      const radio = node("input");
-      radio.type = "radio";
-      radio.id = "branch-" + value;
-      radio.name = "branch";
-      radio.value = String(value);
-      radio.checked = p.branch === value;
-      radio.onchange = () => {
-        if (radio.checked) void editParameters(folder.id, { ...p, branch: value }, radio.id);
-      };
-      label.append(radio, node("span", text));
-      options.append(label);
-    }
-    branch.append(options);
-    controls.append(branch);
-    if (p.branch === "recursive") {
-      const choices = node("div", undefined, "one-switches decay-switches");
-      choices.append(
-        toggle(
-          "All recurring",
-          "all-recurring",
-          p.allRecurring,
-          (on) => ({ ...p, allRecurring: on }),
-        ),
-        toggle("Share decay", "share-decay", p.shareDecay, (on) => ({ ...p, shareDecay: on })),
-      );
-      controls.append(choices);
-    }
-    const layout = index.layouts.get("Priority")!;
-    const inherited = layout.inheritedFrom.get(folder.id);
-    if (inherited !== undefined && inherited !== folder.id) {
-      hint = "Priority is currently shared by " +
-        folderLabel(index, index.folders.get(inherited)!) +
-        ".";
-    } else if (p.branch === "recursive") {
-      hint = "This folder competes in its parent tournament. Its contents compete separately.";
-      if (p.allRecurring) hint += " All participants are recurring.";
-      if (p.shareDecay) {
-        hint += " Recurring participants share a decay shape and keep individual totals.";
-      }
-    } else if (p.branch === "one") {
-      hint = "All cards in this folder and its subfolders share this folder’s Priority score.";
-    } else {
-      hint = "Contents compete in the parent tournament without a separate folder Priority.";
-    }
-  }
-  controls.append(node("div", hint, "sub"));
-  return controls;
 }
 
 let uploadTimer: number | undefined;
@@ -497,33 +391,31 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
     return;
   }
   panel.hidden = false;
-  const controls = parameterControls(folder, index);
+  const { controls, scores, values } = folderParameters(index, folder, editParameters);
+  controls.disabled = busy || !!conflict;
   const heading = node("div", undefined, "folder-heading");
   if (folder.metadata) {
     heading.append(node("h2", itemTitle(index, folder.metadata) || "Folder metadata"));
   }
   if (modeFor(folder, "Priority")) heading.append(recurringControl(index, folder));
   if (heading.children.length) panel.append(heading);
-  if (!folder.metadata) {
-    panel.append(controls);
-    return;
-  }
   const note = folder.metadata;
-  const { scores, blocks } = metadataSections(index, folder, note, true);
-  if (note.body || note.fields.Notes) panel.append(node("p", note.body || note.fields.Notes));
-  if (note.tags.length) {
+  if (note?.body || note?.fields.Notes) panel.append(node("p", note.body || note.fields.Notes));
+  if (note?.tags.length) {
     const group = node("div", undefined, "folder-tags");
     for (const tag of note.tags) group.append(node("span", tag, "tag"));
     panel.append(group);
   }
+  panel.append(controls);
+  if (scores.children.length) panel.append(scores);
+  if (!note) return;
+  const blocks = metadataSections(index, folder, note, values);
   const details = node("details");
   details.id = "folder-details";
   details.open = expanded;
   const grid = node("div", undefined, "metadata");
   grid.append(...blocks);
   details.append(node("summary", "All folder details"), grid);
-  panel.append(controls);
-  if (scores) panel.append(scores);
   panel.append(details);
 }
 
@@ -719,7 +611,7 @@ function navigate() {
     element("list-title").textContent = activity?.name ||
       (currentFolder ? currentFolder.name || "Browse" : "All cards");
     if (activity?.nid && !item) element("list-title").textContent += " · Note " + activity.nid;
-    if (currentFolder?.parent) markRecurring(element("list-title"), library, folder?.metadata);
+    if (currentFolder?.parent) markTitle(element("list-title"), library, folder?.metadata);
     prepareActivity(library, route);
     element("heading").dataset.tournament = String(
       !!currentFolder?.parent && startsPriorityTournament(library, currentFolder.id),
@@ -802,7 +694,7 @@ function syncStatus() {
       ? "Enter your private key to sync an encrypted copy of these cards across your devices."
       : "Before adding cards, enter the private key from your other device or restore a backup.";
   }
-  if (link.pending || link.upgrade) return "Changes saved here. Waiting to upload.";
+  if (link.pending) return "Changes saved here. Waiting to upload.";
   if (!link.revision) return "Connected. Waiting for cards from your other device.";
   return "Last synced · " + timestamp.format(link.checked);
 }
@@ -839,7 +731,7 @@ function updateControls() {
   manage.setAttribute("aria-label", manage.title);
   element("sync").dataset.state = warning
     ? "warning"
-    : link?.revision && !link.pending && !link.upgrade
+    : link?.revision && !link.pending
     ? "synced"
     : "";
   element("sync-state").textContent = syncStatus();
@@ -965,7 +857,6 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
     // Avoid writing to disk every minute when nothing changed.
     if (unchanged) local.link = outcome.link;
     else display(await writeLocal(db, local, outcome.library, outcome.link));
-    if (outcome.link.upgrade) uploadTimer = setTimeout(() => void synchronize(), 1200);
   } catch (error) {
     problem = error instanceof SyncError
       ? error.message
