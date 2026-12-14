@@ -241,14 +241,17 @@ Deno.test("Rate pauses after the configured number of answers and ignores skips"
       if (size !== 5) data.info.ratingsPerRound = size;
       for (const id of [3, 4, 5]) data.notes.push({ ...data.notes[1], id });
       data.info.count = data.notes.length;
-      const { find, saved } = await startRate(data);
+      const { root, find, saved } = await startRate(data);
+      assert.equal(root.className, "rate-active");
       await find("Skip").onclick();
       for (let i = 1; i <= size; i++) {
         await find("Draw").onclick();
         assert.equal(saved.length, i);
         assert.equal(!!find("Continue"), i === size);
+        assert.equal(root.className === "rate-active", i < size);
       }
       await find("Continue").onclick();
+      assert.equal(root.className, "rate-active");
       assert.ok(find("Draw"));
       assert.ok(!find("Round complete."));
       if (size === 2) {
@@ -275,7 +278,8 @@ Deno.test("Rate accepts the whole card or the central Draw button and keeps Edit
     for (const outcome of ["first", "second", "draw"]) {
       const { root, find, saved } = await startRate(fixture());
       assert.ok(!find("Choose A") && !find("Choose B"));
-      const [left, draw, right] = root.all.find((el) =>
+      const matchup = root.all.find((el) => el.className === "rate-matchup");
+      const [left, draw, right] = matchup.all.find((el) =>
         el.className === "choices rate-choices"
       ).children;
       assert.equal(draw, find("Draw"));

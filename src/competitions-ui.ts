@@ -312,6 +312,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     }
     current = index;
     const info = index.data.info;
+    root.className = question && !progress ? "rate-active" : "";
     root.replaceChildren(node("h1", "Rate"));
     if (error) root.append(node("p", error, "notice"));
     if (progress) {
@@ -333,16 +334,15 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     const q = question;
     const config = info.fields[active];
     const lower = !!config.selected_is_lower;
-    root.append(
-      bar(
-        node("strong", active + " · " + count + " answered"),
-        button("End session", () => {
-          reset();
-          render(index);
-        }),
-      ),
+    const session = bar(
+      node("strong", active + " · " + count + " answered"),
+      button("End session", () => {
+        reset();
+        render(index);
+      }),
     );
-    root.append(node("div", tournamentLabel(index, tournament), "sub"));
+    session.className = "tools rate-session";
+    root.append(session, node("div", tournamentLabel(index, tournament), "sub rate-tournament"));
     if (feedback) {
       root.append(details("Last answer saved · model refitted", node("p", feedback, "body-text")));
     }
@@ -356,11 +356,10 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       else root.append(node("p", "No new pairs available in this session."));
       return;
     }
-    root.append(
-      node("h2", config.question || "Which is higher?"),
-    );
+    const matchup = node("div", undefined, "rate-matchup");
+    matchup.append(node("h2", config.question || "Which is higher?"));
     if (q.first.days !== null || q.second.days !== null) {
-      root.append(node("p", "Assume the touch ages shown for this comparison."));
+      matchup.append(node("p", "Assume the touch ages shown."));
     }
     const choices = node("div", undefined, "choices rate-choices");
     for (const side of ["first", "second"] as const) {
@@ -378,12 +377,14 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
           letter + " · " + (folder ? "Folder · " : "") + folderLabel(index, deck),
           "sub",
         ),
-        markRecurring(node("strong", title, "rate-title"), index, note),
       );
       if (days !== null) card.append(node("strong", ageLabel(days), "age"));
+      const copy = node("span", undefined, "rate-copy");
+      copy.append(markRecurring(node("strong", title, "rate-title"), index, note));
       if (note.body || note.fields.Notes) {
-        card.append(node("span", note.body || note.fields.Notes, "body-text"));
+        copy.append(node("span", note.body || note.fields.Notes, "body-text"));
       }
+      card.append(copy);
       const editItem = button(
         "Edit",
         () => edit(index, actions, deck, folder ? undefined : note, !!folder),
@@ -395,7 +396,10 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
         choices.append(button("Draw", () => record(index, q, "draw"), "paper draw-choice"));
       }
     }
-    root.append(choices, bar(button("Skip", () => ask(index, q))));
+    matchup.append(choices);
+    const skip = bar(button("Skip", () => ask(index, q)));
+    skip.className = "tools rate-skip";
+    root.append(matchup, skip);
     const diagnostics = details(
       "Prediction · " + q.gain.toFixed(4) + " nats",
       node("p", "Fit only · " + outcomes(q.fitted, lower)),
