@@ -9,7 +9,7 @@ import { edit, timing } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel } from "./tree.ts";
-import { markRecurring, node, timestamp } from "./ui.ts";
+import { markRecurring, node, timestamp, webLink } from "./ui.ts";
 
 function session(): Session {
   const laptop = /Macintosh|Windows|Linux x86/i.test(navigator.userAgent) &&
@@ -165,7 +165,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
         markRecurring(node("p", completed.title), index, index.notes.get(completed.nid)),
       );
       if (!completed.touched) result.append(node("p", "No touch recorded", "sub"));
-      if (completed.url) result.append(node("p", completed.copied ? "URL copied" : completed.url));
+      if (completed.url) {
+        const url = node("p");
+        url.append(completed.copied ? "URL copied" : webLink(completed.url));
+        result.append(url);
+      }
       const tools = bar(button("New contract", () => {
         completed = undefined;
         offered.clear();

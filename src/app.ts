@@ -20,12 +20,12 @@ import type { Parameters } from "./parameters.ts";
 import type { Folder } from "./tree.ts";
 import { folderLabel, folderPath, itemTitle, tournamentLabel } from "./tree.ts";
 import { startOffline } from "./offline.ts";
-import { element, markRecurring, node, pair, raw, timestamp } from "./ui.ts";
+import { element, markRecurring, node, pair, raw, timestamp, webLink } from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { cardActions, edit, newFolder } from "./edit-ui.ts";
+import { cardActions, edit, historyButtons, newFolder } from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
@@ -233,7 +233,10 @@ function metadataSections(
   fields.append(pair("Tags", shownTags.length ? tags : ""));
   for (const [key, value] of Object.entries(note.fields)) {
     if (isFolder && Object.hasOwn(note.ratings, key)) continue;
-    if (key !== "Title") fields.append(pair(key, key === "Notes" ? note.body || value : value));
+    if (key.toLowerCase() === "url") fields.append(pair("URL", webLink(value)));
+    else if (key !== "Title") {
+      fields.append(pair(key, key === "Notes" ? note.body || value : value));
+    }
   }
   if (!isFolder) {
     const switches = node("div", undefined, "card-switches");
@@ -310,22 +313,13 @@ function metadataSections(
   return { blocks: [overview, ratings], scores };
 }
 
-function historyButtons(note: Note) {
-  return [
-    button("View touches", () => openPage("#touches/" + note.id)),
-    button("View comparisons", () => openPage("#comparisons/" + note.id)),
-  ];
-}
-
 function renderCard(note: Note, index: Index) {
   const deck = index.decks.get(note.schedules[0].did)!;
   element("title").textContent = note.title || "Untitled";
   markRecurring(element("title"), index, note);
   const { blocks } = metadataSections(index, deck, note);
   element("metadata").replaceChildren(...blocks);
-  const tools = cardActions(index, actions, note);
-  tools.append(...historyButtons(note));
-  element("card-actions").replaceChildren(tools);
+  element("card-actions").replaceChildren(cardActions(index, actions, note));
 }
 
 function parameterControls(deck: Deck, index: Index) {
@@ -696,7 +690,7 @@ function navigate() {
       tools.append(button("New folder", () => newFolder(library, actions, deck)));
       if (folder.parent) {
         tools.append(button("Edit folder", () => edit(library, actions, deck, undefined, true)));
-        if (deck.metadata) tools.append(...historyButtons(deck.metadata));
+        if (deck.metadata) tools.append(...historyButtons(actions, deck.metadata));
       }
     }
   }

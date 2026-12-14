@@ -28,6 +28,37 @@ import { itemRecurrence, modeFor } from "./parameters.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
 import { element, node } from "./ui.ts";
 
+function deleteCardButton(index: Index, actions: Actions, note: Note) {
+  const remove = button("Delete card", async () => {
+    const references = index.data.info.settings?.presets.filter((p) =>
+      p.bounds.some((b) => b.nid === note.id)
+    ) ?? [];
+    const warning = references.length
+      ? " This is a reference for " + references.map((p) => p.label).join(", ") +
+        ". Update those presets in Settings → Contract presets to sample from them again."
+      : "";
+    if (
+      !confirm(
+        "Delete “" + (note.title || "Untitled") +
+          "” from this library? Its touches and comparisons will remain." + warning,
+      )
+    ) return;
+    const dialog = remove.form?.closest("dialog");
+    remove.textContent = "Deleting…";
+    try {
+      await actions.save(
+        index,
+        () => deleteCard(index, note.id),
+        Object.keys(index.data.info.fields),
+      );
+      dialog?.close();
+    } finally {
+      remove.textContent = "Delete card";
+    }
+  }, "action danger");
+  return remove;
+}
+
 function deleteFolderButton(index: Index, actions: Actions, deck: Deck) {
   const remove = button("Delete folder", async () => {
     const plan = planFolderDeletion(index, deck.id);
@@ -96,8 +127,6 @@ export function edit(
   const notes = area(note?.body || note?.fields.Notes || "");
   const url = input(note?.fields.Url);
   const domain = input(note?.fields.Domain);
-  const references =
-    index.data.info.settings?.presets.filter((p) => p.bounds.some((b) => b.nid === note?.id)) ?? [];
   const after = input(note?.fields.ShowAfter, "YYYY-MM-DD or YYYY-MM-DD HH:MM");
   const tags = input(
     note?.tags.filter((t) => !folder || !/^rep$|^rec::priority$/i.test(t)).join(" "),
@@ -128,21 +157,7 @@ export function edit(
     if (!folder) controls.push(label("Folder", destination), suspended.control);
   }
   const remove = existing
-    ? button("Delete card", async () => {
-      const warning = references.length
-        ? " This is a reference for " + references.map((p) => p.label).join(", ") +
-          ". Update those presets in Settings → Contract presets to sample from them again."
-        : "";
-      if (
-        !confirm(
-          "Delete “" + note!.title +
-            "” from this library? Its touches and comparisons will remain." + warning,
-        )
-      ) return;
-      await actions.save(index, () =>
-        deleteCard(index, existing.id), Object.keys(index.data.info.fields));
-      element<HTMLDialogElement>("edit-dialog").close();
-    }, "action danger")
+    ? deleteCardButton(index, actions, existing)
     : folder
     ? deleteFolderButton(index, actions, deck)
     : undefined;
@@ -240,6 +255,13 @@ export function timing(
     );
   }, submit);
 }
+export function historyButtons(actions: Actions, note: Note) {
+  return [
+    button("View touches", () => actions.go("#touches/" + note.id)),
+    button("View comparisons", () => actions.go("#comparisons/" + note.id)),
+  ];
+}
+
 export function cardActions(index: Index, actions: Actions, note: Note) {
   const deck = home(index, note);
   return bar(
@@ -247,5 +269,7 @@ export function cardActions(index: Index, actions: Actions, note: Note) {
     button("Touch now", () => actions.save(index, () => touch(index, note.id))),
     button("Backdate", () => timing(index, actions, note, deck, "backdate")),
     button("Lockout", () => timing(index, actions, note, deck, "lockout")),
+    ...historyButtons(actions, note),
+    deleteCardButton(index, actions, note),
   );
 }

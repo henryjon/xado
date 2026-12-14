@@ -386,6 +386,7 @@ dl > div + div, .rating + .rating { border-top: 1px solid var(--line); }
 dt, .sub { color: var(--muted); font-size: .9rem; }
 dd, .sub, summary { overflow-wrap: anywhere; }
 dd { white-space: pre-wrap; }
+.web-link { color: var(--blue); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }
 .tag { display: inline-block; max-width: 100%; background: var(--action-bg); color: var(--action-text); padding: .14rem .45rem; border-radius: .42rem; font-size: .86rem; margin: 0 .25rem .2rem 0; }
 .rating { grid-template-columns: 1fr auto; }
 .rating strong { font-variant-numeric: tabular-nums; color: var(--action-text); }
@@ -619,6 +620,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .action { padding-inline: .8rem; }
   #card-actions .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
   #card-actions .action { padding-inline: .4rem; }
+  #card-actions .danger { grid-column: 1 / -1; margin-left: 0; }
   .body-text { max-height: 6rem; }
   .tools { gap: .4rem; }
   .requirement-summary { grid-template-columns: minmax(0, 1fr) auto; }

@@ -10,7 +10,7 @@ All home screen actions work offline after installation. Changes save on this de
 - **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
 - **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
 
-Tap a card to see its fields, deck, tags, Note ID and fitted continuous parameters. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
+Tap a card to see its fields, deck, tags, Note ID and fitted continuous parameters. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
 
 Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
 
@@ -109,7 +109,7 @@ This leaves the logs, Emacs configuration, cards and progress intact.
 
 To delete a folder, open it in **Browse** and choose **Edit folder → Delete folder**. Check the folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows.
 
-Deleting a card or folder keeps past touches and comparisons for history and model fitting. The confirmation lists any affected Contract presets and requirements. Replace missing references in **Settings → Contract presets** and review folder paths in **Settings → Requirements**.
+Choose **Delete card** directly on the card page or inside **Edit card**. Deleting a card or folder keeps past touches and comparisons for history and model fitting. The confirmation lists any affected Contract presets and requirements. Replace missing references in **Settings → Contract presets** and review folder paths in **Settings → Requirements**.
 
 Deletions sync to linked devices. There is no undo. You can save a backup first using the database icon. Restoring a backup replaces the whole library.
 

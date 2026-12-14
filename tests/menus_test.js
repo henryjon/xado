@@ -5,7 +5,7 @@ import { cardActions, edit, timing } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { setRecurring } from "../dist/editor.js";
-import { markRecurring } from "../dist/ui.js";
+import { markRecurring, webLink } from "../dist/ui.js";
 import { fixture, fixtureDeck } from "./fixture.js";
 
 Deno.test("Home links to Browse, Data and Settings with All cards in the navigation bar", async () => {
@@ -589,7 +589,8 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       assert.ok(!find("Choose " + letter + " (no touch)"));
       await box.all.find((el) => el.textContent === "Set live").onclick();
       assert.ok(find("Card is live") && find("No touch recorded") && !find("Touch saved"));
-      assert.ok(find(title) && find(note.fields.Url));
+      assert.ok(find(title));
+      assert.equal(find(note.fields.Url).href, note.fields.Url);
       await find("Go to item").onclick();
       assert.equal(routes.pop(), "#card/" + note.id);
       const expected = structuredClone(before);
@@ -724,6 +725,82 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     assert.deepEqual(changes[3].fields, []);
   } finally {
     globalThis.document = previous;
+  }
+});
+
+Deno.test("card URLs open separately and invalid or non-web values stay plain text", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const url = "https://example.org/page?one=1&two=2#part";
+    const link = webLink("  " + url.replace("&", "&amp;") + " ");
+    assert.equal(link.tag, "a");
+    assert.equal(link.textContent, url);
+    assert.equal(link.href, url);
+    assert.equal(link.target, "_blank");
+    assert.equal(link.rel, "noopener noreferrer");
+    assert.equal(webLink("http://example.org/").href, "http://example.org/");
+    for (const value of ["", "no link", "https://", "javascript:alert(1)", "data:text/html,test"]) {
+      assert.equal(webLink(value), value);
+    }
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("card page and editor confirm deletion, warn about presets and keep history", async () => {
+  const previous = globalThis.document, confirm = globalThis.confirm;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.info.settings = {
+      rules: [],
+      historical: [],
+      homes: [],
+      presets: [{
+        label: "Daily",
+        entropy: 2,
+        available: [],
+        unavailable: [],
+        bounds: [{ field: "Priority", op: "<=", nid: 1 }],
+      }],
+    };
+    const index = indexLibrary(data);
+    const note = index.notes.get(1);
+    const saved = [];
+    const actions = { save: (_, apply, fields) => saved.push({ index: apply(), fields }) };
+    const page = cardActions(index, actions, note);
+    for (const root of [page, dialog]) {
+      if (root === dialog) await page.children.find((b) => b.textContent === "Edit card").onclick();
+      const remove = root.all.find((b) => b.textContent === "Delete card");
+      if (root === dialog) remove.form = { closest: () => dialog };
+      const before = saved.length;
+      let prompt;
+      globalThis.confirm = (text) => {
+        prompt = text;
+        return false;
+      };
+      await remove.onclick();
+      assert.match(prompt, /Delete “Same”/);
+      assert.match(prompt, /touches and comparisons will remain/);
+      assert.match(prompt, /Daily/);
+      assert.equal(saved.length, before);
+      assert.equal(!!dialog.open, root === dialog);
+      globalThis.confirm = () => true;
+      await remove.onclick();
+      assert.equal(saved.length, before + 1);
+      assert.ok(!dialog.open);
+      const next = saved.at(-1);
+      assert.deepEqual(next.fields, ["Priority"]);
+      assert.deepEqual([...next.index.notes.keys()], [2]);
+      assert.deepEqual(next.index.data.touches, data.touches);
+    }
+  } finally {
+    globalThis.document = previous;
+    globalThis.confirm = confirm;
   }
 });
 

@@ -43,6 +43,24 @@ export function pair(label: string, value: string | HTMLElement) {
   return line;
 }
 
+export function webLink(value: string) {
+  // Some imported URLs still have HTML-escaped separators between query parameters.
+  const text = value.trim().replace(/&amp;(?=[^&=#?\s]+=)/g, "&");
+  if (!/^https?:\/\//i.test(text)) return value;
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return value;
+  }
+  if (url.username || url.password) return value;
+  const link = node("a", text, "web-link");
+  link.href = url.href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
+}
+
 export function raw(label: string, data: unknown) {
   const details = node("details");
   details.append(node("summary", label), node("pre", JSON.stringify(data, null, 2)));
