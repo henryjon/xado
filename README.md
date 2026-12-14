@@ -8,9 +8,11 @@ All home screen actions work offline after installation. Changes save on this de
 - **Browse** opens directly onto your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Browse** or **Home**.
   - Tap **All cards** at the top right of Browse or any folder to see every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order. Tap the folder name above the list to return to it.
 - **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
-- **Settings** opens separate screens for **Requirements**, **Contract presets** and **Parameters**.
+- **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
 
 Tap a card to see its fields, deck, tags, Note ID and fitted continuous parameters. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
+
+Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
 
 Choose **View touches** for that card’s touch times or **View comparisons** for every matchup it took part in, including archived results. **This item** marks its side of each comparison, even if the title has changed. Tap the item name above the history to return. Folders with metadata have the same buttons for their own history. To see history across the whole library, use **Data**.
 
@@ -31,12 +33,13 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
 - **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Enter one folder path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, availability and optional limits based on reference cards or folders.
 - **Parameters** lets you change **Ratings per round**. Enter a whole number of at least 1 and tap **Save**. The default is 5. A draw counts as one rating. Editing or skipping a pair does not count.
+- **Appearance** lets you choose **Light** or **Dark**. Light is the default. Your selection saves immediately and syncs to your other devices.
 
 Settings are part of your library. Changes work offline and sync with linked devices. The one-time settings importer has been retired. To recover settings, sync from a device that has them or restore a complete backup that includes them. Keep backups, tournament exports and your sync key private.
 
 ## Contract
 
-**Live cards** is always expanded at the top. It shows live cards that are currently eligible. Tap a title to open the card and use the **Live** switch beside **Recurring** to remove it from the list or add it back. The switch also appears in the card editor and under **More details** when adding a card.
+**Live cards** shows the number of eligible live cards at the top of the preset list. Tap to expand it, then tap a title to open the card. The list disappears when you choose a preset and returns when you tap **Change preset** or **New contract**. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
 Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the deck hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 

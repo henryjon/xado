@@ -590,7 +590,7 @@ function showPath(current?: Folder) {
 }
 
 const work = element("workspace");
-const settingsSections = ["#requirements", "#presets", "#parameters"];
+const settingsSections = ["#requirements", "#presets", "#parameters", "#appearance"];
 const menus = [
   { route: "#settings", title: "Settings", pages: settingsSections },
   { route: "#data", title: "Data", pages: ["#tables", "#comparisons", "#touches"] },
@@ -834,8 +834,22 @@ function updateControls() {
   }
 }
 
+function applyTheme(theme: "light" | "dark" = "light") {
+  document.documentElement.dataset.theme = theme;
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content =
+    getComputedStyle(document.querySelector("header")!).backgroundColor;
+  try {
+    localStorage.setItem("xado-theme", theme);
+  } catch {
+    // The pre-paint cache is optional. Saves and sync still use IndexedDB.
+  }
+}
+
 function display(next: Local) {
   const changed = next.library !== local?.library;
+  if (!local || next.library?.data.info.theme !== local.library?.data.info.theme) {
+    applyTheme(next.library?.data.info.theme);
+  }
   local = next;
   const { library } = local;
   element("loading").hidden = true;

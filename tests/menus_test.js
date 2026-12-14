@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { competitionsView } from "../dist/competitions-ui.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
-import { edit, timing } from "../dist/edit-ui.js";
+import { cardActions, edit, timing } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { setRecurring } from "../dist/editor.js";
@@ -29,7 +29,7 @@ Deno.test("Home links to Browse, Data and Settings with All cards in the navigat
     /<button id="browse"[^>]*hidden>\s*<img src="\.\/cards\.svg"[^>]*>All cards/,
   );
   assert.deepEqual(buttons("Data"), ["tables", "comparisons", "touches"]);
-  assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters"]);
+  assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters", "appearance"]);
   assert.match(html, /src="\.\/settings\.svg"/);
   assert.equal(html.match(/type="file"/g).length, 1);
   assert.match(html, /type="file" id="backup-file"/);
@@ -237,6 +237,46 @@ async function startRate(data) {
   return { root, find, saved };
 }
 
+Deno.test("Appearance defaults to Light, saves immediately and recovers from a failed save", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag), querySelector: () => null };
+  try {
+    let index = indexLibrary(fixture());
+    const root = new Element("section");
+    const modes = () => root.all.filter((el) => el.type === "radio");
+    const selected = () => modes().filter((el) => el.checked).map((el) => el.value);
+    const render = (save) => settingsPage(root, index, { save }, "#appearance");
+    const save = (_, apply) => {
+      index = apply();
+      render(save);
+      return index;
+    };
+    const choose = async (value) => {
+      for (const el of modes()) el.checked = el.value === value;
+      await modes().find((el) => el.checked).onchange();
+    };
+    render(save);
+    assert.equal(root.children[0].textContent, "Appearance");
+    assert.deepEqual(selected(), ["light"]);
+    await choose("dark");
+    assert.deepEqual(selected(), ["dark"]);
+    assert.equal(index.data.info.theme, "dark");
+    render(() => {
+      throw new Error("Cannot save");
+    });
+    await choose("light");
+    assert.deepEqual(selected(), ["dark"]);
+    assert.ok(modes().every((el) => !el.disabled));
+    assert.equal(root.all.find((el) => el.role === "alert").textContent, "Cannot save");
+    render(save);
+    await choose("light");
+    assert.deepEqual(selected(), ["light"]);
+    assert.equal(index.data.info.theme, "light");
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Parameters saves a positive round length without changing other settings", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -281,10 +321,13 @@ Deno.test("Rate pauses after the configured number of answers and ignores skips"
       for (const id of [3, 4, 5]) data.notes.push({ ...data.notes[1], id });
       data.info.count = data.notes.length;
       const { root, find, saved } = await startRate(data);
+      assert.equal(root.children[0].tag, "h1");
+      assert.equal(root.children[0].textContent, "Rate");
       assert.equal(root.className, "rate-active");
       await find("Skip").onclick();
       for (let i = 1; i <= size; i++) {
         await find("Draw").onclick();
+        assert.equal(root.children[0].textContent, "Rate");
         assert.equal(saved.length, i);
         assert.equal(!!find("Continue"), i === size);
         assert.equal(root.className === "rate-active", i < size);
@@ -439,6 +482,7 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       render(index);
       assert.equal(root.children[1].children[0].textContent, "Live cards · 0");
       await find("Strong priority").onclick();
+      assert.ok(!find("Live cards · 0"));
       const box = root.all.find((el) => el.className === "choices").children[side];
       const title = box.all.find((el) => el.tag === "h2").textContent;
       const note = index.data.notes.find((note) => note.title === title);
@@ -455,13 +499,14 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       await find("New contract").onclick();
       assert.ok(find("Choose a preset"));
       const live = root.children[1];
-      assert.equal(live.tag, "section");
+      assert.equal(live.tag, "details");
+      assert.equal(live.children[0].tag, "summary");
       assert.equal(live.children[0].textContent, "Live cards · 1");
       assert.equal(live.children[1].textContent, title);
       await live.children[1].onclick();
       assert.equal(routes.pop(), "#card/" + note.id);
       await find("Strong priority").onclick();
-      assert.equal(root.children[1].children[0].textContent, "Live cards · 1");
+      assert.ok(!find("Live cards · 1"));
       const choices = root.all.find((el) => el.className === "choices");
       const same = choices.children.find((box) => box.all.some((el) => el.textContent === title));
       await same.all.find((el) => el.textContent === "Set live").onclick();
@@ -475,9 +520,10 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
   }
 });
 
-Deno.test("Live cards stay expanded and respect Contract eligibility", () => {
-  const previous = globalThis.document;
+Deno.test("Live cards count only eligible items and collapse on returning to preset selection", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
   try {
     const root = new Element("section");
     const data = fixture();
@@ -487,14 +533,24 @@ Deno.test("Live cards stay expanded and respect Contract eligibility", () => {
     const render = contractView(root, {});
     render(indexLibrary(data));
     const section = root.children[1];
-    assert.equal(section.tag, "section");
+    assert.equal(section.tag, "details");
+    assert.ok(!section.open);
+    assert.equal(section.children[0].tag, "summary");
     assert.equal(section.children[0].textContent, "Live cards · 1");
     assert.equal(section.children[1].textContent, "Available");
+    section.open = true;
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    await find("Strong priority").onclick();
+    assert.ok(!find("Live cards · 1"));
+    await find("Change preset").onclick();
+    assert.ok(find("Live cards · 1"));
+    assert.ok(!root.children[1].open);
     data.info.lockouts = [{ kind: "note", id: 1, until: Date.now() + 60000 }];
     render(indexLibrary(data));
     assert.equal(root.children[1].children[0].textContent, "Live cards · 0");
   } finally {
     globalThis.document = previous;
+    globalThis.scrollTo = scroll;
   }
 });
 
@@ -566,6 +622,47 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     await submit();
     assert.equal(changes[3].next.notes.get(inbox.cards[0].id).live, false);
     assert.deepEqual(changes[3].fields, []);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("card details separate a past touch from locking the card or its folder", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    let index = indexLibrary(fixture());
+    const buttons = () =>
+      cardActions(index, { save: (_, change) => index = change() }, index.notes.get(1)).children;
+    const open = (label) => buttons().find((b) => b.textContent === label).onclick();
+    const field = (tag) => dialog.all.find((el) => el.tag === tag);
+    const submit = () => field("form").onsubmit({ preventDefault() {} });
+    assert.ok(!buttons().some((b) => b.textContent === "Backdate or lock"));
+    await open("Backdate");
+    assert.equal(field("select"), undefined);
+    field("input").value = "30m";
+    const start = Date.now();
+    await submit();
+    const at = index.notes.get(1).touches[0];
+    assert.ok(at >= start - 1800000 && at <= Date.now() - 1800000);
+    assert.equal(index.data.info.lockouts, undefined);
+    const touches = index.data.touches;
+    for (const [kind, id] of [["note", 1], ["deck", 2]]) {
+      await open("Lockout");
+      const scope = field("select");
+      assert.equal(scope.value, "note");
+      assert.deepEqual(scope.children.map((o) => o.value), ["note", "2"]);
+      if (kind === "deck") scope.value = "2";
+      field("input").value = "2h";
+      await submit();
+      const entry = index.data.info.lockouts.at(-1);
+      assert.equal(entry.kind, kind);
+      assert.equal(entry.id, id);
+      assert.ok(entry.until >= start + 7200000 && entry.until <= Date.now() + 7200000);
+      assert.deepEqual(index.data.touches, touches);
+    }
   } finally {
     globalThis.document = previous;
   }

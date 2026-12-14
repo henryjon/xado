@@ -75,6 +75,34 @@ Deno.test("recover private settings only with a validated full library", () => {
   assert.equal(indexLibrary(fixture()).data.info.settings, undefined);
 });
 
+Deno.test("the theme survives backup, offline restart and encrypted sync", async () => {
+  const data = configured().data;
+  const restore = (theme) => readBackup(JSON.stringify({ ...data, info: { ...data.info, theme } }));
+  assert.throws(() => restore("unknown"), /Invalid/);
+  const dark = restore("dark");
+  const previous = globalThis.indexedDB;
+  globalThis.indexedDB = database();
+  try {
+    const db = await openLibrary();
+    await writeLocal(db, await loadLocal(db), dark, null);
+    db.close();
+    const reopened = (await loadLocal(await openLibrary())).library;
+    assert.equal(reopened.data.info.theme, "dark");
+    const secret = "1b".repeat(24);
+    using host = await server(secret);
+    const link = { secret, revision: 0, pending: true, checked: 0 };
+    const mac = await syncOnce(reopened, link, undefined, host.fetch);
+    const phone = await syncOnce(null, { ...link, pending: false }, undefined, host.fetch);
+    assert.equal(phone.library.data.info.theme, "dark");
+    await syncOnce(restore("light"), { ...phone.link, pending: true }, undefined, host.fetch);
+    const updated = await syncOnce(mac.library, mac.link, undefined, host.fetch);
+    assert.equal(updated.library.data.info.theme, "light");
+    assert.deepEqual(updated.library.data.info.settings, data.info.settings);
+  } finally {
+    globalThis.indexedDB = previous;
+  }
+});
+
 Deno.test("existing live tags become switches that survive backup, offline restart and sync", async () => {
   const data = fixture();
   for (const note of data.notes) delete note.live;

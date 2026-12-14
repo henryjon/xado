@@ -217,7 +217,55 @@ function rateParameters(index: Index, actions: Actions) {
   return section;
 }
 
+function appearance(index: Index, actions: Actions) {
+  const section = panel("Color mode");
+  const options = node("div", undefined, "theme-options");
+  options.setAttribute("role", "radiogroup");
+  options.setAttribute("aria-label", "Color mode");
+  const error = node("p", undefined, "notice");
+  error.setAttribute("role", "alert");
+  const info = index.data.info;
+  const current = info.theme ?? "light";
+  const radios = (["light", "dark"] as const).map((theme) => {
+    const choice = node("label", undefined, "theme-choice");
+    const preview = node("span", undefined, "theme-preview " + theme);
+    preview.setAttribute("aria-hidden", "true");
+    preview.append(node("span"), node("span"));
+    const radio = node("input");
+    radio.type = "radio";
+    radio.name = "theme";
+    radio.value = theme;
+    radio.checked = current === theme;
+    radio.onchange = async () => {
+      if (!radio.checked || current === theme) return;
+      error.textContent = "";
+      for (const r of radios) r.disabled = true;
+      try {
+        await actions.save(index, () => indexLibrary({ ...index.data, info: { ...info, theme } }));
+        document.querySelector<HTMLInputElement>(".theme-choice input:checked")?.focus({
+          preventScroll: true,
+        });
+      } catch (e) {
+        for (const r of radios) {
+          r.disabled = false;
+          r.checked = r.value === current;
+        }
+        error.textContent = message(e);
+      }
+    };
+    choice.append(preview, radio, node("span", theme === "light" ? "Light" : "Dark"));
+    options.append(choice);
+    return radio;
+  });
+  section.append(options, node("p", "Your choice syncs across your devices.", "sub"), error);
+  return section;
+}
+
 export function settingsPage(root: HTMLElement, index: Index, actions: Actions, route: string) {
+  if (route === "#appearance") {
+    root.replaceChildren(node("h1", "Appearance"), appearance(index, actions));
+    return;
+  }
   if (route === "#parameters") {
     root.replaceChildren(node("h1", "Parameters"), rateParameters(index, actions));
     return;

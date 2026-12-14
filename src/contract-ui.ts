@@ -127,21 +127,27 @@ export function contractView(root: HTMLElement, actions: Actions) {
       return;
     }
     const s = prepare(index);
-    const live = distribution(s, defaultPresets[0], filters).leaves.filter((e) => e.item.note.live);
-    const livePanel = panel("Live cards · " + live.length);
-    for (const { item: { note } } of live) {
-      const row = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
-      livePanel.append(markRecurring(row, index, note));
+    const { presets, metrics, errors } = presetResults(s, filters);
+    const preset = presets.find((p) => p.label === selected && !errors.has(p.label));
+    if (!preset) {
+      selected = "";
+      const live = distribution(s, defaultPresets[0], filters).leaves.filter((e) =>
+        e.item.note.live
+      );
+      const list = details("Live cards · " + live.length);
+      for (const { item: { note } } of live) {
+        const row = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
+        list.append(markRecurring(row, index, note));
+      }
+      if (!live.length) list.append(node("p", "No live cards are available.", "sub"));
+      root.append(list);
     }
-    root.append(livePanel);
     if (!settings) {
       root.append(
         node("p", "Using default presets. Sync or restore a full backup to recover your settings."),
         button("Settings", () => actions.go("#settings")),
       );
     }
-    const { presets, metrics, errors } = presetResults(s, filters);
-    const preset = presets.find((p) => p.label === selected);
     const states = context(
       s.rules,
       preset,
@@ -238,8 +244,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
     const stats = (d: Distribution) =>
       d.leaves.length + " eligible · β " + d.beta.toFixed(3) + " · " + d.entropy.toFixed(3) +
       " bits";
-    if (!preset || errors.has(selected)) {
-      selected = "";
+    if (!preset) {
       const pick = panel("Choose a preset");
       for (const p of presets) {
         const d = metrics.get(p.label);

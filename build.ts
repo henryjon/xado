@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 
 const files = [
   "index.html",
+  "theme.js",
   "style.css",
   "app.ts",
   "actions.ts",
@@ -17,6 +18,7 @@ const files = [
   "tables.svg",
   "requirements.svg",
   "parameters.svg",
+  "appearance.svg",
   "settings.svg",
   "offline.ts",
   "storage.ts",

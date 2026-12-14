@@ -195,39 +195,57 @@ export function newFolder(index: Index, actions: Actions, parent: Deck) {
   );
 }
 
-export function timing(index: Index, actions: Actions, note: Note, deck: Deck) {
+export function timing(
+  index: Index,
+  actions: Actions,
+  note: Note,
+  deck: Deck,
+  mode: "backdate" | "lockout" | "both" = "both",
+) {
   const when = input("1h", "30m, 2h, 1d, 1w");
-  const scopes: [string, string][] = [["back", "Record a past touch"], ["note", "Lock this card"]];
-  for (let f = index.tree.byId.get(deck.id); f?.parent; f = f.parent) {
-    scopes.push([String(f.id), "Lock " + folderLabel(index, index.decks.get(f.id)!)]);
+  const controls: HTMLElement[] = [node("p", note.title)];
+  let scope: HTMLSelectElement | undefined;
+  if (mode !== "backdate") {
+    const scopes: [string, string][] = [["note", "Lock this card"]];
+    if (mode === "both") scopes.unshift(["back", "Record a past touch"]);
+    for (let f = index.tree.byId.get(deck.id); f?.parent; f = f.parent) {
+      scopes.push([String(f.id), "Lock " + folderLabel(index, index.decks.get(f.id)!)]);
+    }
+    scope = select(scopes, "note");
+    controls.push(label(mode === "both" ? "Action" : "Lockout scope", scope));
   }
-  const kind = select(scopes, "note");
-  modal("Touch or lock temporarily", [
-    node("p", note.title),
-    label("Action", kind),
-    label("Duration", when),
-    node(
-      "p",
-      "Backdate a touch or keep this card or a whole folder out of Contract for this long.",
-    ),
-  ], async () => {
+  const [title, submit] = {
+    backdate: ["Backdate a touch", "Record touch"],
+    lockout: ["Lockout", "Apply lockout"],
+    both: ["Touch or lock temporarily", "Save"],
+  }[mode];
+  if (mode === "lockout") {
+    controls.push(node("p", "Temporarily exclude this selection from Contract."));
+  }
+  controls.push(
+    label(mode === "backdate" ? "How long ago?" : "Duration", when),
+    node("p", "Use 30m for 30 minutes, 2h for 2 hours or 1d for a day.", "sub"),
+  );
+  modal(title, controls, async () => {
+    const target = scope?.value ?? "back";
     const ms = duration(when.value);
     await actions.save(
       index,
       () =>
-        kind.value === "back" ? touch(index, note.id, Date.now() - ms) : lock(index, {
-          kind: kind.value === "note" ? "note" : "deck",
-          id: kind.value === "note" ? note.id : Number(kind.value),
+        target === "back" ? touch(index, note.id, Date.now() - ms) : lock(index, {
+          kind: target === "note" ? "note" : "deck",
+          id: target === "note" ? note.id : Number(target),
           until: Date.now() + ms,
         }),
     );
-  });
+  }, submit);
 }
 export function cardActions(index: Index, actions: Actions, note: Note) {
   const deck = home(index, note);
   return bar(
     button("Edit card", () => edit(index, actions, deck, note), "action primary"),
     button("Touch now", () => actions.save(index, () => touch(index, note.id))),
-    button("Backdate or lock", () => timing(index, actions, note, deck)),
+    button("Backdate", () => timing(index, actions, note, deck, "backdate")),
+    button("Lockout", () => timing(index, actions, note, deck, "lockout")),
   );
 }

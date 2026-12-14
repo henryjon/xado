@@ -80,6 +80,7 @@ export interface Library extends HistoryData {
     >;
     settings?: Settings;
     ratingsPerRound?: number;
+    theme?: "light" | "dark";
     lockouts?: Lockout[];
     retired?: Historical[];
     models?: Record<string, { draw: number; loss: number; count: number; at: number }>;
@@ -147,6 +148,7 @@ function validate(data: Library) {
   const naFields = new Set(names.map((name) => "na::" + name.toLowerCase()));
   check(names.length > 0);
   if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
+  check(data.info.theme === undefined || data.info.theme === "light" || data.info.theme === "dark");
   const { ratingsPerRound } = data.info;
   if (
     ratingsPerRound !== undefined && (!Number.isSafeInteger(ratingsPerRound) || ratingsPerRound < 1)

@@ -61,6 +61,30 @@ function offline() {
   throw new Error("Network disabled");
 }
 
+Deno.test("startup uses the last theme before painting and tolerates blocked storage", async () => {
+  const html = await Deno.readTextFile("dist/index.html");
+  assert.match(html, /<script src="\.\/theme\.js"><\/script>[\s\S]*?<link rel="stylesheet"/);
+  const initialize = new Function(
+    "document",
+    "localStorage",
+    await Deno.readTextFile("dist/theme.js"),
+  );
+  const start = (getItem) => {
+    const dataset = {};
+    initialize({ documentElement: { dataset } }, { getItem });
+    return dataset.theme ?? "light";
+  };
+  assert.equal(start((key) => key === "xado-theme" ? "dark" : null), "dark");
+  assert.equal(start(() => "light"), "light");
+  assert.equal(start(() => null), "light");
+  assert.equal(
+    start(() => {
+      throw new Error("Storage unavailable");
+    }),
+    "light",
+  );
+});
+
 Deno.test("offline restart, missing file, repair and interrupted update", async () => {
   try {
     const first = worker(online);
