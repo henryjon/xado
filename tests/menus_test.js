@@ -341,8 +341,15 @@ Deno.test("Contract shows only satisfied and unsatisfied lists, with implication
       assert.ok(!find("Outdoors") && !find("Unknown"));
       assert.ok(!find("Reset session") && !find("Clear filters") && !find("Change preset"));
     };
-    const index = requirementFixture();
-    contractView(root, {})(index);
+    let index = requirementFixture();
+    const render = contractView(root, {
+      save: (_, change) => {
+        index = change();
+        render(index);
+        return index;
+      },
+    });
+    render(index);
     check("None", "None");
     await find("Work").onclick();
     check("Workshop, Tools", "Quiet");
@@ -356,6 +363,10 @@ Deno.test("Contract shows only satisfied and unsatisfied lists, with implication
     await toggle();
     check("Workshop, Tools, Quiet", "None");
     assert.ok(find("Choose B"));
+    await find("Choose B").onclick();
+    await find("New contract").onclick();
+    assert.ok(find("Work") && find("Choose B") && !find("Choose a preset"));
+    check("Workshop, Tools, Quiet", "None");
     await toggle();
     check("Workshop, Tools", "Quiet");
     assert.ok(!find("Choose B"));
@@ -714,7 +725,7 @@ Deno.test("Contract lists recent touches in a table, newest first, before and af
   }
 });
 
-Deno.test("Contract keeps the preset and eligible choices until a new contract", async () => {
+Deno.test("New contract draws fresh choices with the same preset after a touch", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
@@ -738,9 +749,44 @@ Deno.test("Contract keeps the preset and eligible choices until a new contract",
     assert.ok(!drew() && find("Choose A") && find("Choose B"));
     await click("Choose A");
     await click("New contract");
-    assert.ok(find("Choose a preset"));
-    await click("Weak priority");
-    assert.ok(drew());
+    assert.ok(drew() && find("Choose A") && find("Choose B"));
+    assert.ok(find("Strong priority") && !find("Choose a preset") && !find("Weak priority"));
+    assert.ok(!find("Live cards · 0"));
+    assert.ok(find("Touched in the last 48 hours · 1"));
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("New contract retains exclusions from Excuses until leaving Contract", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const { data } = requirementFixture();
+    data.notes[0].tags = ["Tools"];
+    data.notes[0].title = "Needs tools";
+    let index = indexLibrary(data);
+    contractView(root, { save: (_, change) => index = change() })(index);
+    await find("Work").onclick();
+    const boxes = root.all.find((el) => el.className === "choices").children;
+    const task = boxes.find((box) => box.all.includes(find("Needs tools")));
+    await task.all.find((el) => el.textContent === "Excuses").onclick();
+    for (const el of dialog.all.filter((el) => el.type === "checkbox")) el.checked = true;
+    await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    await find("Choose A").onclick();
+    await find("New contract").onclick();
+    assert.ok(find("Work") && find("Tools, Quiet") && find("Priority < 3.0000"));
+    assert.ok(find("Choose A") && !find("Choose B") && !find("Needs tools"));
+    contractView(root, {})(index);
+    assert.ok(find("Choose a preset") && !find("Priority < 3.0000"));
+    await find("Work").onclick();
+    assert.ok(find("Choose B") && find("Needs tools"));
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -808,7 +854,7 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
       assert.deepEqual(routes, ["#card/" + touched.nid]);
       assert.equal(saved.touches.size, index.touches.size + 1);
       await find("New contract").onclick();
-      assert.ok(find("Choose a preset") && !find("Go to item"));
+      assert.ok(find("Choose A") && find("Choose B") && !find("Go to item"));
       assert.ok(find("Score at touch " + rounded));
     }
   } finally {

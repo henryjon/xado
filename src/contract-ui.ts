@@ -233,12 +233,13 @@ export function contractView(root: HTMLElement, actions: Actions) {
     root.replaceChildren(node("h1", "Contract"));
     const { settings } = index.data.info;
     if (completed) {
-      const result = panel(completed.score !== undefined ? "Touch saved" : "Card is live");
+      const { nid, score } = completed;
+      const result = panel(score !== undefined ? "Touch saved" : "Card is live");
       result.append(
-        markTitle(node("p", completed.title), index, index.notes.get(completed.nid)),
+        markTitle(node("p", completed.title), index, index.notes.get(nid)),
       );
-      if (completed.score !== undefined) {
-        result.append(scoreLabel(completed.score, "Score at touch"));
+      if (score !== undefined) {
+        result.append(scoreLabel(score, "Score at touch"));
       } else result.append(node("p", "No touch recorded", "sub"));
       if (completed.url) {
         const url = node("p");
@@ -246,13 +247,16 @@ export function contractView(root: HTMLElement, actions: Actions) {
         result.append(url);
       }
       const tools = bar(button("New contract", () => {
+        // A touch continues the session. Set live returns to the preset list.
+        if (score === undefined) {
+          selected = "";
+          locationStatus = "";
+          filters = session();
+        }
         completed = undefined;
-        selected = "";
-        locationStatus = "";
-        filters = session();
-        render(index);
+        offered = [];
+        refresh();
       }, "action primary"));
-      const { nid } = completed;
       if (index.notes.has(nid)) {
         tools.append(button("Go to item", () => actions.go("#card/" + nid)));
       }

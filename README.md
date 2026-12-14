@@ -59,10 +59,11 @@ Both draws compute card probabilities recursively. In both expectations, each ca
 
 - **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
-- **Choose A** or **Choose B** saves a touch and leaves the Live switch unchanged. **Set live** on either card turns Live on and selects that card without recording a touch. Both actions try to copy the card URL. On the next screen, tap **Go to item** to open the chosen card’s details, or **New contract** to draw again.
+- **Choose A** or **Choose B** saves a touch and leaves the Live switch unchanged. **Set live** on either card turns Live on and selects that card without recording a touch. Both actions try to copy the card URL. Tap **Go to item** to open the chosen card’s details.
+- After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The draw takes the latest touch into account. After **Set live**, **New contract** returns to the preset list.
 - **Backdate** records a past touch for that card. **Lockout** temporarily excludes the card or a parent folder from Contract. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.
-- The preset stays fixed for the draw. If you lock out one card, xado keeps the other and immediately looks for a replacement. To start fresh before choosing a card, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
+- The preset stays fixed for the session. If you lock out one card, xado keeps the other and immediately looks for a replacement. To start fresh, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
 - **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Any recorded Score appears beside the touch time. Open **Data → Tournament tables** for sampling probabilities across presets.
 
 ## Rate
