@@ -23,7 +23,8 @@ import {
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardLockouts } from "./contract.ts";
-import { itemRecurrence, modeFor } from "./parameters.ts";
+import { itemRecurrence, recurrenceAt } from "./parameters.ts";
+import { recurringSwitch } from "./parameters-ui.ts";
 import type { Lockout } from "./rules.ts";
 import { folderBranch, folderLabel, folderName, folderTitleMode, itemNotes } from "./tree.ts";
 import { element, node, timestamp } from "./ui.ts";
@@ -135,6 +136,33 @@ function folderFields(index: Index, folder?: Folder) {
   };
 }
 
+// Keep the draft choice separate from the checked state shown while inherited.
+function recurringField(
+  index: Index,
+  destination: HTMLSelectElement,
+  note?: Note,
+  folder?: Folder,
+) {
+  const field = node("div", undefined, "recurring-field");
+  let preference = !!note?.recurring;
+  let input: HTMLInputElement | undefined;
+  const value = () => input && !input.disabled ? input.checked : preference;
+  function refresh() {
+    preference = value();
+    const state = recurrenceAt(index, Number(destination.value), preference, folder);
+    field.hidden = !state.available;
+    input = undefined;
+    field.replaceChildren();
+    if (!state.available) return;
+    const { control, el } = recurringSwitch(index, "edit-recurring", state);
+    input = el;
+    field.append(control);
+  }
+  destination.onchange = refresh;
+  refresh();
+  return { field, value };
+}
+
 export function edit(
   index: Index,
   actions: Actions,
@@ -158,19 +186,17 @@ export function edit(
   const url = input(note?.fields.Url);
   const domain = input(note?.fields.Domain);
   const tags = input(note?.tags.join(" "));
-  const recurring = !isFolder || modeFor(index, folder, "Priority")
-    ? switchControl("Recurring", !!note?.recurring)
-    : undefined;
   const live = isFolder ? undefined : switchControl("Live", !!note?.live);
   const destination = isFolder ? parentPicker(index, folder) : folderPicker(index, selected);
+  const recurring = recurringField(index, destination, note, isFolder ? folder : undefined);
   const metadata = [
     ...(maction ? [label("Maction", maction)] : []),
     label("Notes", notes),
     label("URL", url),
     label("Domain", domain),
     label("Tags · separate with spaces", tags),
+    recurring.field,
   ];
-  if (recurring) metadata.push(recurring.control);
   if (live) metadata.push(live.control);
   const controls: HTMLElement[] = folderInputs?.controls ?? [label("Title", title)];
   if (isFolder) {
@@ -202,7 +228,7 @@ export function edit(
         url: url.value,
         domain: domain.value,
         tags: tags.value.trim().split(/\s+/).filter(Boolean),
-        recurring: recurring?.el.checked ?? note?.recurring ?? false,
+        recurring: recurring.value(),
       };
       const destinationId = Number(destination.value);
       const moved = destinationId !== (isFolder ? folder.parentId : folder.id);

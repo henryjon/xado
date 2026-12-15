@@ -329,8 +329,7 @@ export function updateParameters(library: Index, id: number, parameters: Paramet
   for (const field of library.layouts.keys()) {
     if (modeFor(library, folder, field) !== null) continue;
     const changed = field === "Priority"
-      ? parameters.branch !== saved.branch || parameters.allRecurring !== saved.allRecurring ||
-        parameters.shareDecay !== saved.shareDecay
+      ? parameters.branch !== saved.branch
       : parameters.one[field] !== saved.one[field];
     if (changed) throw new Error(field + " is inherited and cannot be changed here.");
   }

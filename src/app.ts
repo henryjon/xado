@@ -11,7 +11,7 @@ import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
 import { itemRecurrence, modeFor, startsPriorityTournament } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
-import { folderParameters, parameterValues } from "./parameters-ui.ts";
+import { folderParameters, parameterValues, recurringSwitch } from "./parameters-ui.ts";
 import type { FolderNode } from "./tree.ts";
 import { folderLabel, folderPath, itemNotes, itemTitle, tournamentLabel } from "./tree.ts";
 import { startOffline } from "./offline.ts";
@@ -142,16 +142,14 @@ function section(title: string) {
   return block;
 }
 
-function detailSwitch(
+function bindDetailSwitch(
   index: Index,
-  id: string,
+  el: HTMLInputElement,
   label: string,
-  saved: boolean,
   change: (enabled: boolean) => Index,
   fields: string[] = [],
 ) {
-  const { control, el } = switchControl(label, saved);
-  el.id = id;
+  const saved = el.checked;
   el.disabled = busy || !!conflict;
   el.onchange = async () => {
     const route = location.hash;
@@ -161,7 +159,7 @@ function detailSwitch(
       await saveEdit(index, () => change(checked), fields);
       if (location.hash === route) {
         if (route.startsWith("#card/")) scrollTo(0, y);
-        document.getElementById(id)?.focus({ preventScroll: true });
+        document.getElementById(el.id)?.focus({ preventScroll: true });
       }
     } catch (error) {
       el.checked = saved;
@@ -169,34 +167,25 @@ function detailSwitch(
       result.textContent = "Could not save " + label + ". " + message(error);
     }
   };
-  return { control, el };
 }
 
 function recurringControl(index: Index, folder: Folder, cardNote?: Note) {
-  const { forced, affectsPriority, inheritedFrom } = itemRecurrence(index, folder, cardNote);
-  const { control, el } = detailSwitch(
+  const state = itemRecurrence(index, folder, cardNote);
+  const { control, el } = recurringSwitch(
     index,
     cardNote ? "card-recurring" : "folder-recurring",
-    "Recurring",
-    (cardNote ?? folder.metadata)?.recurring ?? false,
-    (checked) => setRecurring(index, cardNote ?? folder, checked),
-    affectsPriority ? ["Priority"] : [],
+    state,
   );
-  const group = node("div", undefined, "recurrence");
-  group.append(control);
-  const reason = forced
-    ? "All recurring is on for this tournament. Your individual setting takes effect when it’s off."
-    : inheritedFrom !== undefined
-    ? "This switch is independent of the Priority shared by " +
-      folderLabel(index, index.folders.get(inheritedFrom)!) + "."
-    : "";
-  if (reason) {
-    const hint = node("div", reason, "sub");
-    hint.id = el.id + "-hint";
-    el.setAttribute("aria-describedby", hint.id);
-    group.append(hint);
+  if (!el.disabled) {
+    bindDetailSwitch(
+      index,
+      el,
+      "Recurring",
+      (checked) => setRecurring(index, cardNote ?? folder, checked),
+      state.affectsPriority ? ["Priority"] : [],
+    );
   }
-  return group;
+  return control;
 }
 
 function fitDetails(index: Index, fit: Fit) {
@@ -245,11 +234,12 @@ function metadataSections(
     score.id = "card-score";
     fields.append(pair("Score", score));
     const switches = node("div", undefined, "card-switches");
-    const live = detailSwitch(
+    const live = switchControl("Live", !!note.live);
+    live.el.id = "card-live";
+    bindDetailSwitch(
       index,
-      "card-live",
+      live.el,
       "Live",
-      !!note.live,
       (checked) => setLive(index, note.id, checked),
     );
     switches.append(recurringControl(index, home, note), live.control);
@@ -269,7 +259,9 @@ function metadataSections(
       const name = tournamentLabel(index, index.folders.get(tournament)!.name);
       entry.append(node("div", "Tournament · " + name, "sub"));
       if (source) {
-        const decay = rating.shareDecay ? "Shared decay shape" : "Individual decay";
+        const decay = rating.decayGroup
+          ? "Shared decay shape · " + folderLabel(index, rating.decayGroup)
+          : "Individual decay";
         const label = rating.inherited ? "Folder Priority" : "Recurring";
         const constant = rating.inherited ? "Constant folder Priority" : "Constant Priority";
         entry.append(node("div", rating.sourceRecurring ? label + " · " + decay : constant, "sub"));
@@ -380,11 +372,14 @@ async function editParameters(folderId: number, parameters: Parameters, control:
   const index = local.library;
   try {
     const field = control.startsWith("one-") ? control.slice(4) : "Priority";
+    // Inside Uniform, these switches cannot change any fitted entries.
+    const contentsOnly = control === "all-recurring" || control === "share-decay";
+    const uniform = index.layouts.get("Priority")?.inheritedFrom.has(folderId);
     await saveEdit(
       index,
       () =>
         updateParameters(ensureFolder(index, index.folders.get(folderId)!), folderId, parameters),
-      [field],
+      contentsOnly && uniform ? [] : [field],
     );
   } catch (error) {
     if (currentFolder?.id === folderId) {
@@ -757,7 +752,8 @@ function updateControls() {
   if (controls) controls.disabled = busy || !!conflict;
   for (const id of ["card-recurring", "folder-recurring", "card-live"]) {
     const input = element<HTMLInputElement>(id);
-    if (input) input.disabled = busy || !!conflict;
+    // Inherited switches have no change handler and stay disabled after a save or sync.
+    if (input?.onchange) input.disabled = busy || !!conflict;
   }
   for (const button of [join, connect, now, disconnect, device, cloud, cancel]) {
     button.disabled = busy;

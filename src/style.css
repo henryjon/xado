@@ -340,7 +340,9 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   align-items: start; gap: .65rem;
 }
-#edit-dialog .switch + .switch { margin-top: .65rem; }
+#edit-dialog .recurring-field:not([hidden]) + .switch { margin-top: .65rem; }
+.switch:has(input:disabled) { color: var(--muted); cursor: default; }
+.switch input:disabled:checked { background: var(--muted); }
 .switch input:disabled { opacity: .55; cursor: default; }
 #folder-metadata > p { white-space: pre-wrap; margin: .35rem 0 .6rem; }
 .parameters { min-width: 0; padding: 0; border: none; margin: .8rem 0; }

@@ -284,12 +284,12 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
           "branch-false",
           "branch-one",
           "branch-recursive",
-          "all-recurring",
-          "share-decay",
         ]
       ) {
         assert.equal(find(ui, id), undefined);
       }
+      assert.ok(!find(ui, "all-recurring").disabled);
+      assert.ok(!find(ui, "share-decay").disabled);
       const rows = ui.controls.all.filter((c) => c.className === "inherited");
       for (const name of ["One Frog", "Branch"]) {
         const row = rows.find((c) => c.children[0].textContent === name);
@@ -367,6 +367,9 @@ Deno.test("∞ respects All recurring but never copies a Uniform folder’s swit
     assert.equal(folder(), undefined);
     assert.equal(card(2).textContent, "∞");
     set({ branch: "one" });
+    assert.equal(folder(), undefined);
+    assert.equal(card(2).textContent, "∞");
+    set({ allRecurring: false });
     assert.equal(card(1).textContent, "∞");
     assert.equal(card(2), undefined);
     index = setRecurring(index, index.folders.get(2), true);
@@ -396,10 +399,11 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
     data.notes[1].schedules[0].folderId = 4;
     let index = indexLibrary(data);
     // Configure the nested folder before Uniform takes over its Priority.
-    for (const [id, branch] of [[2, "recursive"], [4, "recursive"], [3, "one"]]) {
+    for (const [id, branch] of [[4, "recursive"], [3, "one"], [2, "recursive"]]) {
       const settings = index.folders.get(id).parameters;
-      index = updateParameters(index, id, { ...settings, branch, allRecurring: true });
-      index = setRecurring(index, index.folders.get(id), id === 4);
+      index = updateParameters(index, id, { ...settings, branch, allRecurring: id === 2 });
+      index = ensureFolder(index, index.folders.get(id));
+      if (id === 4) index = setRecurring(index, index.folders.get(id), true);
     }
     const marked = (note) => markTitle(new Element("span"), index, note).children.length;
     const folder = (id) => index.folders.get(id).metadata;
@@ -2192,6 +2196,74 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
   }
 });
 
+Deno.test("flat folders expose both rules and card and folder editors follow the selected parent", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.folders.push(
+      fixtureFolder(3, 2, "xado::Child::Inside"),
+      fixtureFolder(4, 3, "xado::Child::Inside::Group"),
+    );
+    data.folders[3].parameters.branch = "recursive";
+    data.notes[0].schedules[0].folderId = 3;
+    let index = indexLibrary(data);
+    const save = (id, settings) => index = updateParameters(index, id, settings);
+    for (const id of ["all-recurring", "share-decay"]) {
+      const { controls } = folderParameters(index, index.folders.get(3), save);
+      const toggle = controls.all.find((el) => el.id === id);
+      assert.ok(!toggle.disabled && !toggle.checked);
+      toggle.checked = true;
+      toggle.onchange();
+    }
+    const actions = { save: (_, apply) => index = apply() };
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const recurring = () => dialog.all.find((el) => el.id === "edit-recurring");
+    const move = (id) => {
+      const destination = dialog.all.find((el) => el.tag === "select");
+      destination.value = String(id);
+      destination.onchange();
+    };
+    const inherited = () => {
+      assert.ok(recurring().checked && recurring().disabled);
+      const hint = dialog.all.find((el) => el.id === recurring()["aria-describedby"]);
+      assert.equal(hint.textContent, "Inherited from Child::Inside · All recurring");
+    };
+    for (const folder of [false, true]) {
+      if (folder) edit(index, actions, index.folders.get(4), undefined, true);
+      else edit(index, actions, index.folders.get(3), index.notes.get(1));
+      inherited();
+      move(2);
+      assert.ok(!recurring().checked && !recurring().disabled);
+      recurring().checked = true;
+      move(3);
+      inherited();
+      move(2);
+      assert.ok(recurring().checked && !recurring().disabled);
+      move(3);
+      await submit();
+    }
+    assert.equal(index.folders.get(4).metadata.recurring, false);
+    assert.equal(index.notes.get(1).recurring, false);
+    edit(index, actions, index.folders.get(3));
+    inherited();
+    dialog.all.find((el) => el.textContent === "Title").children[0].value = "New";
+    await submit();
+    assert.equal(index.data.notes.at(-1).title, "New");
+    assert.equal(index.data.notes.at(-1).recurring, false);
+    edit(index, actions, index.folders.get(3), index.notes.get(1));
+    move(2);
+    await submit();
+    assert.equal(index.notes.get(1).schedules[0].folderId, 2);
+    assert.equal(index.notes.get(1).recurring, false);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Editing Recurring only refits an item that controls its own Priority", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
@@ -2211,14 +2283,21 @@ Deno.test("Editing Recurring only refits an item that controls its own Priority"
       index = updateParameters(index, 2, { ...settings, branch, allRecurring });
       index = setRecurring(index, index.folders.get(2), false);
       edit(index, actions, index.folders.get(2), index.notes.get(1));
-      dialog.all.find((el) => el.role === "switch").checked = enabled;
+      const input = dialog.all.find((el) => el.id === "edit-recurring");
+      assert.equal(input.disabled, allRecurring);
+      if (allRecurring) {
+        assert.ok(input.checked);
+        assert.ok(
+          dialog.all.some((el) => el.textContent === "Inherited from Child · All recurring"),
+        );
+      } else input.checked = enabled;
       await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
       assert.equal(index.notes.get(1).recurring, enabled);
       assert.equal(index.folders.get(2).metadata.recurring, false);
     };
     await change("one", false, true);
-    await change("recursive", true, false);
-    await change("recursive", false, true);
+    await change("recursive", true, true);
+    await change("recursive", false, false);
     assert.deepEqual(refits, [[], [], ["Priority"]]);
   } finally {
     globalThis.document = previous;

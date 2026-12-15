@@ -119,7 +119,7 @@ export function problem(
       nid,
       folder: folder.name,
       tournament,
-      shared: r.shareDecay ? tournament : "",
+      shared: r.decayGroup?.name ?? "",
       recurring: time && r.sourceRecurring,
       initial: players.get(nid)?.initial ?? [],
     });

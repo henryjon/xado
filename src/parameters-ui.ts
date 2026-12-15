@@ -1,10 +1,35 @@
 import { switchControl } from "./actions.ts";
 import { resolveParameter } from "./parameters.ts";
-import type { Parameters } from "./parameters.ts";
+import type { Parameters, recurrenceAt } from "./parameters.ts";
 import { score } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import { folderLabel } from "./tree.ts";
 import { node, pair } from "./ui.ts";
+
+export function recurringSwitch(
+  index: Index,
+  id: string,
+  { recurring, forcedBy, inheritedFrom }: ReturnType<typeof recurrenceAt>,
+) {
+  const { control, el } = switchControl("Recurring", recurring);
+  el.id = id;
+  el.disabled = forcedBy !== undefined;
+  const group = node("div", undefined, "recurrence");
+  group.append(control);
+  const reason = forcedBy !== undefined
+    ? "Inherited from " + folderLabel(index, index.folders.get(forcedBy)!) + " · All recurring"
+    : inheritedFrom !== undefined
+    ? "This switch is independent of the Priority shared by " +
+      folderLabel(index, index.folders.get(inheritedFrom)!) + "."
+    : "";
+  if (reason) {
+    const hint = node("div", reason, "sub");
+    hint.id = id + "-hint";
+    el.setAttribute("aria-describedby", hint.id);
+    group.append(hint);
+  }
+  return { control: group, el };
+}
 
 // A shared score is visible even if the child's own switch is off or the
 // folder has never been edited. Use the same fit and touch age as a card.
@@ -78,7 +103,7 @@ export function folderParameters(
   const priority = inherited.get("Priority");
   if (priority) {
     controls.append(priority);
-    hint = "";
+    hint = "Cards here share an ancestor’s Priority.";
   } else if (index.layouts.has("Priority")) {
     const branch = node("div", undefined, "branch");
     branch.setAttribute("role", "radiogroup");
@@ -107,31 +132,42 @@ export function folderParameters(
     branch.append(options);
     controls.append(branch);
     if (p.branch === "recursive") {
-      const choices = node("div", undefined, "one-switches decay-switches");
-      choices.append(
-        toggle(
-          "All recurring",
-          "all-recurring",
-          p.allRecurring,
-          (on) => ({ ...p, allRecurring: on }),
-        ),
-        toggle(
-          "Share decay",
-          "share-decay",
-          p.shareDecay,
-          (on) => ({ ...p, shareDecay: on }),
-        ),
-      );
-      controls.append(choices);
       hint = "This folder competes in its parent tournament. Its contents compete separately.";
-      if (p.allRecurring) hint += " All participants are recurring.";
-      if (p.shareDecay) {
-        hint += " Recurring participants share a decay shape and keep individual totals.";
-      }
     } else if (p.branch === "one") {
       hint = "All cards in this folder and its subfolders share this folder’s Priority score.";
     } else {
       hint = "Contents compete in the parent tournament without a separate folder Priority.";
+    }
+  }
+  const layout = index.layouts.get("Priority");
+  if (layout) {
+    const choices = node("div", undefined, "one-switches decay-switches");
+    choices.append(
+      toggle(
+        "All recurring",
+        "all-recurring",
+        p.allRecurring,
+        (on) => ({ ...p, allRecurring: on }),
+      ),
+      toggle("Share decay", "share-decay", p.shareDecay, (on) => ({ ...p, shareDecay: on })),
+    );
+    controls.append(choices);
+    const rules = layout.rulesForContents.get(folder.id);
+    if (rules?.allRecurring !== undefined && rules.allRecurring !== folder.id) {
+      hint += " All recurring is inherited from " +
+        folderLabel(index, index.folders.get(rules.allRecurring)!) + ".";
+    } else if (p.allRecurring) {
+      hint += layout.inheritedFrom.has(folder.id)
+        ? " All recurring applies to the cards inside."
+        : " All recurring applies to the entries inside this folder.";
+    }
+    if (layout.inheritedFrom.has(folder.id)) {
+      hint += " Share decay takes effect when the cards have separate Priorities.";
+    } else if (rules?.shareDecay !== undefined) {
+      hint += rules.shareDecay === folder.id
+        ? " Recurring entries here share a decay shape and keep individual totals."
+        : " Decay is shared across " + folderLabel(index, index.folders.get(rules.shareDecay)!) +
+          ".";
     }
   }
   if (hint) controls.append(node("div", hint, "sub"));

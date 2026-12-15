@@ -2,7 +2,7 @@ import { cardScore } from "./contract.ts";
 import { indexLibrary } from "./storage.ts";
 import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
-import { modeFor, resolveParameter } from "./parameters.ts";
+import { itemRecurrence, recurrenceAt, resolveParameter } from "./parameters.ts";
 import { folderLocation, relocateFolder, withFolderTitle } from "./folders.ts";
 import type { FolderLocation } from "./folders.ts";
 import { folderBranch, folderName, folderTitleMode, itemNotes } from "./tree.ts";
@@ -78,6 +78,9 @@ export function editCard(index: Index, nid: number | undefined, edit: CardEdit):
   const note = old ?? fresh(index, newId(index), edit.folder, edit.title);
   const moved = old && home(index, old).id !== edit.folder;
   const changed = editNote(note, edit.title.trim(), edit);
+  if (recurrenceAt(index, edit.folder, note.recurring).forcedBy !== undefined) {
+    changed.recurring = note.recurring;
+  }
   if (edit.captureDate !== undefined) changed.fields.CaptureDate = edit.captureDate;
   changed.fields.Maction = edit.maction ?? note.fields.Maction ?? "";
   changed.live = edit.live ?? note.live ?? false;
@@ -115,12 +118,16 @@ export function setLive(index: Index, nid: number, live: boolean) {
 // Change just the saved preference. All recurring and inherited Priority
 // are resolved separately and never overwrite the individual choice.
 export function setRecurring(index: Index, target: Note | Folder, recurring: boolean) {
+  const state = "recurring" in target
+    ? itemRecurrence(index, home(index, target), target)
+    : itemRecurrence(index, target);
+  if (state.forcedBy !== undefined) throw new Error("Recurring is inherited from All recurring.");
   if ("recurring" in target) {
     const notes = index.data.notes.map((n) => n.id === target.id ? { ...n, recurring } : n);
     return indexLibrary({ ...index.data, notes });
   }
   const { data } = ensureFolder(index, target);
-  if (!modeFor(index, target, "Priority")) {
+  if (!state.available) {
     throw new Error(
       "Only folders with their own Uniform or Recursive Branch can change Recurring.",
     );
@@ -143,9 +150,10 @@ export function editFolder(index: Index, folder: Folder, edit: FolderEdit) {
   const m = updated.metadata ?? newFolderMetadata(index, updated);
   const title = edit.itemTitle?.trim();
   const mode = title === undefined ? folderTitleMode(index, current) : title ? "custom" : "name";
+  const state = recurrenceAt(index, edit.parentId, m.recurring, current);
   const details = editNote(m, m.title, {
     ...edit,
-    recurring: modeFor(index, current, "Priority") ? edit.recurring : m.recurring,
+    recurring: state.available && state.forcedBy === undefined ? edit.recurring : m.recurring,
   });
   const metadata = withFolderTitle(updated, details, mode, title);
   return indexLibrary({
@@ -224,7 +232,7 @@ function removeItems(
       const recurring = field === "Priority" && info.fields[field].time_dependent !== false &&
         (active ? rating.sourceRecurring : fit?.freshness_independent === false);
       const shared = active
-        ? (rating.shareDecay ? index.folders.get(rating.tournament!)!.name : "")
+        ? rating.decayGroup?.name ?? ""
         : fit?.shared_freshness_tournament ?? "";
       retired.push({ field, nid, folder: folder.name, recurring, shared: recurring ? shared : "" });
     }

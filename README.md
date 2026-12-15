@@ -167,13 +167,13 @@ The touch log matches each event by Note ID and millisecond time. Earlier review
 
 ## Recurring cards and folders
 
-The green **∞** follows the item’s own **Recurring** switch, unless **All recurring** applies to its entry in a tournament. Folders with **Branch** set to **False** or shown as **N/A** have no marker. The symbol appears only on screen, so saved titles, search and CSV exports stay unchanged.
+The green **∞** marks items that are recurring, including those covered by a folder’s **All recurring** setting. Folders with **Branch** set to **False** or shown as **N/A** have no marker. The symbol appears only on screen, so saved titles, search and CSV exports stay unchanged.
 
-A **Uniform** folder shares its Priority score with its contents. Each card and subfolder keeps its own recurrence. For example, a recurring link inbox can contain one-off links. The folder’s touch history determines its shared score. Touching a link records a touch on that link alone.
+A **Uniform** folder shares its Priority score with its contents. Its own **Recurring** switch controls the shared score. For example, a recurring link inbox can contain one-off links. Turn on **All recurring** inside the inbox to make the links recurring too. The folder’s touch history determines its shared score. Touching a link records a touch on that link alone.
 
 Use the **Recurring** switch in card details or beside the folder title in **Tree**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
 
-The switch shows the individual preference. If **All recurring** is active for the tournament, everyone in it stays recurring until that option is turned off. You can still change each participant’s saved preference. A folder’s own **Recurring** switch applies to its entry in the parent tournament. **All recurring** controls the participants inside the folder.
+When an item inherits **All recurring**, its **Recurring** switch is on, greyed out and labelled with the source folder. The editor updates the label when you choose a new parent. When the rule stops applying, the item’s own saved choice returns.
 
 ## Folder metadata
 
@@ -201,14 +201,18 @@ Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mi
 
 When an ancestor shares Frog, Capacity or Mint, the corresponding setting shows **N/A** with the inherited score and the name of the folder providing it. Only that folder can change the setting. The child's saved preference takes effect again if the ancestor stops sharing or the child moves outside that branch.
 
-Under **Uniform**, subfolders show **Branch** as **N/A**. Their own Recurring and tournament switches are hidden. Contract draws all eligible cards in the Uniform folder together, even across nested subfolders. Under **Recursive**, subfolders can choose their own Branch.
+Under **Uniform**, subfolders show **Branch** as **N/A** and hide their own **Recurring** switch. Contract draws all eligible cards in the Uniform folder together, even across nested subfolders. Under **Recursive**, subfolders can choose their own Branch.
 
 **Overall** identifies the top tournament in Rate and tournament tables. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
 
-**Recursive** folders offer two extra switches. Switching away from Recursive hides and disables them. Their settings return when the tournament runs again.
+Every folder offers two switches for its contents. Neither changes the folder’s own entry.
 
-- **All recurring** treats every participant in this Priority tournament as recurring, including any subfolder competing as one entry. A nested tournament controls its own participants. Turning this off restores each participant's individual choice.
-- **Share decay** gives recurring participants a common decay shape while preserving their individual total weights. It has no effect on constant participants. Without saved settings, xado previews this option using any existing fitted curves.
+- **All recurring** makes the entries inside the folder recurring.
+- **Share decay** gives recurring entries a common decay shape while preserving their individual total weights. It has no effect on constant entries. Without saved settings, xado previews this option using any existing fitted curves.
+
+With **Branch** set to **False**, these settings apply within the current tournament to the folder’s contents, including entries in nested folders with **Branch** set to **False**. Sibling folders can share decay independently. If two nested folders enable the same setting, the outer folder supplies it until you turn it off or leave its scope.
+
+A **Recursive** or **Uniform** subfolder participates as one entry in that group. Its contents follow its own settings. **Recursive** applies both switches in its separate tournament. Inside **Uniform**, **All recurring** applies to the cards and **Share decay** takes effect once the cards have separate Priority scores.
 
 Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. In a library with saved settings, changing a switch refits the affected field. Moving, adding or deleting a card refits all fields. Sources with no fit appear as **Unrated**. Use **Refit all fields** in Rate to rebuild the models.
 

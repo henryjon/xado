@@ -6,9 +6,22 @@ import {
   updateParameters,
   writeLocal,
 } from "../dist/storage.js";
-import { modeFor, resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
-import { planFolderDeletion, setLive, setRecurring } from "../dist/editor.js";
-import { cardTournament, problem, ratingPool } from "../dist/competitions.js";
+import {
+  itemRecurrence,
+  modeFor,
+  resolveParameter,
+  startsPriorityTournament,
+} from "../dist/parameters.js";
+import {
+  deleteCard,
+  editCard,
+  editFolder,
+  planFolderDeletion,
+  setLive,
+  setRecurring,
+} from "../dist/editor.js";
+import { applyFit, cardTournament, problem, ratingPool } from "../dist/competitions.js";
+import { runFit } from "../dist/fitting.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
@@ -171,13 +184,16 @@ Deno.test("only the folder providing a shared field can change it, including aft
   }
   const uniform = set(base, 2, { branch: "one" });
   assert.equal(modeFor(uniform, uniform.folders.get(3), "Priority"), null);
-  for (const change of [{ branch: false }, { allRecurring: false }, { shareDecay: false }]) {
-    assert.throws(() => set(uniform, 3, change), /Priority is inherited/);
-  }
-  const independent = set(uniform, 3, { one: { Mint: true } });
+  assert.throws(() => set(uniform, 3, { branch: false }), /Priority is inherited/);
+  const independent = set(uniform, 3, {
+    allRecurring: false,
+    shareDecay: false,
+    one: { Mint: true },
+  });
   assert.equal(modeFor(independent, independent.folders.get(3), "Mint"), "one");
   const released = set(independent, 2, { branch: "recursive" });
   assert.equal(modeFor(released, released.folders.get(3), "Priority"), "recursive");
+  assert.equal(card(released, 2, "Priority").sourceRecurring, false);
 });
 
 Deno.test("Recursive enters the parent, Uniform shares a single source and False flattens the folder", () => {
@@ -189,7 +205,7 @@ Deno.test("Recursive enters the parent, Uniform shares a single source and False
   assert.ok(card(original, 1, "Priority").fit);
   assert.equal(resolveParameter(original, original.folders.get(3), "Priority").tournament, 2);
   assert.equal(card(original, 2, "Priority").tournament, 3);
-  assert.ok(original.layouts.get("Priority").sharedFreshness.has(3));
+  assert.equal(card(original, 2, "Priority").decayGroup.id, 3);
   const one = set(original, 2, { branch: "one" });
   assert.equal(startsPriorityTournament(one, 2), false);
   assert.equal(startsPriorityTournament(one, 3), false);
@@ -208,13 +224,14 @@ Deno.test("Recursive enters the parent, Uniform shares a single source and False
   assert.deepEqual(off.folders.get(3).metadata.tags, []);
   assert.equal(off.folders.get(3).parameters.allRecurring, true);
   assert.equal(off.folders.get(3).parameters.shareDecay, true);
-  assert.equal(off.layouts.get("Priority").allRecurring.has(3), false);
-  assert.equal(off.layouts.get("Priority").sharedFreshness.has(3), false);
+  assert.equal(card(off, 2, "Priority").sourceRecurring, true);
+  assert.equal(card(off, 2, "Priority").decayGroup.id, 3);
+  assert.equal(card(off, 1, "Priority").sourceRecurring, false);
   assert.equal(startsPriorityTournament(off, 3), false);
   assert.equal(card(off, 2, "Priority").tournament, 1);
   const restored = set(set(off, 3, { branch: "recursive" }), 2, { branch: "recursive" });
   assert.deepEqual(restored.data, original.data);
-  assert.ok(restored.layouts.get("Priority").sharedFreshness.has(3));
+  assert.equal(card(restored, 2, "Priority").decayGroup.id, 3);
 });
 
 Deno.test("one folder edit survives offline restart, backup restore and encrypted device sync", async () => {
@@ -230,7 +247,10 @@ Deno.test("one folder edit survives offline restart, backup restore and encrypte
       pending: false,
       checked: 0,
     });
-    const changed = set(base, 4, { branch: "recursive", one: { Capacity: true } });
+    const changed = set(set(base, 3, { branch: false }), 4, {
+      branch: "recursive",
+      one: { Capacity: true },
+    });
     await writeLocal(db, initial, changed, { ...initial.link, pending: true });
     await assert.rejects(writeLocal(db, initial, base, initial.link), /Library changed/);
     const cold = await loadLocal(db);
@@ -245,6 +265,9 @@ Deno.test("one folder edit survives offline restart, backup restore and encrypte
     const phone = await syncOnce(null, initial.link, undefined, host.fetch);
     assert.deepEqual(phone.library.data, changed.data);
     assert.ok(phone.library.folders.get(4).parameters.one.Capacity);
+    assert.equal(card(phone.library, 2, "Priority").decayGroup.id, 3);
+    assert.equal(card(phone.library, 2, "Priority").tournament, 2);
+    assert.equal(phone.library.notes.get(2).recurring, false);
   } finally {
     delete globalThis.indexedDB;
   }
@@ -308,9 +331,11 @@ Deno.test("recurrence and decay switches are independent and stop at tournament 
   const shared = set(parent, 3, { branch: false });
   assert.equal(card(shared, 2, "Priority").sourceRecurring, true);
   assert.equal(card(shared, 2, "Priority").shareDecay, true);
+  assert.equal(card(shared, 2, "Priority").decayGroup.id, 2);
   assert.equal(shared.notes.get(2).recurring, false);
   const nested = set(shared, 3, { branch: "recursive", allRecurring: false });
   assert.equal(resolveParameter(nested, nested.folders.get(3), "Priority").sourceRecurring, true);
+  assert.equal(resolveParameter(nested, nested.folders.get(3), "Priority").decayGroup.id, 2);
   assert.equal(card(nested, 2, "Priority").sourceRecurring, false);
   assert.equal(card(nested, 2, "Priority").shareDecay, false);
   const independent = set(nested, 3, { allRecurring: true, shareDecay: false });
@@ -320,9 +345,98 @@ Deno.test("recurrence and decay switches are independent and stop at tournament 
   assert.throws(() => set(nested, 2, { shareDecay: 1 }));
 });
 
+Deno.test("flat siblings have independent decay groups in the same Priority tournament", () => {
+  const data = folders().data;
+  const sibling = fixtureFolder(5, 1, "xado::Other");
+  sibling.parameters.one = { Frog: false, Mint: false, Capacity: false };
+  sibling.parameters.shareDecay = true;
+  data.folders.push(sibling);
+  for (const id of [3, 4, 5]) {
+    const note = structuredClone(data.notes[1]);
+    note.id = id;
+    note.schedules[0].folderId = 5;
+    note.recurring = id !== 5;
+    data.notes.push(note);
+    data.info.count++;
+  }
+  for (const nid of [2, 3, 4]) {
+    const fit = structuredClone(data.states[0]);
+    fit.nid = nid;
+    fit.id = "Priority/" + nid;
+    fit.state.decay_weights_mean = nid === 2 ? [0, 1, 0, 0, 0] : [0, 0, 1, 0, 0];
+    data.states.push(fit);
+  }
+  const parent = set(indexLibrary(data), 2, {
+    branch: false,
+    allRecurring: true,
+    shareDecay: true,
+  });
+  const index = set(parent, 3, { branch: false, allRecurring: false, shareDecay: false });
+  const weights = (id) => card(index, id, "Priority").fit.state.decay_weights_mean;
+  for (const id of [1, 2]) assert.deepEqual(weights(id), [.5, .5, 0, 0, 0]);
+  for (const id of [3, 4]) assert.deepEqual(weights(id), [0, 0, 1, 0, 0]);
+  const input = problem(index, "Priority");
+  assert.deepEqual(input.players.map((p) => [p.nid, p.tournament, p.recurring, p.shared]), [
+    [1, "xado", true, "xado::Child"],
+    [2, "xado", true, "xado::Child"],
+    [3, "xado", true, "xado::Other"],
+    [4, "xado", true, "xado::Other"],
+    [5, "xado", false, ""],
+  ]);
+  const result = runFit({ field: "Priority", input, ask: false, exclude: [] });
+  assert.equal(result.summaries.length, 1);
+  assert.equal(result.summaries[0].parameters, 1 + 1 + 4 + 2 * 4);
+  const saved = applyFit(index, result);
+  assert.equal(saved.fits.get("Priority/2").state.shared_freshness_tournament, "xado::Child");
+  assert.equal(saved.fits.get("Priority/3").state.shared_freshness_tournament, "xado::Other");
+  const removed = deleteCard(saved, 2);
+  const renamed = editFolder(removed, removed.folders.get(2), {
+    parentId: 1,
+    name: "Renamed",
+    recurring: false,
+    notes: "",
+    url: "",
+    tags: [],
+  });
+  assert.equal(renamed.fits.get("Priority/1").state.shared_freshness_tournament, "xado::Renamed");
+  assert.equal(
+    problem(renamed, "Priority").players.find((p) => p.nid === 2).shared,
+    "xado::Renamed",
+  );
+});
+
+Deno.test("Uniform applies All recurring only to contents and keeps its Priority independent", () => {
+  const index = set(folders(), 2, { branch: "one", allRecurring: true, shareDecay: true });
+  const folder = index.folders.get(2);
+  assert.equal(itemRecurrence(index, folder).forcedBy, undefined);
+  assert.equal(itemRecurrence(index, folder).recurring, false);
+  for (const id of [1, 2]) {
+    const note = index.notes.get(id);
+    const state = itemRecurrence(index, index.folders.get(note.schedules[0].folderId), note);
+    assert.equal(state.forcedBy, 2);
+    assert.equal(state.recurring, true);
+    assert.equal(state.affectsPriority, false);
+    assert.throws(() => setRecurring(index, note, false), /inherited/);
+    const priority = card(index, id, "Priority");
+    assert.equal(priority.source.id, 10);
+    assert.equal(priority.sourceRecurring, false);
+    assert.equal(priority.decayGroup, undefined);
+  }
+  const own = setRecurring(index, folder, true);
+  assert.equal(card(own, 1, "Priority").sourceRecurring, true);
+  assert.equal(card(own, 1, "Priority").decayGroup, undefined);
+  const nested = set(own, 2, { allRecurring: false });
+  assert.equal(itemRecurrence(nested, folder, nested.notes.get(1)).recurring, false);
+  assert.equal(itemRecurrence(nested, nested.folders.get(3), nested.notes.get(2)).forcedBy, 3);
+});
+
 Deno.test("sharing decay only pools recurring shapes while preserving individual totals and raw fits", () => {
   const data = folders().data;
-  data.folders[2].parameters.branch = false;
+  Object.assign(data.folders[2].parameters, {
+    branch: false,
+    allRecurring: false,
+    shareDecay: false,
+  });
   data.notes[0].recurring = true;
   data.states.push({ ...structuredClone(data.states[0]), nid: 2, id: "Priority/2" });
   const second = data.states[1].state;
@@ -350,8 +464,7 @@ Deno.test("sharing decay only pools recurring shapes while preserving individual
 
 Deno.test("Recurring switches preserve individual choices and original metadata under All recurring", () => {
   const base = folders();
-  const forced = set(base, 2, { allRecurring: true });
-  const cardOn = setRecurring(forced, forced.notes.get(1), true);
+  const cardOn = setRecurring(base, base.notes.get(1), true);
   const both = setRecurring(cardOn, cardOn.folders.get(3), true);
   assert.deepEqual(both.notes.get(1), { ...base.notes.get(1), recurring: true });
   assert.deepEqual(both.folders.get(3).metadata, {
@@ -361,17 +474,34 @@ Deno.test("Recurring switches preserve individual choices and original metadata 
   assert.equal(base.notes.get(1).recurring, false);
   assert.equal(base.folders.get(3).metadata.recurring, false);
   assert.deepEqual(both.notes.get(1).schedules, base.notes.get(1).schedules);
-  const cardOff = setRecurring(both, both.notes.get(1), false);
+  const forced = set(both, 2, { allRecurring: true });
+  assert.throws(() => setRecurring(forced, forced.notes.get(1), false), /inherited/);
+  assert.throws(() => setRecurring(forced, forced.folders.get(3), false), /inherited/);
+  const details = { notes: "Updated", tags: [], url: "", recurring: false };
+  const updated = editFolder(forced, forced.folders.get(3), {
+    ...details,
+    name: "Inside",
+    parentId: 2,
+  });
+  assert.equal(updated.folders.get(3).metadata.recurring, true);
+  const edited = editCard(updated, 1, { ...details, title: "Test", folder: 2 });
+  assert.equal(edited.notes.get(1).recurring, true);
+  const cardOff = set(base, 2, { allRecurring: true });
+  assert.throws(() => setRecurring(cardOff, cardOff.notes.get(1), true), /inherited/);
   assert.equal(cardOff.notes.get(1).recurring, false);
   assert.equal(card(cardOff, 1, "Priority").sourceRecurring, true);
-  const independent = set(cardOff, 2, { allRecurring: false });
-  assert.equal(card(independent, 1, "Priority").sourceRecurring, false);
+  const independent = set(forced, 2, { allRecurring: false });
+  assert.equal(card(independent, 1, "Priority").sourceRecurring, true);
+  const restored = set(cardOff, 2, { allRecurring: false });
+  assert.equal(card(restored, 1, "Priority").sourceRecurring, false);
   assert.equal(
     resolveParameter(independent, independent.folders.get(3), "Priority").sourceRecurring,
     true,
   );
   assert.throws(() => setRecurring(independent, independent.folders.get(4), true), /Branch/);
-  const uniform = set(independent, 4, { branch: "one" });
+  const inside = set(independent, 4, { branch: "one" });
+  assert.throws(() => setRecurring(inside, inside.folders.get(4), true), /inherited/);
+  const uniform = set(inside, 3, { allRecurring: false });
   const withMetadata = setRecurring(uniform, uniform.folders.get(4), true);
   assert.equal(withMetadata.folders.get(4).metadata.recurring, true);
   assert.deepEqual(withMetadata.folders.get(4).parameters, uniform.folders.get(4).parameters);
