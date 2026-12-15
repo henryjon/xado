@@ -1,8 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 72" width="80" height="72">
-  <defs><linearGradient id="card" x2="0.2" y2="1">
-    <stop stop-color="#b28bfc"/><stop offset="1" stop-color="#7141d6"/>
+  <defs><linearGradient id="board" x2=".3" y2="1">
+    <stop stop-color="#aa89f9"/><stop offset="1" stop-color="#6943d1"/>
   </linearGradient></defs>
-  <rect x="4" y="7" width="36" height="50" rx="7" fill="#ab8cf2" transform="rotate(-7 22 32)"/>
-  <rect x="40" y="14" width="36" height="50" rx="7" fill="url(#card)" stroke="#f6f3ff" stroke-width="2" transform="rotate(7 58 39)"/>
-  <path d="M16 27h43l-8-8m13 26H21l8 8" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <rect x="10" y="6" width="60" height="63" rx="10" fill="url(#board)"/>
+  <rect x="16" y="12" width="48" height="51" rx="5" fill="#faf8ff"/>
+  <rect x="26" y="2" width="28" height="15" rx="6" fill="#5131ad"/>
+  <path d="M35 9h10" stroke="#e6dcff" stroke-width="4" stroke-linecap="round"/>
+  <path d="M40 23v34" stroke="#e0d5ff" stroke-width="3"/>
+  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="m22 27 4 4 8-9m12 18 4 4 8-9M22 53l4 4 8-9" stroke="#7043d6" stroke-width="4"/>
+    <path d="M48 27h8M24 40h8m16 13h8" stroke="#c6b6f8" stroke-width="4"/>
+  </g>
 </svg>

@@ -25,7 +25,7 @@ import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { activeLockouts, cardScore } from "./contract.ts";
-import { competitionsView } from "./competitions-ui.ts";
+import { competitionsView, rateShortcut } from "./competitions-ui.ts";
 import { statisticsPage } from "./statistics.ts";
 
 const dialog = document.querySelector("dialog")!;
@@ -503,6 +503,9 @@ const menus = [
 ];
 const workflows = ["#contract", "#competitions", "#tables", "#statistics", ...settingsSections];
 let view: { route: string; id: string; render: (index: Index) => void } | undefined;
+document.addEventListener("keydown", (event) => {
+  if (view?.route === "#competitions") rateShortcut(work, event);
+});
 function showWorkspace(route: string, index: Index) {
   if (view?.route !== route || view.id !== index.data.info.id) {
     const root = node("div");

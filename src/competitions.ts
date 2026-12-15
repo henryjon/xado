@@ -46,10 +46,14 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
     });
   }
   for (const note of index.data.notes) {
+    if (note.live) continue;
     const folder = home(index, note);
     if (layout.tournamentForCards.has(folder.id)) active(note.id, folder.id, false);
   }
   for (const folderId of layout.tournamentForFolder.keys()) {
+    // A shared entry is still needed if even one descendant is not Live.
+    const node = index.tree.byId.get(folderId)!;
+    if (node.total && node.liveCount === node.total) continue;
     const meta = index.folders.get(folderId)?.metadata;
     if (meta) active(meta.id, folderId, true);
   }

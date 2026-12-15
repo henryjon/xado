@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { competitionsView } from "../dist/competitions-ui.js";
+import { competitionsView, rateShortcut } from "../dist/competitions-ui.js";
 import { renderActivity } from "../dist/activity.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { cardActions, edit, renderCardLockouts } from "../dist/edit-ui.js";
@@ -710,6 +710,67 @@ Deno.test("Rate accepts the whole card or the central Draw button and keeps Edit
   }
 });
 
+Deno.test("Rate shortcuts submit the visible choice once and leave dialogs and other controls alone", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    querySelector: (selector) => selector === "dialog[open]" && dialog.open ? dialog : null,
+  };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.notes.push({ ...data.notes[1], id: 3 });
+    data.info.count = 3;
+    data.info.ratingsPerRound = 3;
+    const { root, find, saved } = await startRate(data);
+    let pending;
+    root.querySelector = (selector) =>
+      root.all.find((el) =>
+        el.tag === "button" && el["aria-keyshortcuts"] &&
+        selector === `button[aria-keyshortcuts="${el["aria-keyshortcuts"]}"]`
+      );
+    const press = (key, options = {}) => {
+      let prevented = false;
+      rateShortcut(root, { key, preventDefault: () => prevented = true, ...options });
+      return prevented;
+    };
+    dialog.open = true;
+    assert.ok(!press("a") && !press(" "));
+    dialog.open = false;
+    document.activeElement = { closest: (selector) => selector.includes("textarea") };
+    assert.ok(!press("b"));
+    document.activeElement = { closest: (selector) => selector.includes("summary") };
+    assert.ok(!press(" "));
+    document.activeElement = null;
+    for (const flag of ["metaKey", "ctrlKey", "altKey", "isComposing", "defaultPrevented"]) {
+      assert.ok(!press("a", { [flag]: true }));
+    }
+    assert.ok(!press("x"));
+    for (const [key, outcome] of [["a", "first"], ["b", "second"], [" ", "draw"]]) {
+      const [left, draw, right] = root.all.find((el) =>
+        el.className === "choices rate-choices"
+      ).children;
+      for (const vote of [left.children[0], draw, right.children[0]]) {
+        vote.click = () => pending = vote.onclick();
+      }
+      pending = undefined;
+      press(key, { repeat: true });
+      assert.equal(pending, undefined);
+      assert.ok(press(key));
+      assert.ok(!press("b")); // The worker is still saving the answer.
+      await pending;
+      assert.equal(saved.at(-1).data.comparisons.at(-1).outcome, outcome);
+    }
+    assert.equal(saved.length, 3);
+    assert.ok(find("Round complete."));
+    assert.ok(!press("a") && !press(" "));
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("Contract lists recent touches in a table, newest first, before and after a draw", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -963,7 +1024,7 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
     const before = structuredClone(index.data);
     const routes = [];
     const saves = [];
-    const render = contractView(root, {
+    const actions = {
       save: (from, change) => {
         assert.equal(from, index);
         const next = change();
@@ -971,9 +1032,9 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
         return next;
       },
       go: (path) => routes.push(path),
-    });
+    };
     for (const [side, letter] of ["A", "B"].entries()) {
-      render(index);
+      contractView(root, actions)(index);
       assert.equal(root.children[1].children[0].textContent, "Live cards · 0");
       await find("Strong priority").onclick();
       assert.ok(!find("Live cards · 0"));
@@ -1012,11 +1073,9 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       await find("Strong priority").onclick();
       assert.ok(!find("Live cards · 1"));
       const choices = root.all.find((el) => el.className === "choices");
-      const same = choices.children.find((box) => box.all.some((el) => el.textContent === title));
-      await same.all.find((el) => el.textContent === "Set live").onclick();
-      assert.ok(find("Card is live"));
+      assert.equal(choices.children.length, 1);
+      assert.ok(!choices.all.some((el) => el.textContent === title));
       assert.equal(saves.length, side + 1);
-      await find("New contract").onclick();
     }
   } finally {
     globalThis.document = previous;
@@ -1046,12 +1105,13 @@ Deno.test("Live cards count only eligible items and collapse on starting a new c
     const find = (text) => root.all.find((el) => el.textContent === text);
     await find("Strong priority").onclick();
     assert.ok(!find("Live cards · 1"));
-    await find("Set live").onclick();
-    await find("New contract").onclick();
+    assert.ok(!find("Set live") && !find("Choose A"));
+    assert.ok(root.all.some((el) => el.textContent?.startsWith("No eligible cards.")));
+    contractView(root, {})(indexLibrary(data));
     assert.ok(find("Live cards · 1"));
     assert.ok(!root.children[1].open);
     data.info.lockouts.push({ kind: "note", id: 1, until: Date.now() + 60000 });
-    render(indexLibrary(data));
+    contractView(root, {})(indexLibrary(data));
     assert.equal(root.children[1].children[0].textContent, "Live cards · 0");
   } finally {
     globalThis.document = previous;

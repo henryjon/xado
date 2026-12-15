@@ -1,9 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 72">
-  <defs><linearGradient id="cup" x2=".3" y2="1">
-    <stop stop-color="#ffcd61"/><stop offset="1" stop-color="#ee8015"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 72" width="80" height="72">
+  <defs><linearGradient id="card" x2="0.2" y2="1">
+    <stop stop-color="#b28bfc"/><stop offset="1" stop-color="#7141d6"/>
   </linearGradient></defs>
-  <path d="M23 13H6q1 24 21 24M57 13h17q-1 24-21 24M40 40v19" fill="none" stroke="#e68c25" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M17 9q0-4 4-4h38q4 0 4 4 0 40-23 40T17 9" fill="url(#cup)"/>
-  <path d="m40 11 4 8 9 1-7 7 2 9-8-4-8 4 2-9-7-7 9-1Z" fill="#fff9dd"/>
-  <rect x="22" y="56" width="36" height="11" rx="4" fill="#4466c7"/>
+  <rect x="4" y="7" width="36" height="50" rx="7" fill="#ab8cf2" transform="rotate(-7 22 32)"/>
+  <rect x="40" y="14" width="36" height="50" rx="7" fill="url(#card)" stroke="#f6f3ff" stroke-width="2" transform="rotate(7 58 39)"/>
+  <path d="M16 27h43l-8-8m13 26H21l8 8" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 </svg>

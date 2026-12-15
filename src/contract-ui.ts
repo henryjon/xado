@@ -167,16 +167,14 @@ function folderCell(index: Index, item: Item) {
   return folder;
 }
 
-function liveCards(index: Index, draw: Distribution, actions: Actions) {
-  // Contract leaves already exclude locked cards and whole locked subtrees.
-  const live = draw.leaves.filter(({ item }) => item.note.live);
+function liveCards(index: Index, live: Item[], actions: Actions) {
   const section = details("Live cards · " + live.length);
   if (!live.length) {
     section.append(node("p", "No eligible live cards.", "sub"));
     return section;
   }
   const { wrap, body } = cardTable("Live cards", "live-cards", ["Title", "Folder"]);
-  for (const { item } of live) {
+  for (const item of live) {
     const { note } = item;
     const link = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
     const row = node("tr"), title = node("td");
@@ -272,7 +270,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
     if (!preset) {
       selected = "";
       offered = [];
-      livePanel = liveCards(index, currentDraw, actions);
+      livePanel = liveCards(index, currentDraw.live, actions);
       livePanel.open = liveOpen;
       root.append(livePanel);
     }
@@ -371,12 +369,13 @@ export function contractView(root: HTMLElement, actions: Actions) {
             const copying = url && navigator.clipboard
               ? navigator.clipboard.writeText(url).then(() => true, () => false)
               : false;
-            const next = action === "live" && note.live
-              ? index
-              : await actions.save(index, () =>
+            const next = await actions.save(
+              index,
+              () =>
                 action === "touch"
                   ? touch(index, note.id, undefined, score)
-                  : setLive(index, note.id, true));
+                  : setLive(index, note.id, true),
+            );
             completed = {
               nid: note.id,
               title: note.title,
@@ -413,7 +412,10 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
       if (!items.length) {
         root.append(
-          node("p", "No eligible cards. Check requirements, lockouts and preset limits."),
+          node(
+            "p",
+            "No eligible cards. Check Live cards, requirements, lockouts and preset limits.",
+          ),
         );
       }
       root.append(pair);

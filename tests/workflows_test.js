@@ -137,7 +137,7 @@ Deno.test("a card touch syncs its freshly calculated Score and clears Live after
     const phone = await syncOnce(null, { ...start, pending: false }, undefined, host.fetch);
     assert.deepEqual(phone.library.data, updated.data);
     const expected = cardScore(phone.library, phone.library.notes.get(2));
-    assert.ok(expected < 1);
+    assert.equal(expected, 1); // Only one card remains in the baseline.
     const touched = touch(phone.library, 2);
     await syncOnce(touched, { ...phone.link, pending: true }, undefined, host.fetch);
     const received = await syncOnce(reopened, mac.link, undefined, host.fetch);
@@ -150,15 +150,27 @@ Deno.test("a card touch syncs its freshly calculated Score and clears Live after
   }
 });
 
-Deno.test("manual touches use current Priority before updating the card, independently of Live", () => {
+Deno.test("manual touches score a Live card against the other cards before clearing Live", () => {
   const data = fixture();
   data.info.scoreEntropy = .7;
+  data.notes.push({ ...data.notes[1], id: 3 });
+  data.info.count = 3;
+  data.states.push({
+    id: "Priority/3",
+    nid: 3,
+    field: "Priority",
+    state: { baseline_mean: .25, freshness_independent: true },
+  });
   data.notes[0].recurring = true;
   data.states[0].state.baseline_mean = .5;
   data.notes[0].live = true;
   data.notes[0].score = 99;
   const index = readBackup(JSON.stringify(data));
   const before = cardScore(index, index.notes.get(1));
+  const baseline = distribution(prepare(index), { ...preset, entropy: .7 }, filters());
+  assert.deepEqual(baseline.leaves.map((leaf) => leaf.item.note.id), [2, 3]);
+  const reference = .25 * Math.exp(baseline.leaves[1].log);
+  close(before, Math.exp(baseline.beta * (.5 - reference)));
   assert.ok(before > 1 && before < 99);
   const touched = touch(index, 1);
   assert.equal(touched.data.touches.at(-1).score, before);
@@ -352,7 +364,7 @@ Deno.test("the recursive draw uses only root Priority and removes just the rejec
   assert.deepEqual(siblings.scores, [1, 1]);
 });
 
-Deno.test("the Score baseline excludes only lockouts and ignores limits and requirements", () => {
+Deno.test("the Score baseline applies lockouts and ignores limits and requirements", () => {
   const index = editCard(configured(), undefined, edit);
   const direct = index.data.notes.at(-1).id;
   const now = Date.now();
@@ -421,6 +433,34 @@ Deno.test("edits and scoped lockouts control eligibility without losing original
   assert.equal(count(i, now), 1);
   i = lock(i, { kind: "folder", id: 1, until });
   assert.equal(count(i, now), 0);
+});
+
+Deno.test("Live cards leave Rate and Contract before fitting and return after a manual touch", () => {
+  const field = "Priority";
+  const rate = (index, event) =>
+    runFit({ field, input: problem(index, field, event), exclude: [], ask: true });
+  const initial = configured();
+  const event = answer(initial, field, rate(initial).question, "first");
+  const rated = applyFit(initial, rate(initial, event), event);
+  const live = setLive(rated, 1, true);
+  const result = rate(live);
+  assert.equal(result.count, 1);
+  assert.deepEqual(result.summaries, []);
+  assert.equal(result.question, null);
+  assert.deepEqual(result.fits.map((fit) => fit.nid), [2]);
+  const updated = applyFit(live, result);
+  assert.deepEqual(updated.data.comparisons, [event]);
+  assert.deepEqual(updated.fits.get("Priority/1"), rated.fits.get("Priority/1"));
+  const draw = offer(prepare(updated), preset, filters(), [1, 2]);
+  assert.deepEqual(draw.items.map((item) => item.note.id), [2]);
+  assert.equal(draw.base.beta, 0);
+  assert.deepEqual(draw.scores, [1]);
+  const allLive = setLive(updated, 2, true);
+  assert.deepEqual(offer(prepare(allLive), preset, filters()).items, []);
+  assert.equal(cardScore(allLive, allLive.notes.get(1)), 1);
+  const touched = touch(updated, 1);
+  assert.ok(rate(touched).question);
+  assert.equal(offer(prepare(touched), preset, filters()).items.length, 2);
 });
 
 Deno.test("each within-tournament answer refits scores and uncertainty in the offline worker", async () => {

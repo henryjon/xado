@@ -17,7 +17,7 @@ Tap a card to see its fields, folder, tags, Note ID and fitted continuous parame
 
 Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
 
-Every card shows its current **Score**. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses all unlocked cards and the entropy target in **Settings → Parameters → Score**.
+Every card shows its current **Score**. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
 **Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Backdate** on the card page uses that same calculation at the time of recording, with the earlier timestamp you requested. Future Priority changes leave recorded Scores intact.
 
@@ -61,7 +61,7 @@ Settings are part of your library. Changes work offline and sync with linked dev
 
 **Live cards** shows the number of eligible live cards at the top of the preset list. Expand the table to see titles and folder paths. Tap a title to open the card. Locking a card or a parent folder hides it from the list and count while leaving **Live** on. It returns when eligible again. The list disappears when you choose a preset. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
-Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the folder hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
+Choose a preset to draw up to two distinct cards. Each row gives the eligible count, beta and achieved entropy. Live cards are already chosen, so xado excludes them before computing probabilities. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the folder hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 
 Each choice shows the **Score** that Contract will record if you choose it. A Score of 1 matches the baseline. Higher values mean a higher expected root Priority, and lower values mean a lower expected root Priority.
 
@@ -69,7 +69,7 @@ Each choice shows the **Score** that Contract will record if you choose it. A Sc
 
 Both draws compute card probabilities recursively. In both expectations, each card contributes its probability times the Priority of its entry in the root tournament. Every card beneath a root branch uses that branch’s Priority. A card competing directly at the root uses its own Priority.
 
-- The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** using every unlocked card. Card and folder lockouts apply. Requirements and other limits are ignored.
+- The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** after excluding Live cards and applying card and folder lockouts. Requirements and other limits are ignored. When you touch a Live card manually, xado scores it against this baseline before turning Live off. With fewer than two cards in the baseline, the Score is 1.
 - The actual distribution uses the chosen preset, requirements and limits. Choosing A removes B’s probability and scales all remaining probabilities proportionally. Choosing B removes A in the same way. Siblings of the removed card remain eligible. The calculation keeps the original filtered draw’s β fixed. With a single choice there is nothing to remove.
 - **Choose A**, **Choose B** and **Backdate** in Contract record the current draw’s Score at full precision. They leave the Live switch unchanged.
 
@@ -86,9 +86,11 @@ Both draws compute card probabilities recursively. In both expectations, each ca
 
 Open **Rate** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
 
+Live cards sit out every Rate tournament. A folder also sits out when all its cards, including those in subfolders, are Live. Previous comparisons still inform the model. Turning Live off or touching a card on its page makes it eligible again.
+
 The score is total parameter variance divided by `n^power`, where `n` is the number of fitted parameters used by the tournament. The count includes the field's draw parameter, independent baseline and decay parameters, and each shared shape or folder pool once. The exponent starts at 1 on 3 November 2026 and decreases by 0.005 per local calendar day until it reaches zero. Higher scores mean more uncertainty. Opening the list orders the tournaments offline without changing your library.
 
-Tap either card to answer the field’s question, or tap **Draw** between them for a tie. **Edit** opens that item without recording a vote. Assume the hypothetical touch ages displayed for recurring participants. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
+Tap either card to answer the field’s question, or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. Assume the hypothetical touch ages displayed for recurring participants. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
 
 After every answer a local worker refits the full field using its comparison history. End the session to see the new tournament order. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters**. Tap **Continue** for another round or **End session** to see the tournament list.
 

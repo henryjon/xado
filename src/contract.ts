@@ -75,7 +75,7 @@ export function prepare(index: Index, now = Date.now()) {
     if (node.parent) {
       if (folder.metadata) add(folder, folder.metadata, true);
       // The tree is indexed parent first. Resolve the outermost branch before
-      // applying lockouts so a locked card can still be scored on its page.
+      // filtering so locked and Live cards can still be scored on their pages.
       const branch = rootBranches.get(node.parent.id) ??
         (folder.parameters.branch && folders.get(folder.id));
       if (branch) rootBranches.set(node.id, branch);
@@ -208,7 +208,7 @@ function priorityDistribution(
   excluded?: ReadonlySet<number>,
 ) {
   const { index, items, folders, lockedFolders, lockedCards } = s;
-  const tables: Table[] = [], leaves: Leaf[] = [];
+  const tables: Table[] = [], leaves: Leaf[] = [], live: Item[] = [];
   function walk(node: typeof index.tree.root, parent?: Table) {
     if (lockedFolders.has(node.id)) return;
     const folder = index.folders.get(node.id)!;
@@ -224,6 +224,12 @@ function priorityDistribution(
       if (lockedCards.has(note.id) || excluded?.has(note.id)) continue;
       const item = items.get(note.id)!;
       if (!allows(item)) continue;
+      // Keep the Live panel subject to the same locks and filters, but keep
+      // these cards out of both the draw and the Score baseline before fitting β.
+      if (note.live) {
+        live.push(item);
+        continue;
+      }
       const entry = { item, root: root ?? item, log: 0 };
       t.entries.push(entry);
       leaves.push(entry);
@@ -233,7 +239,7 @@ function priorityDistribution(
   }
   walk(index.tree.root);
   const result = tables.length ? fitBeta(tables[0], tables, target) : { beta: 0, entropy: 0 };
-  return { ...result, leaves, tables };
+  return { ...result, leaves, tables, live };
 }
 export type Distribution = ReturnType<typeof distribution>;
 
@@ -260,7 +266,7 @@ function expectedRootPriority(leaves: Leaf[], rejected?: number) {
 
 function scoreAgainstBaseline(s: Selection) {
   const baseline = priorityDistribution(s, baselineEntropy(s.index));
-  // With no unlocked cards the fitted beta is zero, giving a neutral Score.
+  // An empty baseline has zero beta, giving a neutral Score.
   const reference = baseline.leaves.length ? expectedRootPriority(baseline.leaves) : 0;
   return (expected: number) => {
     const value = Math.exp(baseline.beta * (expected - reference));

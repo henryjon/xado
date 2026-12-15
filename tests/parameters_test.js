@@ -7,7 +7,7 @@ import {
   writeLocal,
 } from "../dist/storage.js";
 import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
-import { planFolderDeletion, setRecurring } from "../dist/editor.js";
+import { planFolderDeletion, setLive, setRecurring } from "../dist/editor.js";
 import { problem } from "../dist/competitions.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
@@ -55,6 +55,25 @@ function folders() {
   data.folders[2].metadata = metadata(20, [], rating(10));
   return indexLibrary(data);
 }
+
+Deno.test("Rate excludes Live cards and only drops a shared folder once all descendants are Live", () => {
+  const active = (index, field) =>
+    problem(index, field).players
+      .filter((player) => player.tournament).map((player) => player.nid);
+  const mixed = setLive(folders(), 2, true);
+  assert.deepEqual(active(mixed, "Priority"), [1, 10]);
+  assert.deepEqual(active(mixed, "Frog"), [10]);
+  assert.deepEqual(active(mixed, "Capacity"), [1]);
+  assert.deepEqual(active(mixed, "Mint"), [1]);
+  const allLive = setLive(mixed, 1, true);
+  for (const field of Object.keys(allLive.data.info.fields)) {
+    assert.deepEqual(active(allLive, field), []);
+  }
+  const revived = setLive(allLive, 2, false);
+  assert.deepEqual(active(revived, "Priority"), [2, 10, 20]);
+  assert.deepEqual(active(revived, "Frog"), [10]);
+  assert.deepEqual(active(revived, "Capacity"), [2]);
+});
 
 function set(index, id, changes) {
   const settings = index.folders.get(id).parameters;

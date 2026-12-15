@@ -18,6 +18,27 @@ import type { Index } from "./storage.ts";
 import { folderLabel, itemTitle, tournamentLabel } from "./tree.ts";
 import { markTitle, node, timestamp } from "./ui.ts";
 
+export function rateShortcut(root: HTMLElement, event: KeyboardEvent) {
+  if (
+    event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey
+  ) {
+    return;
+  }
+  const key = event.key === " " ? "Space" : event.key.toUpperCase();
+  if (key !== "A" && key !== "B" && key !== "Space") return;
+  const focus = document.activeElement;
+  if (
+    document.querySelector("dialog[open]") ||
+    focus?.closest("input, textarea, select, [contenteditable]")
+  ) return;
+  // Keep normal Space activation for controls such as Edit, Skip and details.
+  if (key === "Space" && focus?.closest("button:not([aria-keyshortcuts]), summary, a")) return;
+  const choice = root.querySelector<HTMLButtonElement>(`button[aria-keyshortcuts="${key}"]`);
+  if (!choice) return;
+  event.preventDefault();
+  if (!event.repeat) choice.click();
+}
+
 function outcomes(p: number[], lower: boolean) {
   return ["A", "B", "Draw"].map((label, i) => {
     const v = p[lower && i < 2 ? 1 - i : i];
@@ -371,6 +392,8 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       const letter = side === "first" ? "A" : "B";
       const title = itemTitle(index, note) || "Untitled";
       const card = button("", () => record(index, q, side), "paper panel rate-choice");
+      card.setAttribute("aria-keyshortcuts", letter);
+      card.title = "Press " + letter + " to choose this item";
       card.append(
         node(
           "span",
@@ -394,7 +417,10 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       box.append(card, editItem);
       choices.append(box);
       if (side === "first") {
-        choices.append(button("Draw", () => record(index, q, "draw"), "paper draw-choice"));
+        const draw = button("Draw", () => record(index, q, "draw"), "paper draw-choice");
+        draw.setAttribute("aria-keyshortcuts", "Space");
+        draw.title = "Press Space for a draw";
+        choices.append(draw);
       }
     }
     matchup.append(choices);

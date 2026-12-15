@@ -223,7 +223,7 @@ function parameterPanel(index: Index, actions: Actions, key: "ratingsPerRound" |
       "p",
       rate
         ? "Rate pauses after this many answers. Draws count. Skipped pairs don’t."
-        : "Card pages compare the card’s current root Priority with the average for all unlocked cards, weighted by draw probability. Contract uses the expected root Priority after your choice. A Score of 1 matches the baseline.",
+        : "The baseline averages root Priority by draw probability, excluding Live and locked cards. Card pages use the card’s current root Priority. Contract uses the expected root Priority after your choice. A Score of 1 matches the baseline.",
       "sub",
     ),
     form,

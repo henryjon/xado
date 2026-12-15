@@ -30,6 +30,7 @@ export interface FolderNode {
   children: FolderNode[];
   cards: Note[];
   total: number;
+  liveCount: number;
 }
 
 // Filtered cards use their original folder when it is in the tree.
@@ -49,6 +50,7 @@ export function buildTree(library: { data: Library }) {
     children: [],
     cards: [],
     total: 0,
+    liveCount: 0,
   };
   const children = new Map<number | null, Folder[]>();
   for (const folder of folders) {
@@ -70,6 +72,7 @@ export function buildTree(library: { data: Library }) {
         children: [],
         cards: [],
         total: 0,
+        liveCount: 0,
       };
       parent.children.push(node);
       byId.set(folder.id, node);
@@ -79,10 +82,17 @@ export function buildTree(library: { data: Library }) {
   }
 
   const tree = { root, byId };
-  for (const note of notes) cardFolder(tree, note).cards.push(note);
+  for (const note of notes) {
+    const node = cardFolder(tree, note);
+    node.cards.push(note);
+    if (note.live) node.liveCount++;
+  }
   for (const folder of order.reverse()) {
     folder.total += folder.cards.length;
-    if (folder.parent) folder.parent.total += folder.total;
+    if (folder.parent) {
+      folder.parent.total += folder.total;
+      folder.parent.liveCount += folder.liveCount;
+    }
   }
   return tree;
 }
