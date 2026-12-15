@@ -18,6 +18,7 @@ import {
   input,
   label,
   modal,
+  segmentedOptions,
   select,
   switchControl,
 } from "./actions.ts";
@@ -280,6 +281,65 @@ export function newFolder(index: Index, actions: Actions, parent: Folder) {
   );
 }
 
+function durationInput(prompt: string) {
+  const when = input("1h", "30m, 2h, 1d, 1w");
+  const fields = [
+    label(prompt, when),
+    node("p", "Use 30m for 30 minutes, 2h for 2 hours or 1d for a day.", "sub"),
+  ];
+  return { when, fields };
+}
+
+// Use the offset on the expiry date, which can differ from today's across a
+// daylight saving change.
+function localMinute(at: number) {
+  const offset = new Date(at).getTimezoneOffset() * 60000;
+  return new Date(at - offset).toISOString().slice(0, 16);
+}
+
+function lockoutTiming(index: Index, actions: Actions, current?: number) {
+  const { when, fields } = durationInput("Lock for");
+  const initial = current === undefined ? "" : localMinute(current);
+  const end = input(initial);
+  end.type = "datetime-local";
+  end.min = localMinute(Date.now());
+  end.required = true;
+  const dateField = label("Until (local time)", end);
+
+  const { control, option } = segmentedOptions("lockout-timing");
+  control.setAttribute("role", "radiogroup");
+  control.setAttribute("aria-label", "Lockout timing");
+  const editor = node("div");
+  const byDuration = option("duration", "Duration", current === undefined);
+  const byDate = option("until", "Date & time", current !== undefined);
+  function showField() {
+    // Keep both drafts, but only the selected input participates in form validation.
+    if (byDate.checked) editor.replaceChildren(dateField);
+    else editor.replaceChildren(...fields);
+  }
+  byDuration.onchange = byDate.onchange = showField;
+  showField();
+
+  function save(target: Pick<Lockout, "kind" | "id">) {
+    let until: number;
+    if (byDate.checked) {
+      // Saving an untouched minute must preserve the original seconds.
+      if (current !== undefined && end.value === initial) return;
+      until = new Date(end.value).getTime();
+      if (!Number.isFinite(until) || localMinute(until) !== end.value) {
+        throw new Error("Choose a valid local date and time.");
+      }
+    } else {
+      until = Date.now() + duration(when.value);
+    }
+    return actions.save(index, () => {
+      if (until <= Date.now()) throw new Error("Choose a time in the future.");
+      return lock(index, { ...target, until });
+    });
+  }
+  return { fields: [control, editor], save };
+}
+
 export function timingButtons(
   index: Index,
   actions: Actions,
@@ -287,14 +347,6 @@ export function timingButtons(
   folder: Folder,
   score?: number,
 ) {
-  function durationInput(prompt: string) {
-    const when = input("1h", "30m, 2h, 1d, 1w");
-    const fields = [
-      label(prompt, when),
-      node("p", "Use 30m for 30 minutes, 2h for 2 hours or 1d for a day.", "sub"),
-    ];
-    return { when, fields };
-  }
   const backdate = button("Backdate", () => {
     const { when, fields } = durationInput("How long ago?");
     modal("Backdate a touch", [node("p", note.title), ...fields], () => {
@@ -303,7 +355,7 @@ export function timingButtons(
     }, "Record touch");
   });
   const lockout = button("Lockout", () => {
-    const { when, fields } = durationInput("Duration");
+    const timing = lockoutTiming(index, actions);
     const scopes: [string, string][] = [["note", "Lock this card"]];
     for (let f = index.tree.byId.get(folder.id); f?.parent; f = f.parent) {
       scopes.push([String(f.id), "Lock " + folderLabel(index, index.folders.get(f.id)!)]);
@@ -313,16 +365,13 @@ export function timingButtons(
       node("p", note.title),
       label("Lockout scope", scope),
       node("p", "Temporarily exclude this selection from Contract."),
-      ...fields,
+      ...timing.fields,
     ], () => {
-      const target = scope.value;
-      const ms = duration(when.value);
-      return actions.save(index, () =>
-        lock(index, {
-          kind: target === "note" ? "note" : "folder",
-          id: target === "note" ? note.id : Number(target),
-          until: Date.now() + ms,
-        }));
+      return timing.save(
+        scope.value === "note"
+          ? { kind: "note", id: note.id }
+          : { kind: "folder", id: Number(scope.value) },
+      );
     }, "Apply lockout");
   });
   return [backdate, lockout];
@@ -335,13 +384,6 @@ export function historyButtons(actions: Actions, note: Note) {
   ];
 }
 
-// datetime-local uses the device's wall clock, including the offset on the
-// expiry date, which can differ from today's across a daylight saving change.
-function localMinute(at: number) {
-  const offset = new Date(at).getTimezoneOffset() * 60000;
-  return new Date(at - offset).toISOString().slice(0, 16);
-}
-
 function editLockout(
   index: Index,
   actions: Actions,
@@ -349,25 +391,10 @@ function editLockout(
   source: string,
   impact: string,
 ) {
-  const initial = localMinute(entry.until);
-  const end = input(initial);
-  end.type = "datetime-local";
-  end.required = true;
-  end.min = localMinute(Date.now());
-  const fields: HTMLElement[] = [node("p", source), label("Until (local time)", end)];
+  const timing = lockoutTiming(index, actions, entry.until);
+  const fields = [node("p", source), ...timing.fields];
   if (impact) fields.push(node("p", impact, "sub"));
-  modal("Edit lockout", fields, () => {
-    // Saving an untouched minute must preserve the original seconds.
-    if (end.value === initial) return;
-    const until = new Date(end.value).getTime();
-    if (!Number.isFinite(until) || localMinute(until) !== end.value) {
-      throw new Error("Choose a valid local date and time.");
-    }
-    return actions.save(index, () => {
-      if (until <= Date.now()) throw new Error("Choose a time in the future.");
-      return lock(index, { ...entry, until });
-    });
-  }, "Save lockout");
+  modal("Edit lockout", fields, () => timing.save(entry), "Save lockout");
 }
 
 function lockoutList(index: Index, actions: Actions, entries: Lockout[]) {

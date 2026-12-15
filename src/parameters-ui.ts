@@ -1,4 +1,4 @@
-import { switchControl } from "./actions.ts";
+import { segmentedOptions, switchControl } from "./actions.ts";
 import { resolveParameter } from "./parameters.ts";
 import type { Parameters, recurrenceAt } from "./parameters.ts";
 import { score } from "./storage.ts";
@@ -124,27 +124,20 @@ export function folderParameters(
     branch.setAttribute("role", "radiogroup");
     branch.setAttribute("aria-label", "Branch");
     branch.append(node("strong", "Branch"));
-    const options = node("div", undefined, "branch-options");
+    const { control, option } = segmentedOptions("branch");
     for (
       const [value, text] of [[false, "False"], ["one", "Uniform"], [
         "recursive",
         "Recursive",
       ]] as const
     ) {
-      const label = node("label");
-      const radio = node("input");
-      radio.type = "radio";
+      const radio = option(String(value), text, p.branch === value);
       radio.id = "branch-" + value;
-      radio.name = "branch";
-      radio.value = String(value);
-      radio.checked = p.branch === value;
       radio.onchange = () => {
         if (radio.checked) save(folder.id, { ...p, branch: value }, radio.id);
       };
-      label.append(radio, node("span", text));
-      options.append(label);
     }
-    branch.append(options);
+    branch.append(control);
     controls.append(branch);
     if (p.branch === "recursive") {
       hint = "This folder competes in its parent tournament. Its contents compete separately.";

@@ -163,6 +163,21 @@ export function switchControl(text: string, checked: boolean) {
   control.append(node("span", text), el);
   return { el, control };
 }
+export function segmentedOptions(name: string) {
+  const control = node("div", undefined, "segmented-options");
+  function option(value: string, text: string, checked: boolean) {
+    const radio = node("input");
+    radio.type = "radio";
+    radio.name = name;
+    radio.value = value;
+    radio.checked = checked;
+    const choice = node("label");
+    choice.append(radio, node("span", text));
+    control.append(choice);
+    return radio;
+  }
+  return { control, option };
+}
 export function select(options: [string | number, string][], value?: string | number) {
   const el = node("select");
   for (const [v, text] of options) {

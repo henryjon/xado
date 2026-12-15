@@ -2092,6 +2092,74 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
   }
 });
 
+function selectLockoutMode(dialog, mode) {
+  const options = dialog.all.filter((el) => el.name === "lockout-timing");
+  assert.deepEqual(options.map((el) => el.value), ["duration", "until"]);
+  for (const option of options) option.checked = option.value === mode;
+  options.find((el) => el.checked).onchange();
+  return dialog.all.find((el) => el.tag === "input" && el.type !== "radio");
+}
+
+Deno.test("a folder lockout accepts a future local time or a duration from save", async () => {
+  const previous = globalThis.document, clock = Date.now;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  let now = new Date(2026, 0, 3, 10, 0, 30).getTime();
+  Date.now = () => now;
+  try {
+    let index = indexLibrary(fixture());
+    const touches = index.data.touches;
+    const actions = { save: (_, apply) => index = apply() };
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const page = cardActions(index, actions, index.notes.get(1));
+    await page.all.find((el) => el.textContent === "Lockout").onclick();
+    const scope = dialog.all.find((el) => el.tag === "select");
+    scope.value = "2";
+    assert.ok(dialog.all.some((el) => el.value === "duration" && el.checked));
+    assert.ok(!dialog.all.some((el) => el.type === "datetime-local"));
+    const duration = dialog.all.find((el) => el.tag === "input" && el.type !== "radio");
+    assert.equal(duration.value, "1h");
+    duration.value = "bad";
+    const end = selectLockoutMode(dialog, "until");
+    assert.equal(end.type, "datetime-local");
+    assert.equal(end.min, "2026-01-03T10:00");
+    assert.ok(end.required);
+    for (const invalid of ["", "2026-02-30T08:30", "2026-01-03T10:00", "2026-01-02T14:00"]) {
+      end.value = invalid;
+      await submit();
+      assert.ok(dialog.open);
+      assert.ok(dialog.all.some((el) => el.role === "status" && /Choose/.test(el.textContent)));
+      assert.equal(index.data.info.lockouts, undefined);
+    }
+    end.value = "2026-07-12T08:45";
+    assert.equal(selectLockoutMode(dialog, "duration").value, "bad");
+    assert.equal(selectLockoutMode(dialog, "until").value, "2026-07-12T08:45");
+    await submit();
+    assert.ok(!dialog.open);
+    assert.deepEqual(index.data.info.lockouts, [
+      { kind: "folder", id: 2, until: new Date(2026, 6, 12, 8, 45).getTime() },
+    ]);
+
+    const views = cardViews(index, actions, index.notes.get(1));
+    views.refresh();
+    await views.lockouts.all.find((el) => el.textContent === "Edit").onclick();
+    assert.ok(dialog.all.some((el) => el.value === "until" && el.checked));
+    const period = selectLockoutMode(dialog, "duration");
+    assert.ok(!dialog.all.some((el) => el.type === "datetime-local"));
+    period.value = "30m";
+    now += 60_000;
+    await submit();
+    assert.deepEqual(index.data.info.lockouts, [{ kind: "folder", id: 2, until: now + 1800000 }]);
+    assert.deepEqual(index.data.touches, touches);
+  } finally {
+    globalThis.document = previous;
+    Date.now = clock;
+  }
+});
+
 Deno.test("card lockouts edit local expiry and delete only the confirmed card or folder scope", async () => {
   const previous = globalThis.document, confirm = globalThis.confirm, clock = Date.now;
   const dialog = new Element("dialog");
@@ -2115,7 +2183,7 @@ Deno.test("card lockouts edit local expiry and delete only the confirmed card or
     };
     const click = (action, name) =>
       view().all.find((el) => el["aria-label"] === action + " lockout · " + name).onclick();
-    const end = () => dialog.all.find((el) => el.tag === "input");
+    const end = () => dialog.all.find((el) => el.type === "datetime-local");
     const submit = () =>
       dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     await click("Edit", "Folder · Child");
@@ -2373,7 +2441,7 @@ Deno.test("card details separate a past touch from locking the card or its folde
     const buttons = () =>
       cardActions(index, { save: (_, change) => index = change() }, index.notes.get(1)).children;
     const open = (label) => buttons().find((b) => b.textContent === label).onclick();
-    const field = (tag) => dialog.all.find((el) => el.tag === tag);
+    const field = (tag) => dialog.all.find((el) => el.tag === tag && el.type !== "radio");
     const submit = () => field("form").onsubmit({ preventDefault() {} });
     assert.ok(!buttons().some((b) => b.textContent === "Backdate or lock"));
     await open("Backdate");
@@ -2452,8 +2520,11 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
     const beforeLock = index.data.touches;
     await click(boxes()[1], "Lockout");
     assert.equal(dialog.all.find((el) => el.tag === "select").value, "note");
+    const year = new Date().getFullYear() + 1;
+    selectLockoutMode(dialog, "until").value = year + "-01-10T09:30";
     await submit();
     assert.equal(index.notes.get(index.data.info.lockouts[0].id).title, b);
+    assert.equal(index.data.info.lockouts[0].until, new Date(year, 0, 10, 9, 30).getTime());
     assert.deepEqual(index.data.touches, beforeLock);
     const replacement = data.notes.find((n) => n.title !== a && n.title !== b).title;
     assert.deepEqual(titles(), [a, replacement]);

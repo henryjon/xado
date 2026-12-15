@@ -15,13 +15,13 @@ Tap a card to see its fields, folder, tags, Note ID and fitted continuous parame
 
 **Maction** is an optional text field directly above **Notes**. Use **Edit card** to change it or **Add → More details** to fill it in when creating a card.
 
-Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
+Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time on your device’s local clock. A lockout leaves the touch history unchanged.
 
 Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
 **Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Backdate** on the card page uses that same calculation at the time of recording, with the earlier timestamp you requested. Future Priority changes leave recorded Scores intact.
 
-**Active lockouts** appears automatically when a card has any restrictions. It lists the card’s own lockout and those from its parent folders, with the latest expiry first. Choose **Edit** to change the local end date and time or **Delete** to remove a lockout early. Changing a folder lockout affects every card in that folder and its subfolders. The card stays locked until all applicable lockouts have ended.
+**Active lockouts** appears automatically when a card has any restrictions. It lists the card’s own lockout and those from its parent folders, with the latest expiry first. Choose **Edit** to change the end date and time or set a new duration starting when you save. Choose **Delete** to remove a lockout early. Changing a folder lockout affects every card in that folder and its subfolders. The card stays locked until all applicable lockouts have ended.
 
 Choose **View touches** for that card’s touch times or **View comparisons** for every matchup it took part in, including archived results. **This item** marks its side of each comparison, even if the title has changed. Tap the item name above the history to return. Folders with metadata have the same buttons for their own history. For the whole library, use **Statistics → Touches** or **Data → Comparisons**.
 
@@ -84,7 +84,7 @@ Both draws compute card probabilities recursively. In both expectations, each ca
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
 - **Set live** turns Live on without recording a touch or saving the draw’s Score. Choosing a card or setting it live also tries to copy its URL. Tap **Go to item** to open the card’s details.
 - After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The draw takes the latest touch into account. After **Set live**, **New contract** returns to the preset list.
-- **Backdate** records a past touch for that card. **Lockout** temporarily excludes the card or a parent folder from Contract. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
+- **Backdate** records a past touch for that card. **Lockout** temporarily excludes the card or a parent folder from Contract. Choose **Date & time** for a specific local expiry or **Duration** for a period such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.
 - The preset stays fixed for the session. If you lock out one card, xado keeps the other and immediately looks for a replacement. To start fresh, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
 - **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Any recorded Score appears beside the touch time. Open **Data → Tournament tables** for sampling probabilities across presets.

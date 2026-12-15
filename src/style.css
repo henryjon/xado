@@ -378,19 +378,19 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 }
 .switch input:checked { background: var(--primary); }
 .switch input:checked::before { transform: translateX(1rem); }
-.switch input:focus-visible, .branch-options input:focus-visible + span {
+.switch input:focus-visible, .segmented-options input:focus-visible + span {
   outline: 3px solid #79a6ff; outline-offset: 2px;
 }
 .branch { margin-top: .65rem; flex-wrap: wrap; }
 .branch strong { font-weight: 600; }
-.branch-options {
+.segmented-options {
   display: flex; width: min(24rem, 100%); background: var(--soft);
   border-radius: .8rem; padding: .2rem;
 }
-.branch-options label { flex: 1; min-width: 0; position: relative; cursor: pointer; }
-.branch-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.branch-options span { display: grid; place-items: center; min-height: 44px; border-radius: .65rem; }
-.branch-options input:checked + span { background: var(--primary); color: white; }
+.segmented-options label { flex: 1; min-width: 0; position: relative; cursor: pointer; }
+.segmented-options input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.segmented-options span { display: grid; place-items: center; min-height: 44px; border-radius: .65rem; }
+.segmented-options input:checked + span { background: var(--primary); color: white; }
 .parameters .inherited {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: .2rem; color: var(--muted);
 }
@@ -406,7 +406,7 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
   .one-switches { grid-template-columns: 1fr; gap: 0; }
   .folder-heading .recurrence { width: 100%; }
   .folder-heading .switch, .one-switches label, .parameters .inherited { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
-  .branch-options { width: 100%; font-size: .88rem; }
+  .segmented-options { width: 100%; font-size: .88rem; }
 }
 .folder-tags { margin-top: .5rem; }
 .folder-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .55rem; margin-top: .8rem; }
@@ -734,6 +734,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .preset-line button { grid-column: 2; grid-row: 1/3; }
 #edit-dialog { width: min(36rem, 95vw); padding: 1.25rem; }
 #edit-dialog fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
+#edit-dialog .segmented-options { width: 100%; font-size: .9rem; font-weight: 550; }
 #edit-dialog .tools { position: sticky; bottom: 0; padding-block: .6rem; background: var(--surface); margin-bottom: 0; }
 .control { display: grid; gap: .35rem; font-size: .9rem; font-weight: 550; min-width: 0; }
 #edit-dialog .control { margin-block: .7rem; }
