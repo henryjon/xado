@@ -331,6 +331,13 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
       one: { ...parent.parameters.one, Frog: false },
     });
     const enabled = render(3);
+    const labels = ["All recurring", "Share decay", "Branch"];
+    for (const { controls } of [owner, child, enabled, render(4)]) {
+      assert.deepEqual(
+        controls.all.map((el) => el.textContent).filter((s) => labels.includes(s)),
+        labels,
+      );
+    }
     for (const id of ["branch-recursive", "all-recurring", "one-Frog"]) {
       assert.ok(!find(enabled, id).disabled && find(enabled, id).checked);
     }

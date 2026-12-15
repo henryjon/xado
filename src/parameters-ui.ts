@@ -99,12 +99,27 @@ export function folderParameters(
   }
   if (Object.keys(p.one).length) controls.append(switches);
 
+  const layout = index.layouts.get("Priority");
+  if (layout) {
+    const choices = node("div", undefined, "one-switches decay-switches");
+    choices.append(
+      toggle(
+        "All recurring",
+        "all-recurring",
+        p.allRecurring,
+        (on) => ({ ...p, allRecurring: on }),
+      ),
+      toggle("Share decay", "share-decay", p.shareDecay, (on) => ({ ...p, shareDecay: on })),
+    );
+    controls.append(choices);
+  }
+
   let hint = "Turn on a switch to share one score across this folder.";
   const priority = inherited.get("Priority");
   if (priority) {
     controls.append(priority);
     hint = "Cards here share an ancestor’s Priority.";
-  } else if (index.layouts.has("Priority")) {
+  } else if (layout) {
     const branch = node("div", undefined, "branch");
     branch.setAttribute("role", "radiogroup");
     branch.setAttribute("aria-label", "Branch");
@@ -139,19 +154,7 @@ export function folderParameters(
       hint = "Contents compete in the parent tournament without a separate folder Priority.";
     }
   }
-  const layout = index.layouts.get("Priority");
   if (layout) {
-    const choices = node("div", undefined, "one-switches decay-switches");
-    choices.append(
-      toggle(
-        "All recurring",
-        "all-recurring",
-        p.allRecurring,
-        (on) => ({ ...p, allRecurring: on }),
-      ),
-      toggle("Share decay", "share-decay", p.shareDecay, (on) => ({ ...p, shareDecay: on })),
-    );
-    controls.append(choices);
     const rules = layout.rulesForContents.get(folder.id);
     if (rules?.allRecurring !== undefined && rules.allRecurring !== folder.id) {
       hint += " All recurring is inherited from " +
