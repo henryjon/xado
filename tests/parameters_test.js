@@ -6,7 +6,7 @@ import {
   updateParameters,
   writeLocal,
 } from "../dist/storage.js";
-import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
+import { modeFor, resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
 import { planFolderDeletion, setLive, setRecurring } from "../dist/editor.js";
 import { cardTournament, problem, ratingPool } from "../dist/competitions.js";
 import { syncOnce } from "../dist/sync.js";
@@ -133,8 +133,12 @@ Deno.test("One settings use local applicability, keep descendants' choices and r
   assert.equal(inherited.source.id, 10);
   assert.equal(inherited.inherited, true);
   assert.equal(card(base, 2, "Frog").source.id, 10);
-  const child = set(base, 3, { one: { Frog: true, Mint: true } });
+  assert.throws(() => set(base, 3, { one: { Frog: true, Mint: true } }), /Frog is inherited/);
+  const released = set(base, 2, { one: { Frog: false } });
+  const selected = set(released, 3, { one: { Frog: true, Mint: true } });
+  const child = set(selected, 2, { one: { Frog: true } });
   assert.equal(card(child, 2, "Frog").source.id, 10);
+  assert.throws(() => set(child, 3, { one: { Frog: false } }), /Frog is inherited/);
   assert.equal(card(child, 2, "Mint").source.id, 20);
   const parent = set(child, 2, { one: { Frog: false, Capacity: true } });
   assert.equal(card(parent, 1, "Frog").source.id, 1);
@@ -147,6 +151,33 @@ Deno.test("One settings use local applicability, keep descendants' choices and r
   assert.throws(() => set(base, 1, { one: { Mint: true } }), /root/);
   assert.throws(() => set(base, 2, { branch: "bogus" }));
   assert.throws(() => set(base, 2, { one: { Priority: true } }));
+});
+
+Deno.test("only the folder providing a shared field can change it, including after reload", () => {
+  const base = folders();
+  for (const field of ["Frog", "Capacity", "Mint"]) {
+    const shared = set(base, 2, { one: { [field]: true } });
+    const loaded = indexLibrary(structuredClone(shared.data));
+    assert.equal(modeFor(loaded, loaded.folders.get(2), field), "one");
+    for (const id of [3, 4]) {
+      assert.equal(modeFor(loaded, loaded.folders.get(id), field), null);
+      assert.throws(() => set(loaded, id, { one: { [field]: true } }), /inherited/);
+      assert.equal(loaded.folders.get(id).parameters.one[field], false);
+    }
+    const released = set(loaded, 2, { one: { [field]: false } });
+    assert.equal(modeFor(released, released.folders.get(3), field), false);
+    const local = set(released, 3, { one: { [field]: true } });
+    assert.equal(modeFor(local, local.folders.get(3), field), "one");
+  }
+  const uniform = set(base, 2, { branch: "one" });
+  assert.equal(modeFor(uniform, uniform.folders.get(3), "Priority"), null);
+  for (const change of [{ branch: false }, { allRecurring: false }, { shareDecay: false }]) {
+    assert.throws(() => set(uniform, 3, change), /Priority is inherited/);
+  }
+  const independent = set(uniform, 3, { one: { Mint: true } });
+  assert.equal(modeFor(independent, independent.folders.get(3), "Mint"), "one");
+  const released = set(independent, 2, { branch: "recursive" });
+  assert.equal(modeFor(released, released.folders.get(3), "Priority"), "recursive");
 });
 
 Deno.test("Recursive enters the parent, Uniform shares a single source and False flattens the folder", () => {

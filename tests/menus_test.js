@@ -139,7 +139,7 @@ Deno.test("Live and recurring markers are independent and only cards have a Live
   }
 });
 
-Deno.test("inherited controls use the ancestor's score and restore saved choices when released", () => {
+Deno.test("inherited settings show N/A and the ancestor's score regardless of saved choices", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
@@ -183,23 +183,33 @@ Deno.test("inherited controls use the ancestor's score and restore saved choices
     const child = render(3);
     const end = render(4);
     for (const ui of [child, end]) {
-      for (const id of ["one-Frog", "branch-false", "branch-one", "branch-recursive"]) {
-        assert.equal(find(ui, id).disabled, true);
-        assert.equal(find(ui, id).onchange, undefined);
+      for (
+        const id of [
+          "one-Frog",
+          "branch-false",
+          "branch-one",
+          "branch-recursive",
+          "all-recurring",
+          "share-decay",
+        ]
+      ) {
+        assert.equal(find(ui, id), undefined);
+      }
+      const rows = ui.controls.all.filter((c) => c.className === "inherited");
+      for (const name of ["One Frog", "Branch"]) {
+        const row = rows.find((c) => c.children[0].textContent === name);
+        assert.equal(row.children[1].textContent, "N/A");
+        assert.ok(!row.all.some((el) => el.tag === "input" || el.role === "switch"));
       }
       assert.ok(!find(ui, "one-Mint").disabled);
-      assert.equal(find(ui, "one-Frog")["aria-describedby"], "score-Frog");
       const frog = find(ui, "score-Frog");
       assert.ok(frog.all.some((e) => e.textContent === "4.1250"));
       assert.ok(frog.all.some((e) => e.textContent === "Inherited from Child"));
       assert.ok(find(ui, "score-Priority").all.some((e) => e.textContent === "2.5000"));
       assert.ok(!ui.scores.all.some((e) => e.textContent === "Mint"));
     }
-    assert.ok(find(child, "one-Frog").checked);
-    assert.ok(!find(end, "one-Frog").checked);
-    assert.ok(find(child, "all-recurring").disabled && find(child, "share-decay").disabled);
     assert.ok(!find(child, "one-Capacity").disabled);
-    assert.ok(find(end, "one-Capacity").disabled);
+    assert.equal(find(end, "one-Capacity"), undefined);
     assert.ok(
       find(end, "score-Capacity").all.some((e) => e.textContent === "Inherited from Child::Middle"),
     );
@@ -290,10 +300,11 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
     data.notes[0].schedules[0].folderId = 3;
     data.notes[1].schedules[0].folderId = 4;
     let index = indexLibrary(data);
-    for (const [id, branch] of [[2, "recursive"], [3, "one"], [4, "recursive"]]) {
+    // Configure the nested folder before Uniform takes over its Priority.
+    for (const [id, branch] of [[2, "recursive"], [4, "recursive"], [3, "one"]]) {
       const settings = index.folders.get(id).parameters;
       index = updateParameters(index, id, { ...settings, branch, allRecurring: true });
-      index = setRecurring(index, index.folders.get(id), false);
+      index = setRecurring(index, index.folders.get(id), id === 4);
     }
     const marked = (note) => markTitle(new Element("span"), index, note).children.length;
     const folder = (id) => index.folders.get(id).metadata;
@@ -302,8 +313,9 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
     assert.equal(marked(folder(4)), 0);
     assert.equal(marked(index.notes.get(1)), 0);
     assert.equal(marked(index.notes.get(2)), 0);
-    index = setRecurring(index, index.folders.get(4), true);
-    assert.equal(marked(folder(4)), 1);
+    assert.throws(() => setRecurring(index, index.folders.get(4), false), /Branch/);
+    assert.equal(folder(4).recurring, true);
+    assert.equal(marked(folder(4)), 0);
     assert.equal(marked(index.notes.get(2)), 0);
     const root = new Element("section");
     contractView(root, {})(index);

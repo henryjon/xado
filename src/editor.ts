@@ -120,8 +120,10 @@ export function setRecurring(index: Index, target: Note | Folder, recurring: boo
     return indexLibrary({ ...index.data, notes });
   }
   const { data } = ensureFolder(index, target);
-  if (!modeFor(target, "Priority")) {
-    throw new Error("Set Branch to Uniform or Recursive before changing Recurring.");
+  if (!modeFor(index, target, "Priority")) {
+    throw new Error(
+      "Only folders with their own Uniform or Recursive Branch can change Recurring.",
+    );
   }
   const folders = data.folders.map((d) =>
     d.id === target.id
@@ -143,7 +145,7 @@ export function editFolder(index: Index, folder: Folder, edit: FolderEdit) {
   const mode = title === undefined ? folderTitleMode(index, current) : title ? "custom" : "name";
   const details = editNote(m, m.title, {
     ...edit,
-    recurring: modeFor(current, "Priority") ? edit.recurring : m.recurring,
+    recurring: modeFor(index, current, "Priority") ? edit.recurring : m.recurring,
   });
   const metadata = withFolderTitle(updated, details, mode, title);
   return indexLibrary({

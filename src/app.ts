@@ -408,7 +408,7 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
   if (folder.metadata) {
     heading.append(node("h2", itemTitle(index, folder.metadata) || "Folder metadata"));
   }
-  if (modeFor(folder, "Priority")) heading.append(recurringControl(index, folder));
+  if (modeFor(index, folder, "Priority")) heading.append(recurringControl(index, folder));
   if (heading.children.length) panel.append(heading);
   const note = folder.metadata;
   const body = itemNotes(note);

@@ -167,7 +167,7 @@ The touch log matches each event by Note ID and millisecond time. Earlier review
 
 ## Recurring cards and folders
 
-The green **∞** follows the item’s own **Recurring** switch, unless **All recurring** applies to its entry in a tournament. Folders with **Branch** set to **False** have no marker. The symbol appears only on screen, so saved titles, search and CSV exports stay unchanged.
+The green **∞** follows the item’s own **Recurring** switch, unless **All recurring** applies to its entry in a tournament. Folders with **Branch** set to **False** or shown as **N/A** have no marker. The symbol appears only on screen, so saved titles, search and CSV exports stay unchanged.
 
 A **Uniform** folder shares its Priority score with its contents. Each card and subfolder keeps its own recurrence. For example, a recurring link inbox can contain one-off links. The folder’s touch history determines its shared score. Touching a link records a touch on that link alone.
 
@@ -199,7 +199,9 @@ Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mi
 | **Uniform** | The folder competes as one entry. All descendants share its Priority. |
 | **Recursive** | The folder competes as one entry in its parent tournament and runs a separate tournament for its contents. |
 
-When a parent or higher folder shares a score, the corresponding switch is greyed out. The current score and the folder providing it appear beside the control, even when the local switch is off. **Uniform** also disables **Branch** and its tournament options in subfolders. **Recursive** leaves them editable. Saved choices take effect again when the ancestor stops sharing.
+When an ancestor shares Frog, Capacity or Mint, the corresponding setting shows **N/A** with the inherited score and the name of the folder providing it. Only that folder can change the setting. The child's saved preference takes effect again if the ancestor stops sharing or the child moves outside that branch.
+
+Under **Uniform**, subfolders show **Branch** as **N/A**. Their own Recurring and tournament switches are hidden. Contract draws all eligible cards in the Uniform folder together, even across nested subfolders. Under **Recursive**, subfolders can choose their own Branch.
 
 **Overall** identifies the top tournament in Rate and tournament tables. The purple icon and heading mark active Priority tournaments, so a Recursive subfolder under **Uniform** stays gold.
 

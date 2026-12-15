@@ -103,7 +103,7 @@ export function samplingTables(
       name,
       sorted.map((i) => [
         i.note,
-        ...fields.map((f) => !i.isFolder || modeFor(i.folder, f) ? i.values[f] : ""),
+        ...fields.map((f) => !i.isFolder || modeFor(index, i.folder, f) ? i.values[f] : ""),
         ...columns.map((c) => Number.isFinite(value(i, c)) ? value(i, c) : "−∞"),
       ]),
     );

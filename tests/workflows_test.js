@@ -274,6 +274,29 @@ Deno.test("recursive probabilities multiply down the tree and Uniform gives sibl
   assert.equal(flat.leaves.length, 3);
 });
 
+Deno.test("a saved nested Branch cannot split a Uniform draw into unequal groups", () => {
+  let index = configured();
+  index = ensureFolder(index, index.folders.get(2));
+  index = addFolder(index, index.folders.get(2), "Nested");
+  const nested = index.data.folders.at(-1).id;
+  index = editCard(index, 2, { ...edit, folder: nested });
+  index = editCard(index, undefined, { ...edit, folder: nested });
+  const change = (id, branch) =>
+    updateParameters(index, id, {
+      ...index.folders.get(id).parameters,
+      branch,
+    });
+  index = change(nested, "recursive");
+  index = change(2, "one");
+  const draw = () => distribution(prepare(index), preset, filters());
+  const uniform = draw();
+  assert.deepEqual(uniform.tables.map((t) => t.folder.id), [1, 2]);
+  assert.equal(uniform.leaves.length, 3);
+  for (const leaf of uniform.leaves) close(Math.exp(leaf.log), 1 / 3);
+  index = change(2, false);
+  assert.deepEqual(draw().tables.map((t) => t.folder.id), [1, nested]);
+});
+
 Deno.test("Score uses the baseline beta, keeps both draws intact and conditions on the other choice", () => {
   const index = configured();
   assert.equal(baselineEntropy(index), 4);

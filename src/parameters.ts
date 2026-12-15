@@ -21,10 +21,20 @@ export function checkParameters(folder: Folder, fields: string[], root: string) 
     others.every((f) => typeof p.one[f] === "boolean" && (folder.name !== root || !p.one[f]));
 }
 
-export function modeFor(folder: Folder, field: string): Branch {
+// Only layout construction reads saved preferences. A sharing ancestor makes
+// the child's preference inapplicable until the hierarchy changes again.
+function savedMode(folder: Folder, field: string): Branch {
   const settings = folder.parameters;
   if (field === "Priority") return settings.branch;
   return settings.one[field] ? "one" : false;
+}
+
+export function modeFor(index: Index, folder: Folder, field: string): Branch | null {
+  const layout = index.layouts.get(field);
+  if (layout?.tournamentForFolder.has(folder.id)) {
+    return layout.tournamentForCards.get(folder.id) === folder.id ? "recursive" : "one";
+  }
+  return layout?.inheritedFrom.has(folder.id) ? null : false;
 }
 
 // A sharing ancestor takes precedence without changing nested folder settings.
@@ -46,7 +56,7 @@ export function parameterLayout(root: FolderNode, folders: Map<number, Folder>, 
       }
       const tournament = tournamentForCards.get(parent.id)!;
       const folder = folders.get(id)!;
-      const mode = modeFor(folder, field);
+      const mode = savedMode(folder, field);
       if (mode === false) {
         tournamentForCards.set(id, tournament);
         continue;
@@ -84,7 +94,7 @@ export function itemRecurrence(index: Index, folder: Folder, cardNote?: Note) {
   const tournament = cardNote
     ? layout?.tournamentForCards.get(folder.id)
     : layout?.tournamentForFolder.get(folder.id);
-  const item = cardNote ?? (folder.parameters.branch ? folder.metadata : undefined);
+  const item = cardNote ?? (tournament !== undefined ? folder.metadata : undefined);
   const { forced, recurring } = recurrence(layout, tournament, item);
   return {
     recurring,

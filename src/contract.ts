@@ -90,7 +90,7 @@ export function prepare(index: Index, now = Date.now()) {
       // The tree is indexed parent first. Resolve the outermost branch before
       // filtering so locked and Live cards can still be scored on their pages.
       const branch = rootBranches.get(node.parent.id) ??
-        (folder.parameters.branch && folders.get(folder.id));
+        (modeFor(index, folder, "Priority") && folders.get(folder.id));
       if (branch) rootBranches.set(node.id, branch);
     }
     for (const note of node.cards) add(folder, note);
@@ -200,7 +200,7 @@ export function distribution(
   });
   function allows(item: Item) {
     if (item.needs.some((n) => states.get(n) === false)) return false;
-    const applies = (f: string) => !item.isFolder || modeFor(item.folder, f);
+    const applies = (f: string) => !item.isFolder || modeFor(index, item.folder, f);
     for (const [field, limit] of session.limits) {
       if (applies(field) && item.values[field] >= limit) return false;
     }
@@ -227,9 +227,9 @@ function priorityDistribution(
     const folder = index.folders.get(node.id)!;
     const folderItem = folders.get(node.id);
     if (parent && folderItem && !allows(folderItem)) return;
-    // Uniform keeps a local draw. Descendants share the same Priority
-    // score, even through another branch.
-    const group = !!parent && !!folderItem && !!folder.parameters.branch;
+    // A Uniform folder draws all its descendants together, including those
+    // inside a subfolder whose own Branch preference is inactive.
+    const group = !!parent && !!folderItem && !!modeFor(index, folder, "Priority");
     const t: Table = !parent || group ? { folder, entries: [] } : parent;
     if (t !== parent) tables.push(t);
     const root = s.rootBranches.get(node.id);

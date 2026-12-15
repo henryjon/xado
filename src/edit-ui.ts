@@ -158,7 +158,7 @@ export function edit(
   const url = input(note?.fields.Url);
   const domain = input(note?.fields.Domain);
   const tags = input(note?.tags.join(" "));
-  const recurring = !isFolder || modeFor(folder, "Priority")
+  const recurring = !isFolder || modeFor(index, folder, "Priority")
     ? switchControl("Recurring", !!note?.recurring)
     : undefined;
   const live = isFolder ? undefined : switchControl("Live", !!note?.live);

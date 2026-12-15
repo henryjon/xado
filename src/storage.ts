@@ -1,4 +1,4 @@
-import { checkParameters, decayShapes, parameterLayout } from "./parameters.ts";
+import { checkParameters, decayShapes, modeFor, parameterLayout } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
 import { checkHistory } from "./history.ts";
 import type { HistoryData } from "./history.ts";
@@ -324,6 +324,15 @@ export function updateParameters(library: Index, id: number, parameters: Paramet
   const folder = library.folders.get(id);
   if (!folder || folder.name === library.data.info.root) {
     throw new Error("Cannot change the root tournament.");
+  }
+  const saved = folder.parameters;
+  for (const field of library.layouts.keys()) {
+    if (modeFor(library, folder, field) !== null) continue;
+    const changed = field === "Priority"
+      ? parameters.branch !== saved.branch || parameters.allRecurring !== saved.allRecurring ||
+        parameters.shareDecay !== saved.shareDecay
+      : parameters.one[field] !== saved.one[field];
+    if (changed) throw new Error(field + " is inherited and cannot be changed here.");
   }
   return indexLibrary({
     ...library.data,
