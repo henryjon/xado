@@ -85,18 +85,35 @@ export function checkSettings(settings: Settings, fields: string[]) {
     );
   }
 }
-// Edit relative paths, preserving qualified names for sync and matching.
-// A rule that explicitly covered the entire library must survive editing.
+function qualifyFolder(index: Index, path: string) {
+  const root = index.data.info.root;
+  if (path === "/") return root;
+  if (path === root || path.startsWith(root + "::")) return path;
+  return root + "::" + path;
+}
+
+// Only shorten a path if saving the result would still target the same folder.
+// "/" and the root name both have special meanings in requirement rules.
+function relativeFolder(index: Index, path: string) {
+  const relative = folderPath(index, path) || "/";
+  return qualifyFolder(index, relative) === path ? relative : path;
+}
+
 export function relativeRule(index: Index, rule: Rule): Rule {
-  return { ...rule, folders: rule.folders.map((path) => folderPath(index, path) || "/") };
+  return { ...rule, folders: rule.folders.map((path) => relativeFolder(index, path)) };
 }
 
 export function qualifiedRule(index: Index, rule: Rule): Rule {
-  const root = index.data.info.root;
-  const folders = rule.folders.map((path) => {
-    if (path === "/") return root;
-    if (path === root || path.startsWith(root + "::")) return path;
-    return root + "::" + path;
+  return { ...rule, folders: rule.folders.map((path) => qualifyFolder(index, path)) };
+}
+
+// Preserve the original path style when moving a referenced folder.
+export function mapRuleFolders(index: Index, rule: Rule, update: (path: string) => string): Rule {
+  const folders = rule.folders.map((saved) => {
+    const original = qualifyFolder(index, saved);
+    const next = update(original);
+    if (next === original) return saved;
+    return original === saved ? next : relativeFolder(index, next);
   });
   return { ...rule, folders };
 }

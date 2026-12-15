@@ -1,6 +1,6 @@
 import type { Folder, Index, Library, Note } from "./storage.ts";
 
-// Backups and model fits use qualified paths. Folder IDs survive renames.
+// Backups and model fits use qualified paths. IDs survive moves and renames.
 // Only remove a leading path component, never a matching word deeper down.
 export function folderPath(index: Index, name: string) {
   const root = index.data.info.root;
@@ -56,6 +56,17 @@ export interface FolderNode {
   cards: Note[];
   total: number;
   liveCount: number;
+}
+
+// Traverse the actual parent links, parent first, independently of any search
+// or filters in the UI. The library root cannot itself be moved or deleted.
+export function folderBranch(index: Index, id: number) {
+  const root = index.tree.byId.get(id);
+  if (!root) throw new Error("Folder no longer exists.");
+  if (!root.parent) throw new Error("Cannot change the root folder.");
+  const nodes = [root];
+  for (const node of nodes) nodes.push(...node.children);
+  return { parent: root.parent, nodes, ids: new Set(nodes.map((node) => node.id)) };
 }
 
 // Filtered cards use their original folder when it is in the tree.

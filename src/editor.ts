@@ -3,8 +3,9 @@ import { indexLibrary } from "./storage.ts";
 import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
-import { newFolderPath, renameFolder } from "./folder-names.ts";
-import { folderName, hasItemTitle, itemNotes, usesFolderName } from "./tree.ts";
+import { folderLocation, relocateFolder } from "./folders.ts";
+import type { FolderLocation } from "./folders.ts";
+import { folderBranch, folderName, hasItemTitle, itemNotes, usesFolderName } from "./tree.ts";
 import { qualifiedRule } from "./rules.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
@@ -17,17 +18,22 @@ function homeId(index: Index, schedule: Schedule) {
 export function home(index: Index, note: Note) {
   return index.folders.get(homeId(index, note.schedules[0]))!;
 }
-export interface Edit {
-  title: string;
-  maction?: string;
+interface Details {
   notes: string;
   url: string;
   domain?: string;
-  captureDate?: string;
   tags: string[];
   recurring: boolean;
+}
+export interface CardEdit extends Details {
+  title: string;
+  maction?: string;
+  captureDate?: string;
   live?: boolean;
   folder: number;
+}
+export interface FolderEdit extends Details, FolderLocation {
+  itemTitle?: string;
 }
 function newId(index: Index) {
   let id = Date.now();
@@ -59,7 +65,7 @@ function fresh(index: Index, id: number, folderId: number, title: string): Note 
     ),
   };
 }
-export function editCard(index: Index, nid: number | undefined, edit: Edit): Index {
+export function editCard(index: Index, nid: number | undefined, edit: CardEdit): Index {
   const { data } = index;
   const old = nid === undefined ? undefined : index.notes.get(nid);
   if (nid !== undefined && !old) throw new Error("Card no longer exists.");
@@ -71,7 +77,8 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   }
   const note = old ?? fresh(index, newId(index), edit.folder, edit.title);
   const moved = old && home(index, old).id !== edit.folder;
-  const changed = editNote(note, edit);
+  const changed = editNote(note, edit.title.trim(), edit);
+  if (edit.captureDate !== undefined) changed.fields.CaptureDate = edit.captureDate;
   changed.fields.Maction = edit.maction ?? note.fields.Maction ?? "";
   changed.live = edit.live ?? note.live ?? false;
   changed.schedules = note.schedules.map((s) => ({
@@ -82,13 +89,11 @@ export function editCard(index: Index, nid: number | undefined, edit: Edit): Ind
   const notes = old ? data.notes.map((n) => n.id === nid ? changed : n) : [...data.notes, changed];
   return indexLibrary({ ...data, info: { ...data.info, count: notes.length }, notes });
 }
-function editNote<T extends Note>(note: T, edit: Edit): T {
-  const title = edit.title.trim();
+function editNote<T extends Note>(note: T, title: string, edit: Details): T {
   const fields = { ...note.fields };
   if (title !== note.title) fields.Title = title;
   if (edit.notes !== itemNotes(note)) fields.Notes = edit.notes;
   if (edit.domain !== undefined) fields.Domain = edit.domain.trim();
-  if (edit.captureDate !== undefined) fields.CaptureDate = edit.captureDate;
   if (edit.url !== (note.fields.Url ?? "")) fields.Url = edit.url.trim();
   return {
     ...note,
@@ -129,24 +134,19 @@ export function setRecurring(index: Index, target: Note | Folder, recurring: boo
   return indexLibrary({ ...data, folders });
 }
 
-export function editFolder(index: Index, folder: Folder, edit: Edit & { itemTitle?: string }) {
-  if (folder.id === index.tree.root.id) throw new Error("Cannot edit the root.");
-  if (!edit.title.trim()) throw new Error("Provide a title.");
-  const current = index.folders.get(folder.id);
-  if (!current) throw new Error("Folder no longer exists.");
-  const ready = ensureFolder(index, current);
-  const data = renameFolder(ready, ready.folders.get(current.id)!, edit.title);
-  const m = data.folders.find((f) => f.id === folder.id)?.metadata;
-  if (!m) throw new Error("No folder metadata.");
-  const title = usesFolderName(current)
-    ? edit.title.trim()
+export function editFolder(index: Index, folder: Folder, edit: FolderEdit) {
+  const data = relocateFolder(index, folder.id, edit);
+  const current = index.folders.get(folder.id)!;
+  const updated = data.folders.find((f) => f.id === folder.id)!;
+  const m = updated.metadata ?? newFolderMetadata(index, updated);
+  const title = usesFolderName(updated)
+    ? folderName(updated)
     : hasItemTitle(index, current)
     ? edit.itemTitle?.trim() ?? m.title
     : m.title;
   if (!title) throw new Error("Provide an item title.");
-  const metadata = editNote(m, {
+  const metadata = editNote(m, title, {
     ...edit,
-    title,
     recurring: modeFor(current, "Priority") ? edit.recurring : m.recurring,
   });
   return indexLibrary({
@@ -154,17 +154,14 @@ export function editFolder(index: Index, folder: Folder, edit: Edit & { itemTitl
     folders: data.folders.map((d) => d.id === folder.id ? { ...d, metadata } : d),
   });
 }
-export function addFolder(index: Index, parent: Folder, name: string) {
-  name = name.trim();
-  const current = index.folders.get(parent.id);
-  if (!current) throw new Error("Parent folder no longer exists.");
-  const full = newFolderPath(index, current, name);
+export function addFolder(index: Index, parent: Folder, input: string) {
+  const { parentId, name, path } = folderLocation(index, { parentId: parent.id, name: input });
   const id = newId(index);
   const note = fresh(index, id, id, name);
   const folder: Folder = {
     id,
-    parentId: parent.id,
-    name: full,
+    parentId,
+    name: path,
     metadata: { ...note, states: [] },
     parameters: {
       one: Object.fromEntries(
@@ -184,15 +181,8 @@ export function deleteCard(index: Index, nid: number) {
 }
 
 export function planFolderDeletion(index: Index, id: number) {
-  const target = index.tree.byId.get(id);
-  if (!target) throw new Error("Folder no longer exists.");
-  if (!target.parent) throw new Error("Cannot delete the root folder.");
-  // Use the same hierarchy and filtered-card placement as Tree, regardless
-  // of which rows are visible in the current search.
-  const branch = [target];
-  for (const folder of branch) branch.push(...folder.children);
+  const { nodes: branch, ids: folderIds } = folderBranch(index, id);
   const folders = branch.map((folder) => index.folders.get(folder.id)!);
-  const folderIds = new Set(folders.map((folder) => folder.id));
   const removed = new Map<number, Folder>();
   for (const folder of branch) {
     for (const note of folder.cards) {
@@ -327,12 +317,16 @@ export function duration(text: string) {
   return ms;
 }
 
+function newFolderMetadata(index: Index, folder: Folder) {
+  const note = fresh(index, newId(index), folder.id, folderName(folder));
+  return { ...note, states: [] };
+}
+
 // Create folder metadata on the first edit.
 export function ensureFolder(index: Index, folder: Folder) {
   if (folder.id === index.tree.root.id) throw new Error("Cannot edit the root.");
   if (folder.metadata) return index;
-  const note = fresh(index, newId(index), folder.id, folderName(folder));
-  const metadata = { ...note, states: [] };
+  const metadata = newFolderMetadata(index, folder);
   return indexLibrary({
     ...index.data,
     folders: index.data.folders.map((d) => d.id === folder.id ? { ...d, metadata } : d),

@@ -167,7 +167,11 @@ The switch shows the individual preference. If **All recurring** is active for t
 
 Open a folder in **Tree** to see its title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings.
 
-To rename a folder, choose **Edit folder → Folder name**. Enter just the new name and save. Names must be unique within the parent folder. Subfolder paths, requirements and tournament records update together. Cards and folders keep their IDs, so lockouts, preset references and history stay linked. Past touches and comparisons keep the titles recorded at the time.
+To move a folder and everything in it, open it in **Tree**, choose **Edit folder**, select a **Parent folder** and choose **Save**. Choose **Top level** to move it out of all other folders. The picker excludes the folder itself and its descendants. You can also change **Folder name** in the same edit. Names must be unique within the chosen parent.
+
+Cards and folders keep their IDs. Requirements that reference the moved folder or its descendants follow them. Direct lockouts, preset references and history stay linked. Past touches and comparisons keep the titles recorded at the time.
+
+The new ancestors determine inherited parameters, requirements and lockouts. A move refits the tournaments using the new hierarchy. Each folder keeps its own settings, so moving it out of a folder that overrides them restores those settings.
 
 Some older folders have a separate descriptive title. The editor labels it **Item title in Rate and tables**. Editing this text leaves the folder path unchanged.
 

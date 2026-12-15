@@ -10,7 +10,7 @@ import { fixture, fixtureFolder } from "./fixture.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
 
-const edit = { notes: "Updated", tags: ["list"], url: "", recurring: false, folder: 2 };
+const edit = { notes: "Updated", tags: ["list"], url: "", recurring: false, parentId: 1 };
 
 Deno.test("renaming a branch updates descendant paths, requirements and model groups atomically", () => {
   const data = fixture();
@@ -59,7 +59,7 @@ Deno.test("renaming a branch updates descendant paths, requirements and model gr
   const base = indexLibrary(data);
   const original = ensureFolder(base, base.folders.get(2));
   const before = structuredClone(original.data);
-  const next = editFolder(original, original.folders.get(2), { ...edit, title: "  Work  " });
+  const next = editFolder(original, original.folders.get(2), { ...edit, name: "  Work  " });
   assert.deepEqual(original.data, before);
   assert.equal(next.tree.byId.get(2).name, "Work");
   assert.equal(next.folders.get(2).metadata.title, "Work");
@@ -111,20 +111,20 @@ Deno.test("an independent item title never renames its folder and an unsafe repa
   const next = addFolder(i, i.folders.get(2), "RENAMED");
   assert.equal(recoverFolderNames(next), next);
   assert.throws(
-    () => editFolder(next, next.folders.get(id), { ...edit, title: "renamed" }),
+    () => editFolder(next, next.folders.get(id), { ...edit, parentId: 2, name: "renamed" }),
     /unique/,
   );
   for (const title of ["", "A::B", "A:", ":B", "A\nB"]) {
     const invalid = broken(title);
     assert.equal(recoverFolderNames(invalid), invalid);
-    assert.throws(() => editFolder(i, i.folders.get(id), { ...edit, title }));
+    assert.throws(() => editFolder(i, i.folders.get(id), { ...edit, parentId: 2, name: title }));
   }
   const older = ensureFolder(i, i.folders.get(2));
   const meta = older.folders.get(2).metadata;
   meta.title = meta.fields.Title = "Descriptive item title";
   const fixed = recoverFolderNames(older);
   assert.equal(fixed.folders.get(2).name, "xado::Child");
-  const edited = editFolder(fixed, fixed.folders.get(2), { ...edit, title: "Parent" });
+  const edited = editFolder(fixed, fixed.folders.get(2), { ...edit, name: "Parent" });
   assert.equal(edited.folders.get(2).metadata.title, meta.title);
   assert.equal(edited.folders.get(id).name, "xado::Parent::Renamed");
   assert.equal(recoverFolderNames(edited), edited);

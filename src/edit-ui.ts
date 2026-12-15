@@ -24,7 +24,14 @@ import {
 import type { Actions } from "./actions.ts";
 import { cardLockouts } from "./contract.ts";
 import { itemRecurrence, modeFor } from "./parameters.ts";
-import { folderLabel, folderName, hasItemTitle, itemNotes, usesFolderName } from "./tree.ts";
+import {
+  folderBranch,
+  folderLabel,
+  folderName,
+  hasItemTitle,
+  itemNotes,
+  usesFolderName,
+} from "./tree.ts";
 import { element, node, timestamp } from "./ui.ts";
 
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
@@ -94,11 +101,23 @@ function deleteFolderButton(index: Index, actions: Actions, folder: Folder) {
   return remove;
 }
 
+function folderOptions(index: Index, rootLabel: string, exclude?: Set<number>) {
+  const { root, byId } = index.tree;
+  const options: [number, string][] = [[root.id, rootLabel]];
+  const folders = index.data.folders.filter((d) =>
+    d.id !== root.id && byId.has(d.id) && !exclude?.has(d.id)
+  ).sort((a, b) => a.name.localeCompare(b.name));
+  for (const folder of folders) options.push([folder.id, folderLabel(index, folder)]);
+  return options;
+}
+
+function parentPicker(index: Index, folder: Folder) {
+  const branch = folderBranch(index, folder.id);
+  return select(folderOptions(index, "Top level", branch.ids), branch.parent.id);
+}
+
 function folderPicker(index: Index, selected?: Folder) {
-  const folders = index.data.folders.filter((d) => index.tree.byId.has(d.id)).sort((a, b) =>
-    a.name.localeCompare(b.name)
-  );
-  const options = folders.map((d): [number, string] => [d.id, folderLabel(index, d)]);
+  const options = folderOptions(index, "No folder");
   if (selected) return select(options, selected.id);
   const inbox = index.tree.root.children.find((child) => child.name.toLowerCase() === "inbox");
   if (inbox) return select(options, inbox.id);
@@ -132,7 +151,7 @@ export function edit(
     ? switchControl("Recurring", !!note?.recurring)
     : undefined;
   const live = isFolder ? undefined : switchControl("Live", !!note?.live);
-  const destination = folderPicker(index, selected);
+  const destination = isFolder ? parentPicker(index, folder) : folderPicker(index, selected);
   const metadata = [
     ...(maction ? [label("Maction", maction)] : []),
     label("Notes", notes),
@@ -150,6 +169,12 @@ export function edit(
         "Previous title “" + note?.title + "” could not be applied. Choose a unique folder name.",
         "notice",
       ),
+    );
+  }
+  if (isFolder) {
+    controls.push(
+      label("Parent folder", destination),
+      node("p", "Changing the parent moves this folder and all its contents.", "sub"),
     );
   }
   if (itemTitle) controls.push(label("Item title in Rate and tables", itemTitle));
@@ -171,32 +196,45 @@ export function edit(
     isFolder ? "Edit folder details" : existing ? "Edit card" : "New card",
     controls,
     () => {
-      const data = {
-        title: title.value,
-        itemTitle: itemTitle?.value,
-        maction: maction?.value,
+      const values = {
         notes: notes.value,
         url: url.value,
         domain: domain.value,
         tags: tags.value.trim().split(/\s+/).filter(Boolean),
         recurring: recurring?.el.checked ?? note?.recurring ?? false,
-        live: live?.el.checked,
-        folder: Number(destination.value),
       };
-      const fields = !note || data.folder !== folder.id
+      const destinationId = Number(destination.value);
+      const moved = destinationId !== (isFolder ? folder.parentId : folder.id);
+      // A new ancestor can change every inherited parameter and tournament.
+      const fields = !note || moved
         ? Object.keys(index.data.info.fields)
-        : data.recurring !== note.recurring &&
+        : values.recurring !== note.recurring &&
             itemRecurrence(index, folder, existing).affectsPriority
         ? ["Priority"]
         : [];
+      if (isFolder) {
+        const data = {
+          ...values,
+          name: title.value,
+          parentId: destinationId,
+          itemTitle: itemTitle?.value,
+        };
+        return actions.save(index, () => editFolder(index, folder, data), fields);
+      }
+      const data = {
+        ...values,
+        title: title.value,
+        maction: maction?.value,
+        live: live?.el.checked,
+        folder: destinationId,
+      };
       return actions.save(index, () => {
         // Create a missing inbox and its first card in the same local transaction.
         if (destination.value === "inbox") {
           const next = addFolder(index, folder, "inbox");
           return editCard(next, undefined, { ...data, folder: next.data.folders.at(-1)!.id });
         }
-        if (!isFolder) return editCard(index, existing?.id, data);
-        return editFolder(index, folder, data);
+        return editCard(index, existing?.id, data);
       }, fields);
     },
     "Save",

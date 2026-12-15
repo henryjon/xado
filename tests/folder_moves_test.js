@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { refit } from "../dist/actions.js";
+import { answer, problem } from "../dist/competitions.js";
+import { cardLockouts, prepare } from "../dist/contract.js";
+import { addFolder, editFolder, ensureFolder, planFolderDeletion } from "../dist/editor.js";
+import { recoverFolderNames } from "../dist/folder-names.js";
+import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
+import { qualifiedRule, relativeRule } from "../dist/rules.js";
+import { indexLibrary, loadLocal, openLibrary, readBackup, writeLocal } from "../dist/storage.js";
+import { syncOnce } from "../dist/sync.js";
+import { fixture, fixtureFolder } from "./fixture.js";
+import { database } from "./indexed_db.js";
+import { server } from "./server.js";
+
+function library() {
+  const data = fixture();
+  data.folders.push(
+    fixtureFolder(3, 2, "xado::Child::Inside"),
+    fixtureFolder(4, 3, "xado::Child::Inside::Deep"),
+    fixtureFolder(5, 1, "xado::Office"),
+    fixtureFolder(6, 5, "xado::Office::Team"),
+    fixtureFolder(7, 1, "xado::Childish"),
+    fixtureFolder(8, null, "Filtered"),
+  );
+  data.info.fields.Frog = {};
+  for (const f of data.folders) f.parameters.one.Frog = f.id === 2 || f.id === 5;
+  data.folders[1].parameters.branch = "recursive";
+  data.folders[5].parameters.branch = "one";
+  for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
+  // One card directly inside Child, another in Deep via its original folder.
+  Object.assign(data.notes[1].schedules[0], { folderId: 8, originalFolderId: 4 });
+  data.states[0].state.folder = "xado::Child";
+  data.states[0].state.tournament = "xado::Child";
+  const rule = (name, ...folders) => ({
+    name,
+    folders,
+    description: "",
+    tags: [],
+    detector: "manual",
+    outside: false,
+    implies: [],
+  });
+  data.info.settings = {
+    rules: [
+      rule("Inside", "Child::Inside", "xado::Child::Inside::Deep"),
+      rule("At work", "Office"),
+      rule("Other", "Childish"),
+    ],
+    homes: [],
+    presets: [],
+    historical: [],
+  };
+  const until = Date.now() + 60000;
+  data.info.lockouts = [5, 3].map((id) => ({ kind: "folder", id, until: until + id }));
+  let index = indexLibrary(data);
+  for (const id of [2, 5, 6]) index = ensureFolder(index, index.folders.get(id));
+  const question = { first: { nid: 1, days: null }, second: { nid: 2, days: null } };
+  const event = answer(index, "Priority", question, "first");
+  return indexLibrary({ ...index.data, comparisons: [event] });
+}
+
+function move(index, parentId, name = "Child") {
+  return editFolder(index, index.folders.get(2), {
+    parentId,
+    name,
+    notes: "Updated",
+    tags: [],
+    recurring: false,
+    url: "",
+  });
+}
+
+Deno.test("moving a branch changes only its parent link, keeps ID references and reapplies ancestor settings", () => {
+  const before = library();
+  const original = structuredClone(before.data);
+  const rating = (i, field) => resolveParameter(i, i.folders.get(4), field, i.notes.get(2));
+  const locks = (i) => cardLockouts(i, i.notes.get(2)).map((l) => l.id);
+  assert.equal(rating(before, "Frog").owner.id, 2);
+  assert.equal(rating(before, "Priority").tournament, 2);
+  assert.deepEqual(locks(before), [3]);
+  const next = move(before, 6, "Projects");
+  assert.deepEqual(before.data, original);
+  assert.equal(next.folders.get(2).parentId, 6);
+  assert.equal(next.folders.get(2).metadata.id, before.folders.get(2).metadata.id);
+  assert.equal(next.folders.get(2).metadata.title, "Projects");
+  assert.equal(next.folders.get(2).metadata.body, "Updated");
+  assert.equal(next.folders.get(3).parentId, 2);
+  assert.equal(next.folders.get(4).parentId, 3);
+  assert.equal(next.folders.get(4).name, "xado::Office::Team::Projects::Inside::Deep");
+  assert.equal(next.folders.get(7), before.folders.get(7));
+  assert.equal(next.tree.byId.get(2).parent.id, 6);
+  assert.equal(next.tree.byId.get(5).total, 2);
+  assert.equal(next.tree.byId.get(2).cards[0].id, 1);
+  assert.equal(next.tree.byId.get(4).cards[0].id, 2);
+  assert.equal(planFolderDeletion(next, 5).cardCount, 2);
+  assert.equal(next.data.notes, before.data.notes);
+  assert.equal(next.data.touches, before.data.touches);
+  assert.equal(next.data.comparisons, before.data.comparisons);
+  assert.equal(next.data.info.lockouts, before.data.info.lockouts);
+  assert.deepEqual(locks(next), [5, 3]);
+  assert.deepEqual(next.data.info.settings.rules[0].folders, [
+    "Office::Team::Projects::Inside",
+    next.folders.get(4).name,
+  ]);
+  assert.deepEqual(prepare(next).items.get(2).needs, ["Inside", "At work"]);
+  assert.equal(next.fits.get("Priority/1").state.folder, next.folders.get(2).name);
+  assert.equal(rating(next, "Frog").owner.id, 5);
+  assert.equal(rating(next, "Priority").owner.id, 6);
+  assert.equal(startsPriorityTournament(next, 2), false);
+  assert.deepEqual(next.folders.get(2).parameters, before.folders.get(2).parameters);
+  assert.equal(recoverFolderNames(next), next);
+
+  const back = move(next, 1);
+  assert.equal(back.tree.byId.get(5).total, 0);
+  assert.equal(back.tree.byId.get(2).parent, back.tree.root);
+  assert.equal(back.folders.get(4).name, before.folders.get(4).name);
+  assert.deepEqual(back.data.info.settings, original.info.settings);
+  assert.deepEqual(prepare(back).items.get(2).needs, ["Inside"]);
+  assert.deepEqual(locks(back), [3]);
+  assert.equal(rating(back, "Frog").owner.id, 2);
+  assert.equal(rating(back, "Priority").tournament, 2);
+  assert.equal(startsPriorityTournament(back, 2), true);
+  assert.equal(planFolderDeletion(back, 5).cardCount, 0);
+});
+
+Deno.test("invalid moves are atomic and a simultaneous rename can resolve a sibling collision", () => {
+  const base = library();
+  const i = addFolder(base, base.folders.get(6), "CHILD");
+  const original = structuredClone(i.data);
+  for (const id of [2, 3, 4]) assert.throws(() => move(i, id), /itself or one of its subfolders/);
+  for (const id of [8, 999]) assert.throws(() => move(i, id), /existing parent/);
+  assert.throws(() => editFolder(i, i.tree.root, { parentId: 6, name: "Root" }), /root/);
+  assert.throws(() => move(i, 6), /unique/);
+  assert.throws(() => addFolder(i, i.folders.get(6), "child"), /unique/);
+  assert.deepEqual(i.data, original);
+  const next = move(i, 6, "  Archive  ");
+  assert.equal(next.folders.get(2).name, "xado::Office::Team::Archive");
+  assert.equal(next.tree.byId.get(6).children.length, 2);
+});
+
+Deno.test("moving under a parent named like the root keeps requirements unambiguous on edit", () => {
+  const base = library();
+  const i = addFolder(base, base.folders.get(1), "xado");
+  const next = move(i, i.data.folders.at(-1).id);
+  const rule = next.data.info.settings.rules[0];
+  assert.equal(rule.folders[0], "xado::xado::Child::Inside");
+  assert.deepEqual(qualifiedRule(next, relativeRule(next, rule)), rule);
+  assert.deepEqual(prepare(next).items.get(2).needs, ["Inside"]);
+});
+
+Deno.test("new tournament paths survive refitting, backup, offline restart and encrypted sync", async () => {
+  const base = library();
+  const secret = "1d".repeat(24);
+  using host = await server(secret);
+  const empty = { secret, revision: 0, pending: false, checked: 0 };
+  const original = await syncOnce(base, { ...empty, pending: true }, undefined, host.fetch);
+  const moved = move(base, 5);
+  const next = await refit(moved, Object.keys(moved.data.info.fields));
+  const previous = globalThis.indexedDB;
+  globalThis.indexedDB = database();
+  try {
+    const db = await openLibrary();
+    await writeLocal(db, await loadLocal(db), next, { ...original.link, pending: true });
+    db.close();
+    const cold = await loadLocal(await openLibrary());
+    const sent = await syncOnce(cold.library, cold.link, undefined, host.fetch);
+    assert.equal(sent.link.revision, 2);
+    const phone = await syncOnce(base, original.link, undefined, host.fetch);
+    assert.deepEqual(phone.library.data, next.data);
+    const restored = readBackup(JSON.stringify(phone.library.data));
+    assert.equal(recoverFolderNames(restored), restored);
+    assert.equal(restored.tree.byId.get(2).parent.id, 5);
+    assert.equal(restored.tree.byId.get(5).total, 2);
+    assert.deepEqual(restored.data.comparisons, base.data.comparisons);
+    assert.equal(restored.data.info.models.Priority.count, 1);
+    assert.equal(restored.fits.get("Priority/2").state.tournament, "xado::Office::Child");
+    assert.equal(restored.fits.get("Priority/2").state.folder, "xado::Office::Child::Inside::Deep");
+    const active = problem(restored, "Frog").players.filter((p) => p.tournament);
+    assert.deepEqual(active.map((p) => p.nid), [base.folders.get(5).metadata.id]);
+  } finally {
+    globalThis.indexedDB = previous;
+  }
+});

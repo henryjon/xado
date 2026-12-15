@@ -661,8 +661,8 @@ Deno.test("an open Rate session follows a renamed recursive folder by ID", async
     const { render, find, saved } = await startRate(index.data);
     assert.ok(find("Child") && find("Draw"));
     render(editFolder(index, index.folders.get(2), {
-      title: "Work",
-      folder: 2,
+      name: "Work",
+      parentId: 1,
       tags: [],
       notes: "",
       url: "",
@@ -1651,6 +1651,64 @@ Deno.test("the folder editor renames the Tree entry and the card picker, indepen
     assert.equal(index.tree.root.cards[0], note);
     assert.equal(index.tree.byId.get(2).total, 1);
     assert.equal(index.data.touches[0].title, "Same");
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Edit folder offers valid parents, remembers the parent and refits only when needed", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.folders.push(
+      fixtureFolder(3, 2, "xado::Child::Inside"),
+      fixtureFolder(4, 3, "xado::Child::Inside::Deep"),
+      fixtureFolder(5, 1, "xado::Office"),
+      fixtureFolder(6, 5, "xado::Office::Team"),
+      fixtureFolder(7, null, "External"),
+    );
+    data.info.fields.Frog = {};
+    for (const f of data.folders) f.parameters.one.Frog = false;
+    for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
+    const base = indexLibrary(data);
+    let index = ensureFolder(base, base.folders.get(2));
+    const refits = [];
+    const actions = {
+      save(_, apply, fields) {
+        index = apply();
+        refits.push(fields);
+      },
+    };
+    const field = (name) => dialog.all.find((el) => el.textContent === name).children[0];
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const open = () => {
+      edit(index, actions, index.folders.get(2), undefined, true);
+      return field("Parent folder");
+    };
+    const parent = open();
+    assert.equal(parent.value, "1");
+    assert.deepEqual(parent.children.map((o) => [o.value, o.textContent]), [
+      ["1", "Top level"],
+      ["5", "Office"],
+      ["6", "Office::Team"],
+    ]);
+    parent.value = "6";
+    field("Folder name").value = "Projects";
+    await submit();
+    assert.equal(index.folders.get(4).name, "xado::Office::Team::Projects::Inside::Deep");
+    assert.equal(open().value, "6");
+    field("Notes").value = "Keep the new parent";
+    await submit();
+    assert.equal(index.folders.get(2).parentId, 6);
+    open().value = "1";
+    await submit();
+    assert.equal(index.folders.get(4).name, "xado::Projects::Inside::Deep");
+    assert.equal(index.folders.get(2).metadata.body, "Keep the new parent");
+    assert.deepEqual(refits, [["Priority", "Frog"], [], ["Priority", "Frog"]]);
   } finally {
     globalThis.document = previous;
   }

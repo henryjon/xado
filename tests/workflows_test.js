@@ -410,7 +410,7 @@ Deno.test("edits and scoped lockouts control eligibility without losing original
   const now = Date.now();
   let i = addFolder(initial, initial.folders.get(1), "Area");
   const folder = i.data.folders.at(-1);
-  i = editFolder(i, folder, { ...edit, title: "New folder details" });
+  i = editFolder(i, folder, { ...edit, name: "New folder details", parentId: 1 });
   assert.equal(i.folders.get(folder.id).metadata.title, "New folder details");
   assert.equal(i.tree.byId.get(folder.id).name, "New folder details");
   assert.equal(i.folders.get(folder.id).name, "xado::New folder details");
@@ -421,7 +421,7 @@ Deno.test("edits and scoped lockouts control eligibility without losing original
   assert.deepEqual(i.notes.get(1).tags, ["tools"]);
   assert.equal(i.tree.byId.get(folder.id).total, 1);
   assert.equal(initial.notes.get(1).schedules[0].folderId, 2);
-  assert.throws(() => editFolder(i, folder, { ...edit, title: "" }), /title/);
+  assert.throws(() => editFolder(i, folder, { ...edit, name: "", parentId: 1 }), /name/);
   i = editCard(i, 1, edit);
   const until = now + duration("1.5h");
   assert.equal(until - now, 5400000);
