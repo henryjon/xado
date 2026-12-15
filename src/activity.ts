@@ -64,7 +64,7 @@ export function prepareActivity(
 
 type Event = Touch | Comparison;
 
-function eventTitle(index: Index, p: Participant | Touch) {
+export function eventTitle(index: Index, p: Participant | Touch) {
   // Recorded titles are snapshots, including any literal path-like text.
   if (p.title) return p.title;
   const source = index.sources.get(p.nid);

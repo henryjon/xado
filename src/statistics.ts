@@ -1,5 +1,5 @@
 import type { Actions } from "./actions.ts";
-import { touchHistory } from "./activity.ts";
+import { eventTitle, touchHistory } from "./activity.ts";
 import type { Touch } from "./history.ts";
 import type { Index } from "./storage.ts";
 import { node } from "./ui.ts";
@@ -40,14 +40,15 @@ export function scoreHistory(touches: Touch[], now: number) {
   }));
   const daily = new Map(days.map((day) => [day.at, day]));
   const start = now - windowMs;
-  const recent: Point[] = [];
-  for (const { at, score } of touches) {
+  const recent: { touch: Touch; score: number }[] = [];
+  for (const touch of touches) {
+    const { at, score } = touch;
     if (score === undefined || at < days[0].at || at > now) continue;
     const day = daily.get(new Date(at).setHours(0, 0, 0, 0))!;
     day.score = Math.min(Number.MAX_VALUE, day.score + score);
-    if (at >= start) recent.push({ at, score });
+    if (at >= start) recent.push({ touch, score });
   }
-  recent.sort((a, b) => a.at - b.at);
+  recent.sort((a, b) => a.touch.at - b.touch.at);
   let total = 0;
   for (const point of recent) {
     total = Math.min(Number.MAX_VALUE, total + point.score);
@@ -74,8 +75,42 @@ function svg<K extends keyof SVGElementTagNameMap>(
   return el;
 }
 
-function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
+type CumulativeScale = "clock" | "touch";
+const emptyPeriod = "No scored touches in this period.";
+
+function touchTicks(count: number, x: (i: number) => number) {
+  const ticks = svg("svg", { class: "touch-ticks", "aria-hidden": "true" });
+  const intervals = Math.min(4, count);
+  for (let i = 0; i <= intervals; i++) {
+    const n = intervals ? Math.round(i * count / intervals) : 0;
+    const percent = x(n) / 600 * 100;
+    const label = svg("text", {
+      x: percent + "%",
+      y: "1em",
+      "text-anchor": n === 0 ? "start" : percent > 90 ? "end" : "middle",
+    });
+    label.textContent = String(n);
+    ticks.append(label);
+  }
+  return ticks;
+}
+
+function chartPanel(kind: "daily" | "intraday", ...controls: HTMLElement[]) {
+  const panel = node("section", undefined, "paper score-chart " + kind);
+  const heading = node("div", undefined, "chart-heading");
+  const body = node("div");
+  panel.append(heading, ...controls, body);
+  return { panel, heading, body };
+}
+
+function drawChart(
+  target: ReturnType<typeof chartPanel>,
+  data: ReturnType<typeof scoreHistory>,
+  mode: "day" | CumulativeScale,
+  index: Index,
+) {
   const { days, recent, start } = data;
+  const daily = mode === "day", perTouch = mode === "touch";
   const title = daily ? "Daily Score" : "Cumulative Score";
   const period = daily ? "Last 30 days" : "Last 48 hours";
   const maximum = daily ? Math.max(...days.map((day) => day.score)) : recent.at(-1)?.score ?? 0;
@@ -87,14 +122,13 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
   const minimum = fit ? Math.min(0, fit.intercept, fit.last) : 0;
   const below = Math.ceil(-minimum / ceiling * 4);
   const zero = 160 * (4 / (4 + below));
-  const panel = node("section", undefined, "paper score-chart " + (daily ? "daily" : "intraday"));
-  const heading = node("div", undefined, "chart-heading");
   const name = node("div"), sum = node("div");
   const label = node("span"), value = node("strong");
+  const item = node("span", undefined, "chart-item");
   name.append(node("h2", title), node("span", period));
   if (daily) sum.append(value, label);
   else sum.append(node("strong", valueLabel(maximum)), node("span", "Total Score"));
-  heading.append(name, sum);
+  target.heading.replaceChildren(name, sum);
 
   const plot = node("div", undefined, "chart-plot");
   const scale = node("div", undefined, "chart-scale");
@@ -111,21 +145,23 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
     graph.append(svg("line", { x1: 0, x2: 600, y1: y(tick), y2: y(tick) }));
   }
   const bars: SVGRectElement[] = [];
-  const x = (at: number) => (at - start) / windowMs * 600;
-  const dayX = (i: number) => i * 20 + 10;
+  // Give zero and each running total a full interval, including the final touch.
+  const end = daily ? days.length - 1 : perTouch ? recent.length : windowMs;
+  const span = mode === "clock" ? end : end + 1;
+  const x = (i: number) => (daily ? i + .5 : i) / span * 600;
   if (daily) {
     days.forEach((day, i) => {
       const top = y(day.score);
-      const bar = svg("rect", { x: dayX(i) - 7, y: top, width: 14, height: zero - top, rx: 2 });
+      const bar = svg("rect", { x: x(i) - 7, y: top, width: 14, height: zero - top, rx: 2 });
       graph.append(bar);
       bars.push(bar);
     });
     if (fit) {
       graph.append(svg("line", {
         class: "chart-trend",
-        x1: dayX(0),
+        x1: x(0),
         y1: y(fit.intercept),
-        x2: dayX(days.length - 1),
+        x2: x(days.length - 1),
         y2: y(fit.last),
       }));
     }
@@ -133,51 +169,67 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
       axis.append(node("span", i === 29 ? "Today" : dayLabel.format(days[i].at)));
     }
   } else {
-    // Each touch creates an instantaneous step. Flat intervals represent time without a touch.
     let path = "M0 160";
-    for (const point of recent) path += " H" + x(point.at) + " V" + y(point.score);
+    recent.forEach(({ touch, score }, i) => {
+      path += " H" + x(perTouch ? i + 1 : touch.at - start) + " V" + y(score);
+    });
     path += " H600";
     graph.append(
       svg("path", { d: path + " V160 H0 Z", fill: "currentColor", opacity: .10 }),
       svg("path", { d: path, fill: "none", stroke: "currentColor", "stroke-width": 2.5 }),
     );
-    for (const label of ["−48h", "−36h", "−24h", "−12h", "Now"]) axis.append(node("span", label));
+    if (perTouch) axis.append(touchTicks(recent.length, x));
+    else {
+      for (const label of ["−48h", "−36h", "−24h", "−12h", "Now"]) axis.append(node("span", label));
+    }
   }
 
   const cursor = svg("line", { y1: 0, y2: 160, class: "chart-cursor" });
   graph.append(cursor);
-  const end = daily ? days.length - 1 : windowMs / 60000;
   plot.tabIndex = 0;
   plot.setAttribute("role", "slider");
-  plot.setAttribute("aria-label", title + ", " + period);
+  plot.setAttribute("aria-label", title + ", " + period + (perTouch ? ", per touch" : ""));
   plot.setAttribute("aria-valuemin", "0");
   plot.setAttribute("aria-valuemax", String(end));
   let selected = end;
-  function show(index: number) {
-    selected = Math.max(0, Math.min(end, index));
-    const at = daily ? days[selected].at : start + selected * 60000;
-    const score = daily ? days[selected].score : recent.findLast((p) => p.at <= at)?.score ?? 0;
-    const position = daily ? dayX(selected) : x(at);
-    cursor.setAttribute("x1", String(position));
-    cursor.setAttribute("x2", String(position));
+  function show(position: number) {
+    selected = Math.max(0, Math.min(end, position));
+    const cursorX = String(x(selected));
+    cursor.setAttribute("x1", cursorX);
+    cursor.setAttribute("x2", cursorX);
     bars.forEach((bar, i) => bar.setAttribute("opacity", i === selected ? "1" : ".62"));
-    label.textContent = daily
-      ? (selected === end ? "Today" : dayLabel.format(at))
-      : timeLabel.format(at);
-    value.textContent = valueLabel(score);
+    if (daily) {
+      const day = days[selected];
+      label.textContent = selected === end ? "Today" : dayLabel.format(day.at);
+      value.textContent = valueLabel(day.score);
+    } else {
+      const point = perTouch
+        ? recent[selected - 1]
+        : recent.findLast(({ touch }) => touch.at <= start + selected);
+      label.textContent = perTouch
+        ? (point ? "Touch " + selected + " · " + timeLabel.format(point.touch.at) : "Start")
+        : timeLabel.format(start + selected);
+      item.textContent = point
+        ? eventTitle(index, point.touch)
+        : recent.length
+        ? "No scored touch yet"
+        : emptyPeriod;
+      value.textContent = valueLabel(point?.score ?? 0);
+    }
     plot.setAttribute("aria-valuenow", String(selected));
-    plot.setAttribute("aria-valuetext", label.textContent + ", Score " + value.textContent);
+    const description = daily ? label.textContent : label.textContent + ", " + item.textContent;
+    plot.setAttribute("aria-valuetext", description + ", Score " + value.textContent);
   }
   function inspect(event: PointerEvent) {
     const bounds = graph.getBoundingClientRect();
     if (!bounds.width) return;
     const fraction = (event.clientX - bounds.left) / bounds.width;
-    show(daily ? Math.floor(fraction * days.length) : Math.round(fraction * end));
+    show(Math.floor(fraction * span));
   }
   plot.onpointerdown = inspect;
   plot.onpointermove = inspect;
   plot.onkeydown = (event) => {
-    const delta = daily ? 1 : 60;
+    const delta = mode === "clock" ? hour : 1;
     if (event.key === "Home") show(0);
     else if (event.key === "End") show(end);
     else if (event.key === "ArrowRight" || event.key === "ArrowUp") show(selected + delta);
@@ -187,7 +239,7 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
   };
   show(end);
   plot.append(scale, graph, axis);
-  panel.append(heading, plot);
+  target.body.replaceChildren(plot);
   if (fit) {
     const legend = node("div", undefined, "trend-legend");
     const sign = fit.slope < 0 ? " − " : " + ";
@@ -196,24 +248,45 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
       node("strong", "Best fit = " + equation),
       node("span", "Day 0 = " + dayLabel.format(days[0].at)),
     );
-    panel.append(legend);
+    target.body.append(legend);
   }
   if (!daily) {
     const readout = node("div", undefined, "chart-readout");
-    readout.append(label, value);
-    panel.append(readout);
+    const detail = node("div");
+    detail.append(label, item);
+    readout.append(detail, value);
+    target.body.append(readout);
+  } else if (!maximum) {
+    target.body.append(node("p", emptyPeriod, "sub"));
   }
-  if (!maximum) panel.append(node("p", "No scored touches in this period.", "sub"));
-  return panel;
 }
 
 export function statisticsView(root: HTMLElement, actions: Actions) {
+  const controls = node("div", undefined, "chart-controls");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "Cumulative Score x-axis");
+  const clock = node("button", "Clock"), perTouch = node("button", "Per touch");
+  clock.type = perTouch.type = "button";
+  controls.append(clock, perTouch);
+
   const charts = node("div");
+  const daily = chartPanel("daily"), intraday = chartPanel("intraday", controls);
+  charts.append(daily.panel, intraday.panel);
+  let mode: CumulativeScale = "clock";
   const history = touchHistory(actions);
   root.replaceChildren(node("h1", "Statistics"), charts, history.panel);
   return (index: Index, now = Date.now()) => {
     const data = scoreHistory(index.data.touches, now);
-    charts.replaceChildren(chart(data, true), chart(data, false));
+    drawChart(daily, data, "day", index);
+    function select(scale: CumulativeScale) {
+      mode = scale;
+      clock.setAttribute("aria-pressed", String(mode === "clock"));
+      perTouch.setAttribute("aria-pressed", String(mode === "touch"));
+      drawChart(intraday, data, mode, index);
+    }
+    clock.onclick = () => select("clock");
+    perTouch.onclick = () => select("touch");
+    select(mode);
     history.update(index);
   };
 }

@@ -87,7 +87,10 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
   try {
     const root = new Element("div");
     const now = new Date(2026, 11, 15, 11).getTime();
-    const touches = [{ at: now - 36 * 3600000, score: 2 }, { at: now, score: .25 }];
+    const touches = [
+      { at: now - 36 * 3600000, score: 2, title: "First item" },
+      { at: now, score: .25, title: "Last item" },
+    ];
     const render = statisticsView(root, {});
     render({ data: { touches } }, now);
     const plots = root.all.filter((el) => el.role === "slider");
@@ -110,12 +113,16 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
     assert.ok(root.all.some((el) => el.textContent === "Day 0 = 16 Nov"));
     const line = cumulative.all.find((el) => el.tag === "path" && el.fill === "none");
     assert.match(line.d, /^M0 160 H150 V[\d.]+ H600 V[\d.]+ H600$/);
-    assert.match(cumulative["aria-valuetext"], /Score 2\.25$/);
+    const title = root.all.find((el) => el.className === "chart-item");
+    assert.equal(title.textContent, "Last item");
+    assert.match(cumulative["aria-valuetext"], /Last item, Score 2\.25$/);
     const graph = cumulative.all.find((el) => el.tag === "svg");
     graph.getBoundingClientRect = () => ({ left: 30, width: 300 });
     cumulative.onpointerdown({ clientX: 180 });
-    assert.match(cumulative["aria-valuetext"], /Score 2$/);
+    assert.equal(title.textContent, "First item");
+    assert.match(cumulative["aria-valuetext"], /First item, Score 2$/);
     cumulative.onkeydown({ key: "Home", preventDefault() {} });
+    assert.equal(title.textContent, "No scored touch yet");
     assert.match(cumulative["aria-valuetext"], /Score 0$/);
     assert.match(daily["aria-valuetext"], /Score 0\.25$/);
     daily.onkeydown({ key: "ArrowLeft", preventDefault() {} });
@@ -139,6 +146,90 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
       2,
     );
     assert.ok(!root.all.some((el) => /NaN|Infinity/.test(el.d)));
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Cumulative Score links every step to its item on both x-axis scales", () => {
+  const previous = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    createElementNS: (_, tag) => new Element(tag),
+  };
+  try {
+    const root = new Element("div");
+    const render = statisticsView(root, {});
+    const now = new Date(2026, 11, 15, 12).getTime();
+    const middle = now - 24 * 3600000;
+    const touches = [
+      { at: middle, score: 2, title: "First at noon" },
+      { at: middle - 20_000, score: 1, title: "Earlier title", nid: 1 },
+      { at: middle, score: 4, title: "Deleted item", nid: 99 },
+      { at: now - 1, title: "Unscored" },
+    ];
+    const index = { data: { touches } };
+    render(index, now);
+    const [clock, perTouch] = root.all.find((el) => el.className === "chart-controls").children;
+    const plot = () => root.all.filter((el) => el.role === "slider")[1];
+    const cursor = () => plot().all.find((el) => el.class === "chart-cursor").x1;
+    const graph = () => plot().all.find((el) => el.tag === "svg");
+    const readout = () => root.all.find((el) => el.className === "chart-readout");
+    const check = (title, score) => {
+      assert.equal(readout().all.find((el) => el.className === "chart-item").textContent, title);
+      assert.equal(readout().children.at(-1).textContent, String(score));
+      assert.ok(plot()["aria-valuetext"].endsWith(title + ", Score " + score));
+    };
+    assert.equal(clock["aria-pressed"], "true");
+    graph().getBoundingClientRect = () => ({ left: 0, width: 600 });
+    // Just before the simultaneous touches, rounding to the minute would select both early.
+    plot().onpointermove({ clientX: 299.97 });
+    check("Earlier title", 1);
+    plot().onpointermove({ clientX: 300 });
+    check("Deleted item", 7);
+    perTouch.onclick();
+    assert.equal(clock["aria-pressed"], "false");
+    assert.equal(perTouch["aria-pressed"], "true");
+    assert.equal(plot()["aria-valuemax"], "3");
+    const line = graph().all.find((el) => el.tag === "path" && el.fill === "none");
+    assert.match(line.d, /^M0 160 H150 V[\d.]+ H300 V[\d.]+ H450 V[\d.]+ H600$/);
+    const ticks = plot().all.filter((el) => el.tag === "text");
+    assert.deepEqual(ticks.map((el) => el.textContent), ["0", "1", "2", "3"]);
+    assert.deepEqual(ticks.map((el) => el.x), ["0%", "25%", "50%", "75%"]);
+    check("Deleted item", 7);
+    assert.equal(cursor(), "450");
+    graph().getBoundingClientRect = () => ({ left: 20, width: 300 });
+    plot().onpointerdown({ clientX: 120 });
+    check("Earlier title", 1);
+    assert.equal(cursor(), "150");
+    plot().onpointermove({ clientX: 170 });
+    check("First at noon", 3);
+    assert.match(plot()["aria-valuetext"], /^Touch 2 · /);
+    assert.equal(cursor(), "300");
+    const key = (key) => plot().onkeydown({ key, preventDefault() {} });
+    key("ArrowRight");
+    check("Deleted item", 7);
+    key("ArrowLeft");
+    check("First at noon", 3);
+    key("Home");
+    check("No scored touch yet", 0);
+    key("End");
+    check("Deleted item", 7);
+
+    // Keep the selected scale on a periodic refresh, even as touches fall out of the window.
+    render(index, now + 60_000);
+    assert.equal(plot()["aria-valuemax"], "3");
+    render(index, now + 24 * 3600000 + 1);
+    assert.equal(plot()["aria-valuemax"], "0");
+    assert.ok(!plot().all.some((el) => /NaN|Infinity/.test(el.d)));
+    check("No scored touches in this period.", 0);
+    render({ data: { touches: [touches[0]] } }, now);
+    assert.equal(cursor(), "300");
+    check("First at noon", 2);
+    clock.onclick();
+    assert.equal(clock["aria-pressed"], "true");
+    assert.equal(cursor(), "600");
+    check("First at noon", 2);
   } finally {
     globalThis.document = previous;
   }

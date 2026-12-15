@@ -52,11 +52,11 @@ Deno.test("daily fit estimates an intercept and slope per calendar day from all 
 Deno.test("the cumulative line starts 48 elapsed hours ago and steps at each scored touch", () => {
   const now = new Date(2026, 9, 26, 13).getTime(), start = now - 48 * hour;
   const touches = [
-    { at: now, score: .75 },
+    { at: now, score: .75, title: "Latest" },
     { at: start - 1, score: 100 },
-    { at: start, score: 2 },
-    { at: start + hour, score: 1.5 },
-    { at: start + hour, score: .25 },
+    { at: start, score: 2, title: "First" },
+    { at: start + hour, score: 1.5, title: "Second" },
+    { at: start + hour, score: .25, title: "Third" },
     { at: now - 1 },
     { at: now + 1, score: 8 },
   ];
@@ -64,10 +64,10 @@ Deno.test("the cumulative line starts 48 elapsed hours ago and steps at each sco
   const data = scoreHistory(touches, now);
   assert.equal(data.start, start);
   assert.deepEqual(data.recent, [
-    { at: start, score: 2 },
-    { at: start + hour, score: 3.5 },
-    { at: start + hour, score: 3.75 },
-    { at: now, score: 4.5 },
+    { touch: touches[2], score: 2 },
+    { touch: touches[3], score: 3.5 },
+    { touch: touches[4], score: 3.75 },
+    { touch: touches[0], score: 4.5 },
   ]);
   assert.deepEqual(touches, before);
 });
