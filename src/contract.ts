@@ -55,6 +55,7 @@ export function prepare(index: Index, now = Date.now()) {
   const fields = Object.keys(index.data.info.fields);
   const items = new Map<number, Item>();
   const folders = new Map<number, Item>();
+  const rootBranches = new Map<number, Item>();
   const lockedFolders = new Set<number>(), lockedCards = new Set<number>();
   const locked = activeLockouts(index, now);
   for (const l of locked) (l.kind === "note" ? lockedCards : lockedFolders).add(l.id);
@@ -71,10 +72,17 @@ export function prepare(index: Index, now = Date.now()) {
   for (const node of index.tree.byId.values()) {
     const folder = index.folders.get(node.id);
     if (!folder) continue;
-    if (node.parent && folder.metadata) add(folder, folder.metadata, true);
+    if (node.parent) {
+      if (folder.metadata) add(folder, folder.metadata, true);
+      // The tree is indexed parent first. Resolve the outermost branch before
+      // applying lockouts so a locked card can still be scored on its page.
+      const branch = rootBranches.get(node.parent.id) ??
+        (folder.parameters.branch && folders.get(folder.id));
+      if (branch) rootBranches.set(node.id, branch);
+    }
     for (const note of node.cards) add(folder, note);
   }
-  return { index, items, folders, rules, lockedFolders, lockedCards, locked, now };
+  return { index, items, folders, rootBranches, rules, lockedFolders, lockedCards, locked, now };
 }
 export type Selection = ReturnType<typeof prepare>;
 
@@ -201,7 +209,7 @@ function priorityDistribution(
 ) {
   const { index, items, folders, lockedFolders, lockedCards } = s;
   const tables: Table[] = [], leaves: Leaf[] = [];
-  function walk(node: typeof index.tree.root, parent?: Table, root?: Item) {
+  function walk(node: typeof index.tree.root, parent?: Table) {
     if (lockedFolders.has(node.id)) return;
     const folder = index.folders.get(node.id)!;
     const folderItem = folders.get(node.id);
@@ -211,8 +219,7 @@ function priorityDistribution(
     const group = !!parent && !!folderItem && !!folder.parameters.branch;
     const t: Table = !parent || group ? { folder, entries: [] } : parent;
     if (t !== parent) tables.push(t);
-    // Keep the first branch on the path through any number of subtournaments.
-    if (group && !root) root = folderItem;
+    const root = s.rootBranches.get(node.id);
     for (const note of node.cards) {
       if (lockedCards.has(note.id) || excluded?.has(note.id)) continue;
       const item = items.get(note.id)!;
@@ -221,7 +228,7 @@ function priorityDistribution(
       t.entries.push(entry);
       leaves.push(entry);
     }
-    for (const child of node.children) walk(child, t, root);
+    for (const child of node.children) walk(child, t);
     if (group && t.entries.length) parent!.entries.push({ item: folderItem!, child: t, log: 0 });
   }
   walk(index.tree.root);
@@ -251,16 +258,31 @@ function expectedRootPriority(leaves: Leaf[], rejected?: number) {
   return center + offset / total;
 }
 
-function choiceScores(s: Selection, actual: Distribution, items: Item[]) {
-  if (!items.length) return [];
+function scoreAgainstBaseline(s: Selection) {
   const baseline = priorityDistribution(s, baselineEntropy(s.index));
-  const reference = expectedRootPriority(baseline.leaves);
-  return items.map((_, k) => {
-    // Condition the full filtered draw, keeping its fitted beta fixed.
-    const expected = expectedRootPriority(actual.leaves, items[1 - k]?.note.id);
+  // With no unlocked cards the fitted beta is zero, giving a neutral Score.
+  const reference = baseline.leaves.length ? expectedRootPriority(baseline.leaves) : 0;
+  return (expected: number) => {
     const value = Math.exp(baseline.beta * (expected - reference));
     // Keep extreme results representable in a JSON backup.
     return Math.max(Number.MIN_VALUE, Math.min(Number.MAX_VALUE, value));
+  };
+}
+
+export function cardScore(index: Index, note: Note, now = Date.now()) {
+  const s = prepare(index, now);
+  const card = s.items.get(note.id)!;
+  const root = s.rootBranches.get(card.folder.id) ?? card;
+  return scoreAgainstBaseline(s)(root.values.Priority ?? 0);
+}
+
+function choiceScores(s: Selection, actual: Distribution, items: Item[]) {
+  if (!items.length) return [];
+  const evaluateScore = scoreAgainstBaseline(s);
+  return items.map((_, k) => {
+    // Condition the full filtered draw, keeping its fitted beta fixed.
+    const expected = expectedRootPriority(actual.leaves, items[1 - k]?.note.id);
+    return evaluateScore(expected);
   });
 }
 

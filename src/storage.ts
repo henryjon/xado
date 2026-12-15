@@ -35,7 +35,6 @@ export interface Note {
   tags: string[];
   recurring: boolean;
   live?: boolean;
-  score?: number;
   touches: number[];
   ratings: Record<string, Rating>;
 }
@@ -124,6 +123,17 @@ function validate(data: Library) {
   check(tables.every((name) => Array.isArray(data[name])));
   check(data.notes.length === data.info.count);
   const history = checkHistory(data);
+  // Accept copies where a previously live card still carries a saved draw Score.
+  // Scores now belong only to touch events.
+  if (data.notes.some((n) => "score" in n)) {
+    const cards = data.notes.map((note) => {
+      if (!("score" in note)) return note;
+      const { score, ...card } = note;
+      check(card.live && typeof score === "number" && Number.isFinite(score) && score > 0);
+      return card;
+    });
+    data = { ...data, notes: cards };
+  }
   const notes = new Map(data.notes.map((n) => [n.id, n]));
   const folders = new Map(data.folders.map((d) => [d.id, d]));
   const fits = new Map(data.states.map((s) => [s.id, s]));
@@ -199,9 +209,6 @@ function validate(data: Library) {
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
     check(typeof n.recurring === "boolean");
     check(typeof n.live === "boolean" || (folderSources.has(n.id) && n.live === undefined));
-    if (n.score !== undefined) {
-      check(n.live && !folderSources.has(n.id) && Number.isFinite(n.score) && n.score > 0);
-    }
     check(
       Object.values(n.fields).every((v) => typeof v === "string") &&
         typeof n.fields.Title === "string",
@@ -263,7 +270,6 @@ const itemKeys = new Set([
   "tags",
   "recurring",
   "live",
-  "score",
   "touches",
   "ratings",
 ]);

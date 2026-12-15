@@ -10,6 +10,8 @@ const files = [
   "actions.ts",
   "edit-ui.ts",
   "tables.ts",
+  "statistics.ts",
+  "statistics.svg",
   "contract-ui.ts",
   "competitions-ui.ts",
   "requirements-ui.ts",

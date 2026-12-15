@@ -54,7 +54,6 @@ export function detailFields(note: Note, isFolder: boolean) {
     if (key.toLowerCase() === "url") rows.push(pair("URL", webLink(value)));
     else rows.push(pair(key, key === "Notes" ? note.body || value : value));
   }
-  if (!isFolder) rows.push(pair("Score", note.score?.toString() ?? ""));
   return rows;
 }
 

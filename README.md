@@ -8,6 +8,7 @@ All home screen actions work offline after installation. Changes save on this de
 - **Browse** opens directly onto your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Browse** or **Home**.
   - Tap **All cards** at the top right of Browse or any folder to see every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order. Tap the folder name above the list to return to it.
 - **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
+- **Statistics** plots daily Score totals and the running total for the last 48 hours.
 - **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
 
 Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
@@ -16,7 +17,9 @@ Tap a card to see its fields, folder, tags, Note ID and fitted continuous parame
 
 Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
 
-On a live card, **Touch now** or **Backdate** moves the saved **Score** into the touch history, clears it from the card and turns **Live** off. Turning **Live** off manually clears the Score without recording a touch. Cards marked live with the switch alone have no saved Score.
+Every card shows its current **Score**. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses all unlocked cards and the entropy target in **Settings → Parameters → Score**.
+
+**Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Backdate** on the card page uses that same calculation at the time of recording, with the earlier timestamp you requested. Future Priority changes leave recorded Scores intact.
 
 When a card is locked, **Active lockouts** lists each restriction on the card or its parent folders, with local expiry times. The latest expiry appears first. The card stays locked until all applicable lockouts have ended. To remove one early, open **Contract → Temporary lockouts** and tap **Unlock**. Unlocking a folder removes that restriction for every card in the folder.
 
@@ -31,6 +34,15 @@ Tap **Data** on the home screen. Use **Data** above any of these views to return
 - **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source, exact time and full-precision **Score at touch** when available.
 
 Both histories start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
+
+## Statistics
+
+Open **Statistics** from Home. Tap or drag on a chart to inspect a value. With a keyboard, focus a chart and use the arrow keys to move by a day or an hour. **Home** and **End** jump to the beginning and end.
+
+- **Daily Score** adds the Scores recorded on each of the last 30 local calendar days, including today. Days with no scored touches have a total of zero.
+- **Cumulative Score** starts 48 hours ago and steps up at each scored touch through the present. The total continues across midnight.
+
+Both graphs use saved touch times and Scores, including backdated touches and history from deleted cards. Earlier touches without a Score are skipped. The charts work offline.
 
 ## Settings
 
@@ -59,11 +71,11 @@ Both draws compute card probabilities recursively. In both expectations, each ca
 
 - The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** using every unlocked card. Card and folder lockouts apply. Requirements and other limits are ignored.
 - The actual distribution uses the chosen preset, requirements and limits. Choosing A removes B’s probability and scales all remaining probabilities proportionally. Choosing B removes A in the same way. Siblings of the removed card remain eligible. The calculation keeps the original filtered draw’s β fixed. With a single choice there is nothing to remove.
-- **Choose A**, **Choose B** and **Backdate** in Contract record the current draw’s Score at full precision. They leave the Live switch and any Score saved on the card unchanged.
+- **Choose A**, **Choose B** and **Backdate** in Contract record the current draw’s Score at full precision. They leave the Live switch unchanged.
 
 - **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
-- **Set live** saves the choice’s full-precision Score on the card and turns Live on without recording a touch. Using **Set live** again replaces the saved Score with the latest one. Choosing a card or setting it live also tries to copy its URL. Tap **Go to item** to open the card’s details.
+- **Set live** turns Live on without recording a touch or saving the draw’s Score. Choosing a card or setting it live also tries to copy its URL. Tap **Go to item** to open the card’s details.
 - After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The draw takes the latest touch into account. After **Set live**, **New contract** returns to the preset list.
 - **Backdate** records a past touch for that card. **Lockout** temporarily excludes the card or a parent folder from Contract. Use durations such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.

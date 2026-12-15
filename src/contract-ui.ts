@@ -222,7 +222,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
   let locationStatus = "";
   let choosing = false;
   let completed:
-    | { nid: number; title: string; url: string; copied: boolean; score: number; touched: boolean }
+    | { nid: number; title: string; url: string; copied: boolean; score?: number }
     | undefined;
   let current: Index;
   return function render(index: Index) {
@@ -233,13 +233,14 @@ export function contractView(root: HTMLElement, actions: Actions) {
     root.replaceChildren(node("h1", "Contract"));
     const { settings } = index.data.info;
     if (completed) {
-      const { nid, score, touched } = completed;
-      const result = panel(touched ? "Touch saved" : "Card is live");
+      const { nid, score } = completed;
+      const result = panel(score !== undefined ? "Touch saved" : "Card is live");
       result.append(
         markTitle(node("p", completed.title), index, index.notes.get(nid)),
-        scoreLabel(score, touched ? "Score at touch" : "Saved Score"),
       );
-      if (!touched) result.append(node("p", "No touch recorded", "sub"));
+      if (score !== undefined) {
+        result.append(scoreLabel(score, "Score at touch"));
+      } else result.append(node("p", "No touch recorded", "sub"));
       if (completed.url) {
         const url = node("p");
         url.append(completed.copied ? "URL copied" : webLink(completed.url));
@@ -247,7 +248,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
       const tools = bar(button("New contract", () => {
         // A touch continues the session. Set live returns to the preset list.
-        if (!touched) {
+        if (score === undefined) {
           selected = "";
           locationStatus = "";
           filters = session();
@@ -370,19 +371,18 @@ export function contractView(root: HTMLElement, actions: Actions) {
             const copying = url && navigator.clipboard
               ? navigator.clipboard.writeText(url).then(() => true, () => false)
               : false;
-            const next = action === "live" && note.live && note.score === score
+            const next = action === "live" && note.live
               ? index
               : await actions.save(index, () =>
                 action === "touch"
                   ? touch(index, note.id, undefined, score)
-                  : setLive(index, note.id, true, score));
+                  : setLive(index, note.id, true));
             completed = {
               nid: note.id,
               title: note.title,
               url,
               copied: await copying,
-              score,
-              touched: action === "touch",
+              score: action === "touch" ? score : undefined,
             };
             render(current === index ? next : current);
             scrollTo(0, 0);

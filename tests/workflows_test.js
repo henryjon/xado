@@ -20,7 +20,7 @@ import {
   setLive,
   touch,
 } from "../dist/editor.js";
-import { baselineEntropy, distribution, offer, prepare } from "../dist/contract.js";
+import { baselineEntropy, cardScore, distribution, offer, prepare } from "../dist/contract.js";
 import { answer, applyFit, problem } from "../dist/competitions.js";
 import { fit } from "../dist/actions.js";
 import { fitModel } from "../dist/model.js";
@@ -100,13 +100,16 @@ Deno.test("the theme survives backup, offline restart and encrypted sync", async
   }
 });
 
-Deno.test("a live card keeps its Score across backup, offline restart and sync until touched", async () => {
+Deno.test("a card touch syncs its freshly calculated Score and clears Live after offline restart", async () => {
   const data = fixture();
+  data.info.scoreEntropy = .76;
   data.notes[0].live = true;
+  data.notes[0].score = 1.23456789;
   data.notes[0].tags = ["tools", "live::other"];
   data.info.settings = { ...settings, rules: [{ ...rule, tags: ["live"] }] };
   const index = readBackup(JSON.stringify(data));
   assert.equal(index.notes.get(1).live, true);
+  assert.ok(!("score" in index.notes.get(1)));
   assert.equal(index.notes.get(2).live, false);
   assert.deepEqual(index.notes.get(1).tags, ["tools", "live::other"]);
   assert.deepEqual(prepare(index).items.get(1).needs, ["Tools"]);
@@ -116,7 +119,7 @@ Deno.test("a live card keeps its Score across backup, offline restart and sync u
   try {
     const db = await openLibrary();
     const original = await writeLocal(db, await loadLocal(db), index, null);
-    const updated = setLive(setLive(index, 1, false), 2, true, 1.23456789);
+    const updated = setLive(setLive(index, 1, false), 2, true);
     assert.deepEqual(prepare(updated).items.get(1).needs, []);
     assert.deepEqual(prepare(updated).items.get(2).needs, ["Tools"]);
     assert.equal(setLive(updated, 2, true), updated);
@@ -133,10 +136,12 @@ Deno.test("a live card keeps its Score across backup, offline restart and sync u
     const mac = await syncOnce(reopened, start, undefined, host.fetch);
     const phone = await syncOnce(null, { ...start, pending: false }, undefined, host.fetch);
     assert.deepEqual(phone.library.data, updated.data);
+    const expected = cardScore(phone.library, phone.library.notes.get(2));
+    assert.ok(expected < 1);
     const touched = touch(phone.library, 2);
     await syncOnce(touched, { ...phone.link, pending: true }, undefined, host.fetch);
     const received = await syncOnce(reopened, mac.link, undefined, host.fetch);
-    assert.equal(received.library.data.touches.at(-1).score, 1.23456789);
+    assert.equal(received.library.data.touches.at(-1).score, expected);
     assert.equal(received.library.notes.get(2).live, false);
     assert.ok(!("score" in received.library.notes.get(2)));
     assert.deepEqual(prepare(received.library).items.get(2).needs, []);
@@ -145,38 +150,28 @@ Deno.test("a live card keeps its Score across backup, offline restart and sync u
   }
 });
 
-Deno.test("only a touch outside a draw consumes a live card’s saved Score, exactly once", () => {
-  const index = configured();
-  const first = setLive(index, 1, true, 2.3);
-  const latest = setLive(first, 1, true, .375);
-  const moved = editCard(latest, 1, { ...edit, live: true });
-  assert.equal(moved.notes.get(1).score, .375);
-  assert.deepEqual(moved.data.touches, index.data.touches);
-  const now = Date.now();
-  const chosen = touch(moved, 1, now, 1.2);
-  assert.equal(chosen.data.touches.at(-1).score, 1.2);
-  assert.equal(chosen.notes.get(1).score, .375);
-  assert.equal(chosen.notes.get(1).live, true);
-  assert.throws(() => touch(chosen, 1, now), /already/);
-  const backdated = touch(chosen, 1, now - 3600000);
-  assert.equal(backdated.data.touches.at(-1).score, .375);
-  assert.equal(backdated.notes.get(1).live, false);
-  assert.ok(!("score" in backdated.notes.get(1)));
-  assert.equal(touch(backdated, 1, now - 1).data.touches.at(-1).score, undefined);
-  assert.equal(chosen.notes.get(1).score, .375);
-});
-
-Deno.test("turning Live off clears the Score without a touch and switching on cannot restore it", () => {
-  const index = setLive(configured(), 1, true, 2.5);
-  for (const off of [setLive(index, 1, false), editCard(index, 1, { ...edit, live: false })]) {
-    assert.ok(!("score" in off.notes.get(1)));
-    assert.deepEqual(off.data.touches, index.data.touches);
-    const on = setLive(off, 1, true);
-    assert.ok(!("score" in on.notes.get(1)));
-    const touched = touch(on, 1);
-    assert.equal(touched.notes.get(1).live, false);
-    assert.ok(!("score" in touched.data.touches.at(-1)));
-  }
+Deno.test("manual touches use current Priority before updating the card, independently of Live", () => {
+  const data = fixture();
+  data.info.scoreEntropy = .7;
+  data.notes[0].recurring = true;
+  data.states[0].state.baseline_mean = .5;
+  data.notes[0].live = true;
+  data.notes[0].score = 99;
+  const index = readBackup(JSON.stringify(data));
+  const before = cardScore(index, index.notes.get(1));
+  assert.ok(before > 1 && before < 99);
+  const touched = touch(index, 1);
+  assert.equal(touched.data.touches.at(-1).score, before);
+  assert.equal(touched.notes.get(1).live, false);
+  assert.ok(!("score" in touched.notes.get(1)));
+  const after = cardScore(touched, touched.notes.get(1));
+  assert.ok(after < 1);
+  const older = touch(touched, 1, Date.now() - 86400000);
+  close(older.data.touches.at(-1).score, after, .00001);
+  assert.equal(older.data.touches.at(-2).score, before);
+  const contract = touch(index, 1, undefined, 1.2);
+  assert.equal(contract.data.touches.at(-1).score, 1.2);
+  assert.equal(contract.notes.get(1).live, true);
 });
 
 Deno.test("matching respects folder boundaries and availability keeps explicit vetoes", () => {
@@ -274,6 +269,41 @@ Deno.test("Score uses the baseline beta, keeps both draws intact and conditions 
   // With only one eligible card the expectation already excludes its competitor.
   const onlySecond = offer(s, { ...preset, unavailable: ["Tools"] }, filters());
   assert.deepEqual(onlySecond.scores, [draw.scores[1]]);
+});
+
+Deno.test("manual touches use the outermost branch Priority even if one of its cards is locked", () => {
+  let index = editCard(configured(), undefined, edit);
+  const direct = index.data.notes.at(-1);
+  index = ensureFolder(index, index.folders.get(2));
+  index = addFolder(index, index.folders.get(2), "Inner");
+  const inner = index.data.folders.at(-1).id;
+  for (const id of [1, 2]) index = editCard(index, id, { ...edit, folder: inner });
+  const data = structuredClone(index.data);
+  data.info.scoreEntropy = 1.15;
+  for (const folder of data.folders.filter((folder) => folder.metadata)) {
+    folder.parameters.branch = "recursive";
+    const nid = folder.metadata.id;
+    folder.metadata.states.push({
+      id: "Priority/" + nid,
+      nid,
+      field: "Priority",
+      state: { baseline_mean: folder.id === 2 ? 2 : 100, freshness_independent: true },
+    });
+  }
+  index = indexLibrary(data);
+  const baseline = distribution(prepare(index), { ...preset, entropy: 1.15 }, filters());
+  const mean = 2 * Math.exp(baseline.tables[0].entries.find((e) => e.child).log);
+  const expected = Math.exp(baseline.beta * (2 - mean));
+  assert.ok(expected > 1);
+  close(cardScore(index, direct), Math.exp(-baseline.beta * mean));
+  for (const id of [1, 2]) {
+    close(cardScore(index, index.notes.get(id)), expected);
+    close(touch(index, id).data.touches.at(-1).score, expected);
+  }
+  data.info.scoreEntropy = .8;
+  const locked = lock(indexLibrary(data), { kind: "note", id: 1, until: Date.now() + 60000 });
+  close(cardScore(locked, locked.notes.get(1)), cardScore(locked, locked.notes.get(2)));
+  assert.ok(cardScore(locked, locked.notes.get(1)) > 1);
 });
 
 Deno.test("the recursive draw uses only root Priority and removes just the rejected leaf", () => {

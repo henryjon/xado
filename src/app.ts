@@ -24,8 +24,9 @@ import { cardActions, edit, historyButtons, newFolder, renderCardLockouts } from
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
-import { activeLockouts } from "./contract.ts";
+import { activeLockouts, cardScore } from "./contract.ts";
 import { competitionsView } from "./competitions-ui.ts";
+import { statisticsPage } from "./statistics.ts";
 
 const dialog = document.querySelector("dialog")!;
 const search = element<HTMLInputElement>("search");
@@ -228,6 +229,9 @@ function metadataSections(
   fields.append(pair("Tags", note.tags.length ? tags : ""));
   fields.append(...detailFields(note, isFolder));
   if (!isFolder) {
+    const score = node("span");
+    score.id = "card-score";
+    fields.append(pair("Score", score));
     const switches = node("div", undefined, "card-switches");
     const live = detailSwitch(
       index,
@@ -289,6 +293,8 @@ function metadataSections(
   return [overview, ratings];
 }
 
+let refreshVisiblePage: (() => void) | undefined;
+
 function renderCard(note: Note, index: Index) {
   const folder = index.folders.get(note.schedules[0].folderId)!;
   element("title").textContent = note.title || "Untitled";
@@ -296,7 +302,11 @@ function renderCard(note: Note, index: Index) {
   const blocks = metadataSections(index, folder, note);
   element("metadata").replaceChildren(...blocks);
   element("card-actions").replaceChildren(cardActions(index, actions, note));
-  refreshOnUnlock(index, () => renderCardLockouts(element("card-lockouts"), index, note));
+  refreshVisiblePage = () => {
+    renderCardLockouts(element("card-lockouts"), index, note);
+    element("card-score").textContent = String(cardScore(index, note));
+  };
+  refreshOnUnlock(index, refreshVisiblePage);
 }
 
 // Expiry changes eligibility even offline, without a write or a sync.
@@ -491,7 +501,7 @@ const menus = [
   { route: "#settings", title: "Settings", pages: settingsSections },
   { route: "#data", title: "Data", pages: ["#tables", "#comparisons", "#touches"] },
 ];
-const workflows = ["#contract", "#competitions", "#tables", ...settingsSections];
+const workflows = ["#contract", "#competitions", "#tables", "#statistics", ...settingsSections];
 let view: { route: string; id: string; render: (index: Index) => void } | undefined;
 function showWorkspace(route: string, index: Index) {
   if (view?.route !== route || view.id !== index.data.info.id) {
@@ -503,6 +513,8 @@ function showWorkspace(route: string, index: Index) {
       ? competitionsView(root, actions)
       : route === "#tables"
       ? (i: Index) => tournamentTablesPage(root, i, actions)
+      : route === "#statistics"
+      ? (i: Index) => statisticsPage(root, i)
       : (i: Index) => settingsPage(root, i, actions, route);
     view = { route, id: index.data.info.id, render };
   }
@@ -510,6 +522,7 @@ function showWorkspace(route: string, index: Index) {
 }
 function navigate() {
   if (!local) return;
+  refreshVisiblePage = undefined;
   clearTimeout(unlockTimer);
   const { library } = local;
   let route = location.hash;
@@ -572,6 +585,11 @@ function navigate() {
 
   if (workflow) {
     showPath();
+    if (route === "#statistics") {
+      refreshVisiblePage = () => {
+        if (!work.contains(document.activeElement)) showWorkspace(route, library);
+      };
+    }
     if (route === "#contract") refreshOnUnlock(library, () => showWorkspace(route, library));
     else showWorkspace(route, library);
     scrollTo(0, 0);
@@ -645,7 +663,9 @@ element("add").onclick = () => {
   edit(local.library, actions);
 };
 const menuRoutes = menus.flatMap((m) => [m.route, ...m.pages]);
-for (const route of ["#browse", "#tree", "#contract", "#competitions", ...menuRoutes]) {
+for (
+  const route of ["#browse", "#tree", "#contract", "#competitions", "#statistics", ...menuRoutes]
+) {
   element(route.slice(1)).onclick = () => openPage(route);
 }
 element("history-field").onchange = renderList;
@@ -1004,12 +1024,14 @@ async function main() {
     return;
   }
   function refresh() {
-    if (!document.hidden && navigator.onLine !== false) void synchronize();
+    if (document.hidden) return;
+    refreshVisiblePage?.();
+    if (navigator.onLine !== false) void synchronize();
   }
   globalThis.addEventListener("online", refresh);
   document.addEventListener("visibilitychange", refresh);
   setInterval(refresh, 60000);
-  refresh();
+  if (!document.hidden && navigator.onLine !== false) void synchronize();
 }
 
 void main();
