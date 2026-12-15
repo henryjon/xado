@@ -3,7 +3,7 @@ import { competitionsView, ratePage, rateShortcut } from "../dist/competitions-u
 import { answer } from "../dist/competitions.js";
 import { renderActivity } from "../dist/activity.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
-import { cardActions, edit, newFolder, renderCardLockouts } from "../dist/edit-ui.js";
+import { cardActions, cardViews, edit, newFolder } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsPage } from "../dist/statistics.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
@@ -1481,7 +1481,50 @@ Deno.test("Live cards count only eligible items and collapse on starting a new c
   }
 });
 
-Deno.test("card details and Live cards respect direct and inherited locks through expiry", () => {
+Deno.test("card view buttons share a separate row and open the current card’s details", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const index = indexLibrary(fixture());
+    const note = index.notes.get(2);
+    const routes = [];
+    const actions = { go: (route) => routes.push(route) };
+    const main = cardActions(index, actions, note);
+    const views = cardViews(index, actions, note);
+    views.refresh();
+    assert.deepEqual(main.children.map((b) => b.textContent), [
+      "Edit card",
+      "Touch now",
+      "Backdate",
+      "Lockout",
+      "Rate",
+      "Delete card",
+    ]);
+    assert.deepEqual(views.buttons.children.map((b) => b.textContent), [
+      "View touches",
+      "View comparisons",
+      "View lockouts",
+    ]);
+    const [touches, comparisons, lockouts] = views.buttons.children;
+    await touches.onclick();
+    await comparisons.onclick();
+    assert.deepEqual(routes, ["#touches/2", "#comparisons/2"]);
+    assert.equal(lockouts["aria-controls"], views.lockouts.id);
+    assert.equal(lockouts["aria-expanded"], "false");
+    assert.ok(views.lockouts.hidden);
+    await lockouts.onclick();
+    assert.equal(lockouts["aria-expanded"], "true");
+    assert.ok(!views.lockouts.hidden);
+    assert.ok(views.lockouts.all.some((el) => el.textContent === "No active lockouts."));
+    await lockouts.onclick();
+    assert.equal(lockouts["aria-expanded"], "false");
+    assert.ok(views.lockouts.hidden);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("card details and Live cards respect direct and inherited locks through expiry", async () => {
   const previous = globalThis.document, clock = Date.now;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   const start = clock();
@@ -1508,12 +1551,26 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
       { kind: "note", id: 2, until: start },
     ];
     const index = indexLibrary(data);
-    const details = new Element("section"), root = new Element("section");
+    const views = cardViews(index, {}, first);
+    const details = views.lockouts, root = new Element("section");
+    const toggle = views.buttons.children.at(-1);
+    views.refresh();
+    assert.equal(toggle.textContent, "View lockouts (4)");
+    assert.ok(details.hidden);
+    await toggle.onclick();
     const render = contractView(root, {});
     const check = (elapsed, sources, titles) => {
       now = start + elapsed;
-      renderCardLockouts(details, index, first);
-      assert.equal(details.hidden, !sources.length);
+      views.refresh();
+      assert.equal(details.hidden, false);
+      assert.equal(
+        toggle.textContent,
+        sources.length ? "View lockouts (" + sources.length + ")" : "View lockouts",
+      );
+      assert.equal(
+        details.all.some((el) => el.textContent === "No active lockouts."),
+        !sources.length,
+      );
       assert.deepEqual(
         details.all.filter((c) => c.tag === "li").map((row) => [
           row.children[0].textContent,

@@ -24,6 +24,7 @@ import {
 import type { Actions } from "./actions.ts";
 import { cardLockouts } from "./contract.ts";
 import { itemRecurrence, modeFor } from "./parameters.ts";
+import type { Lockout } from "./rules.ts";
 import { folderBranch, folderLabel, folderName, folderTitleMode, itemNotes } from "./tree.ts";
 import { element, node, timestamp } from "./ui.ts";
 
@@ -308,11 +309,7 @@ export function historyButtons(actions: Actions, note: Note) {
   ];
 }
 
-export function renderCardLockouts(root: HTMLElement, index: Index, note: Note) {
-  const entries = cardLockouts(index, note);
-  root.replaceChildren();
-  root.hidden = !entries.length;
-  if (!entries.length) return;
+function lockoutList(index: Index, entries: Lockout[]) {
   const list = node("ul");
   for (const { kind, id, until } of entries) {
     const source = kind === "note"
@@ -326,7 +323,35 @@ export function renderCardLockouts(root: HTMLElement, index: Index, note: Note) 
     row.append(node("span", source), time);
     list.append(row);
   }
-  root.append(node("h2", "Active lockouts"), list);
+  return list;
+}
+
+export function cardViews(index: Index, actions: Actions, note: Note) {
+  const lockouts = node("section", undefined, "paper panel");
+  lockouts.id = "card-lockouts";
+  lockouts.hidden = true;
+  const toggle = button("View lockouts", () => {
+    lockouts.hidden = !lockouts.hidden;
+    toggle.setAttribute("aria-expanded", String(!lockouts.hidden));
+    if (!lockouts.hidden) refresh();
+  });
+  toggle.setAttribute("aria-controls", lockouts.id);
+  toggle.setAttribute("aria-expanded", "false");
+  const buttons = bar(...historyButtons(actions, note), toggle);
+  buttons.className = "tools card-views";
+
+  function refresh() {
+    const entries = cardLockouts(index, note);
+    toggle.textContent = entries.length
+      ? "View lockouts (" + entries.length + ")"
+      : "View lockouts";
+    if (lockouts.hidden) return;
+    lockouts.replaceChildren(
+      node("h2", "Active lockouts"),
+      entries.length ? lockoutList(index, entries) : node("p", "No active lockouts."),
+    );
+  }
+  return { buttons, lockouts, refresh };
 }
 
 export function cardActions(index: Index, actions: Actions, note: Note) {
@@ -335,7 +360,6 @@ export function cardActions(index: Index, actions: Actions, note: Note) {
     button("Edit card", () => edit(index, actions, folder, note), "action primary"),
     button("Touch now", () => actions.save(index, () => touch(index, note.id))),
     ...timingButtons(index, actions, note, folder),
-    ...historyButtons(actions, note),
     button("Rate", () => actions.go("#competitions/" + note.id)),
     deleteCardButton(index, actions, note),
   );

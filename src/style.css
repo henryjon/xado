@@ -323,6 +323,7 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 }
 #back { margin: 1.1rem 0 .65rem; color: var(--blue); }
 #title { overflow-wrap: anywhere; outline: none; }
+.card-views [aria-expanded=true] { box-shadow: inset 0 0 0 2px var(--blue); }
 #card-lockouts ul { margin: 0; padding: 0; list-style: none; }
 #card-lockouts li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
@@ -728,9 +729,10 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .choices { grid-template-columns: minmax(0,1fr); gap: .7rem; }
   .panel { padding: 1rem; }
   .action { padding-inline: .8rem; }
-  #card-actions .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
-  #card-actions .action { padding-inline: .4rem; }
-  #card-actions .danger { grid-column: 1 / -1; margin-left: 0; }
+  #card-actions .tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+  #card-actions .card-views { grid-template-columns: 1fr 1.25fr 1fr; }
+  #card-actions .action { min-width: 0; padding-inline: .25rem; font-size: .9rem; overflow-wrap: anywhere; }
+  #card-actions .danger { margin-left: 0; }
   .body-text { max-height: 6rem; }
   .tools { gap: .4rem; }
   .requirement-summary { grid-template-columns: minmax(0, 1fr) auto; }

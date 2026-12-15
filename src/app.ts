@@ -20,7 +20,7 @@ import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { cardActions, edit, historyButtons, newFolder, renderCardLockouts } from "./edit-ui.ts";
+import { cardActions, cardViews, edit, historyButtons, newFolder } from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
@@ -302,9 +302,14 @@ function renderCard(note: Note, index: Index) {
   markTitle(element("title"), index, note);
   const blocks = metadataSections(index, folder, note);
   element("metadata").replaceChildren(...blocks);
-  element("card-actions").replaceChildren(cardActions(index, actions, note));
+  const views = cardViews(index, actions, note);
+  element("card-actions").replaceChildren(
+    cardActions(index, actions, note),
+    views.buttons,
+    views.lockouts,
+  );
   refreshVisiblePage = () => {
-    renderCardLockouts(element("card-lockouts"), index, note);
+    views.refresh();
     element("card-score").textContent = String(cardScore(index, note));
   };
   refreshOnUnlock(index, refreshVisiblePage);
@@ -555,7 +560,6 @@ function navigate() {
   }
   element("library-tools").replaceChildren();
   element("card-actions").replaceChildren();
-  element("card-lockouts").replaceChildren();
   element("navigation").hidden = !menu && !browsing;
   element("detail").hidden = !note;
   element("metadata").replaceChildren();
