@@ -335,18 +335,69 @@ export function historyButtons(actions: Actions, note: Note) {
   ];
 }
 
-function lockoutList(index: Index, entries: Lockout[]) {
+// datetime-local uses the device's wall clock, including the offset on the
+// expiry date, which can differ from today's across a daylight saving change.
+function localMinute(at: number) {
+  const offset = new Date(at).getTimezoneOffset() * 60000;
+  return new Date(at - offset).toISOString().slice(0, 16);
+}
+
+function editLockout(
+  index: Index,
+  actions: Actions,
+  entry: Lockout,
+  source: string,
+  impact: string,
+) {
+  const initial = localMinute(entry.until);
+  const end = input(initial);
+  end.type = "datetime-local";
+  end.required = true;
+  end.min = localMinute(Date.now());
+  const fields: HTMLElement[] = [node("p", source), label("Until (local time)", end)];
+  if (impact) fields.push(node("p", impact, "sub"));
+  modal("Edit lockout", fields, () => {
+    // Saving an untouched minute must preserve the original seconds.
+    if (end.value === initial) return;
+    const until = new Date(end.value).getTime();
+    if (!Number.isFinite(until) || localMinute(until) !== end.value) {
+      throw new Error("Choose a valid local date and time.");
+    }
+    return actions.save(index, () => {
+      if (until <= Date.now()) throw new Error("Choose a time in the future.");
+      return lock(index, { ...entry, until });
+    });
+  }, "Save lockout");
+}
+
+function lockoutList(index: Index, actions: Actions, entries: Lockout[]) {
   const list = node("ul");
-  for (const { kind, id, until } of entries) {
+  for (const entry of entries) {
+    const { kind, id, until } = entry;
     const source = kind === "note"
       ? "This card"
       : id === index.tree.root.id
       ? "All cards"
       : "Folder · " + folderLabel(index, index.folders.get(id)!);
+    const impact = kind === "note"
+      ? ""
+      : id === index.tree.root.id
+      ? "This change affects every card in your library."
+      : "This change affects every card in this folder and its subfolders.";
     const row = node("li");
     const time = node("time", "Until " + timestamp.format(until));
     time.dateTime = new Date(until).toISOString();
-    row.append(node("span", source), time);
+    const edit = button("Edit", () => editLockout(index, actions, entry, source, impact));
+    const remove = button("Delete", () => {
+      const question = "Delete this lockout?\n\n" + source + " · " + time.textContent;
+      if (!confirm(impact ? question + "\n\n" + impact : question)) return;
+      return actions.save(index, () => lock(index, { ...entry, until: 0 }));
+    }, "action danger");
+    edit.setAttribute("aria-label", "Edit lockout · " + source);
+    remove.setAttribute("aria-label", "Delete lockout · " + source);
+    const controls = node("div", undefined, "lockout-actions");
+    controls.append(edit, remove);
+    row.append(node("span", source), time, controls);
     list.append(row);
   }
   return list;
@@ -355,27 +406,19 @@ function lockoutList(index: Index, entries: Lockout[]) {
 export function cardViews(index: Index, actions: Actions, note: Note) {
   const lockouts = node("section", undefined, "paper panel");
   lockouts.id = "card-lockouts";
-  lockouts.hidden = true;
-  const toggle = button("View lockouts", () => {
-    lockouts.hidden = !lockouts.hidden;
-    toggle.setAttribute("aria-expanded", String(!lockouts.hidden));
-    if (!lockouts.hidden) refresh();
-  });
-  toggle.setAttribute("aria-controls", lockouts.id);
-  toggle.setAttribute("aria-expanded", "false");
-  const buttons = bar(...historyButtons(actions, note), toggle);
+  const buttons = bar(...historyButtons(actions, note));
   buttons.className = "tools card-views";
 
+  // Edits create a new view. Timer refreshes only need to remove expired
+  // rows, so leave the buttons and keyboard focus intact between expiries.
+  let shown = -1;
   function refresh() {
     const entries = cardLockouts(index, note);
-    toggle.textContent = entries.length
-      ? "View lockouts (" + entries.length + ")"
-      : "View lockouts";
-    if (lockouts.hidden) return;
-    lockouts.replaceChildren(
-      node("h2", "Active lockouts"),
-      entries.length ? lockoutList(index, entries) : node("p", "No active lockouts."),
-    );
+    if (entries.length === shown) return;
+    shown = entries.length;
+    lockouts.hidden = !shown;
+    lockouts.replaceChildren();
+    if (shown) lockouts.append(node("h2", "Active lockouts"), lockoutList(index, actions, entries));
   }
   return { buttons, lockouts, refresh };
 }

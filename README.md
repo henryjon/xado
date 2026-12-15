@@ -21,7 +21,7 @@ Every card shows its current **Score** to three decimal places. A very small Sco
 
 **Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Backdate** on the card page uses that same calculation at the time of recording, with the earlier timestamp you requested. Future Priority changes leave recorded Scores intact.
 
-In the second row of buttons, **View lockouts** shows how many active restrictions apply to this card. Tap it to list restrictions on the card and its parent folders with local expiry times. The latest expiry appears first. The card stays locked until all applicable lockouts have ended. To remove one early, open **Contract → Temporary lockouts** and tap **Unlock**. Unlocking a folder removes that restriction for every card in the folder.
+**Active lockouts** appears automatically when a card has any restrictions. It lists the card’s own lockout and those from its parent folders, with the latest expiry first. Choose **Edit** to change the local end date and time or **Delete** to remove a lockout early. Changing a folder lockout affects every card in that folder and its subfolders. The card stays locked until all applicable lockouts have ended.
 
 Choose **View touches** for that card’s touch times or **View comparisons** for every matchup it took part in, including archived results. **This item** marks its side of each comparison, even if the title has changed. Tap the item name above the history to return. Folders with metadata have the same buttons for their own history. For the whole library, use **Statistics → Touches** or **Data → Comparisons**.
 

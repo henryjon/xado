@@ -1883,28 +1883,19 @@ Deno.test("card view buttons share a separate row and open the current card’s 
     assert.deepEqual(views.buttons.children.map((b) => b.textContent), [
       "View touches",
       "View comparisons",
-      "View lockouts",
     ]);
-    const [touches, comparisons, lockouts] = views.buttons.children;
+    const [touches, comparisons] = views.buttons.children;
     await touches.onclick();
     await comparisons.onclick();
     assert.deepEqual(routes, ["#touches/2", "#comparisons/2"]);
-    assert.equal(lockouts["aria-controls"], views.lockouts.id);
-    assert.equal(lockouts["aria-expanded"], "false");
     assert.ok(views.lockouts.hidden);
-    await lockouts.onclick();
-    assert.equal(lockouts["aria-expanded"], "true");
-    assert.ok(!views.lockouts.hidden);
-    assert.ok(views.lockouts.all.some((el) => el.textContent === "No active lockouts."));
-    await lockouts.onclick();
-    assert.equal(lockouts["aria-expanded"], "false");
-    assert.ok(views.lockouts.hidden);
+    assert.equal(views.lockouts.children.length, 0);
   } finally {
     globalThis.document = previous;
   }
 });
 
-Deno.test("card details and Live cards respect direct and inherited locks through expiry", async () => {
+Deno.test("card details and Live cards respect direct and inherited locks through expiry", () => {
   const previous = globalThis.document, clock = Date.now;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   const start = clock();
@@ -1933,24 +1924,17 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
     const index = indexLibrary(data);
     const views = cardViews(index, {}, first);
     const details = views.lockouts, root = new Element("section");
-    const toggle = views.buttons.children.at(-1);
-    views.refresh();
-    assert.equal(toggle.textContent, "View lockouts (4)");
-    assert.ok(details.hidden);
-    await toggle.onclick();
     const render = contractView(root, {});
     const check = (elapsed, sources, titles) => {
       now = start + elapsed;
       views.refresh();
-      assert.equal(details.hidden, false);
+      assert.equal(details.hidden, !sources.length);
       assert.equal(
-        toggle.textContent,
-        sources.length ? "View lockouts (" + sources.length + ")" : "View lockouts",
+        details.all.some((el) => el.textContent === "Active lockouts"),
+        !!sources.length,
       );
-      assert.equal(
-        details.all.some((el) => el.textContent === "No active lockouts."),
-        !sources.length,
-      );
+      assert.equal(details.all.filter((c) => c.textContent === "Edit").length, sources.length);
+      assert.equal(details.all.filter((c) => c.textContent === "Delete").length, sources.length);
       assert.deepEqual(
         details.all.filter((c) => c.tag === "li").map((row) => [
           row.children[0].textContent,
@@ -1986,6 +1970,84 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
   } finally {
     Date.now = clock;
     globalThis.document = previous;
+  }
+});
+
+Deno.test("card lockouts edit local expiry and delete only the confirmed card or folder scope", async () => {
+  const previous = globalThis.document, confirm = globalThis.confirm, clock = Date.now;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  const start = new Date(2026, 0, 3, 10, 0).getTime();
+  Date.now = () => start;
+  try {
+    const data = fixture();
+    const direct = { kind: "note", id: 1, until: start + 3600000 };
+    const parent = { kind: "folder", id: 2, until: new Date(2026, 6, 3, 9, 15, 23, 100).getTime() };
+    const all = { kind: "folder", id: 1, until: start + 7200000 };
+    data.info.lockouts = [direct, parent, all];
+    let index = indexLibrary(data);
+    const actions = { save: (_, apply) => index = apply() };
+    const view = (id = 1) => {
+      const views = cardViews(index, actions, index.notes.get(id));
+      views.refresh();
+      return views.lockouts;
+    };
+    const click = (action, name) =>
+      view().all.find((el) => el["aria-label"] === action + " lockout · " + name).onclick();
+    const end = () => dialog.all.find((el) => el.tag === "input");
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    await click("Edit", "Folder · Child");
+    assert.equal(end().type, "datetime-local");
+    assert.equal(end().value, "2026-07-03T09:15");
+    assert.ok(dialog.all.some((el) => el.textContent?.includes("every card in this folder")));
+    await submit();
+    assert.equal(index.data.info.lockouts[1].until, parent.until);
+    await click("Edit", "Folder · Child");
+    for (const invalid of ["", "invalid", "2026-01-03T09:00"]) {
+      end().value = invalid;
+      await submit();
+      assert.ok(dialog.open);
+      assert.ok(dialog.all.some((el) => el.role === "status" && /Choose/.test(el.textContent)));
+      assert.deepEqual(index.data.info.lockouts, [direct, parent, all]);
+    }
+    end().value = "2026-01-04T13:40";
+    await submit();
+    assert.ok(!dialog.open);
+    const updated = { ...parent, until: new Date(2026, 0, 4, 13, 40).getTime() };
+    assert.deepEqual(index.data.info.lockouts, [direct, all, updated]);
+    assert.equal(
+      view(2).all.find((el) => el.tag === "time").dateTime,
+      new Date(updated.until).toISOString(),
+    );
+    await click("Edit", "This card");
+    end().value = "2026-01-05T11:00";
+    await submit();
+    const changed = { ...direct, until: new Date(2026, 0, 5, 11).getTime() };
+    assert.deepEqual(index.data.info.lockouts, [all, updated, changed]);
+    let warning = "";
+    globalThis.confirm = (question) => {
+      warning = question;
+      return false;
+    };
+    await click("Delete", "Folder · Child");
+    assert.match(warning, /Child.*every card in this folder/s);
+    assert.deepEqual(index.data.info.lockouts, [all, updated, changed]);
+    globalThis.confirm = () => true;
+    await click("Delete", "Folder · Child");
+    assert.deepEqual(index.data.info.lockouts, [all, changed]);
+    await click("Delete", "This card");
+    assert.deepEqual(index.data.info.lockouts, [all]);
+    await click("Delete", "All cards");
+    assert.ok(view().hidden && view(2).hidden);
+    assert.deepEqual(index.data.touches, data.touches);
+    assert.deepEqual(index.data.comparisons, data.comparisons);
+  } finally {
+    globalThis.document = previous;
+    globalThis.confirm = confirm;
+    Date.now = clock;
   }
 });
 
