@@ -214,10 +214,16 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     root.append(status);
     const loaded = new Map<string, Result["summaries"]>();
     const problems: string[] = [];
+    const now = Date.now();
     for (const field of Object.keys(index.data.info.fields)) {
       status.textContent = "Calculating tournament uncertainty · " + field + "…";
       try {
-        const result = await fit({ field, input: problem(index, field), exclude: [], ask: false });
+        const result = await fit({
+          field,
+          input: problem(index, field, undefined, now),
+          exclude: [],
+          ask: false,
+        });
         loaded.set(field, result.summaries);
       } catch (e) {
         problems.push(field + " · " + message(e));
@@ -325,7 +331,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
           field,
           tournament: index.folders.get(tournamentId)!.name,
           requiredNid,
-          input: problem(index, field, entry),
+          input: problem(index, field, entry, entry.at),
           exclude: ignore,
           ask: more,
           previous: q,

@@ -73,6 +73,36 @@ Deno.test("shared decay counts one amplitude per member and four shape coordinat
   close(summary.variance, 50 + 4 * 50 + 50 + 1 / .12);
 });
 
+Deno.test("two half-weight observations equal one full observation for fitting and uncertainty", () => {
+  const players = [player(1, "A"), player(2, "A")];
+  const compare = (outcome, weights) =>
+    fitModel({
+      players,
+      draw: 0,
+      answers: weights.map((weight) => ({
+        a: 1,
+        b: 2,
+        ageA: null,
+        ageB: null,
+        date: "2026-01-01",
+        outcome,
+        weight,
+      })),
+    });
+  for (const outcome of ["first", "second", "draw"]) {
+    const full = compare(outcome, [1]);
+    const halves = compare(outcome, [.5, .5]);
+    const old = compare(outcome, [.5]);
+    close(full.loss, halves.loss);
+    close(full.draw, halves.draw);
+    close(full.curves[0].mean[0], halves.curves[0].mean[0]);
+    close(full.curves[0].cov[0][0], halves.curves[0].cov[0][0]);
+    close(full.summaries[0].variance, halves.summaries[0].variance);
+    assert.ok(old.summaries[0].variance > full.summaries[0].variance);
+    assert.equal(halves.count, 2);
+  }
+});
+
 Deno.test("selection, skip, answer and exhaustion stay in one tournament while the full field refits", async () => {
   const players = [player(1, "A"), player(2, "A"), player(3, "B"), player(4, "B"), player(5, "B")];
   const request = {
@@ -94,6 +124,7 @@ Deno.test("selection, skip, answer and exhaustion stay in one tournament while t
     ageA: null,
     ageB: null,
     outcome: "first",
+    weight: 1,
     date: "2026-12-12",
   };
   const after = await fit({

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { competitionsView, ratePage, rateShortcut } from "../dist/competitions-ui.js";
+import { answer } from "../dist/competitions.js";
 import { renderActivity } from "../dist/activity.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { cardActions, edit, renderCardLockouts } from "../dist/edit-ui.js";
@@ -650,6 +651,65 @@ Deno.test("Parameters saves a positive round length without changing other setti
     show();
     assert.equal(input().value, "1");
     assert.ok(root.all.some((el) => el.textContent === "Saved"));
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Comparison half-life starts at 50 days, validates changes and refits every field before saving", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.info.fields.Frog = {};
+    for (const f of data.folders) f.parameters.one.Frog = false;
+    for (const n of data.notes) n.ratings.Frog = { source: null, atExport: null };
+    data.info.ratingsPerRound = 7;
+    data.info.scoreEntropy = 2.5;
+    const base = indexLibrary(data);
+    const pair = { first: { nid: 1, days: null }, second: { nid: 2, days: null } };
+    const comparisons = Object.keys(data.info.fields).map((field) =>
+      answer(base, field, pair, "first", Date.now() - 50 * 86400000)
+    );
+    const initial = indexLibrary({ ...data, comparisons });
+    let index = initial;
+    const root = new Element("section");
+    const show = () =>
+      settingsPage(root, index, {
+        save: async (_, apply) => index = await apply(),
+      }, "#parameters");
+    const amount = () => root.all.find((el) => el.name === "comparisonHalfLifeDays");
+    const form = () => root.all.find((el) => el.tag === "form" && el.all.includes(amount()));
+    const submit = () => form().onsubmit({ preventDefault() {} });
+    const set = (value) => {
+      amount().value = value;
+      amount().oninput();
+      return submit();
+    };
+    show();
+    assert.equal(amount().value, "50");
+    assert.ok(form().all.some((el) => el.textContent === "Save and refit" && !el.disabled));
+    await submit();
+    assert.equal(index.data.info.comparisonHalfLifeDays, 50);
+    assert.equal(index.data.info.models.Priority.count, 1);
+    assert.equal(index.data.info.models.Frog.count, 1);
+    const saved = index;
+    show();
+    for (const value of ["", "0", "-1", "Infinity", "invalid"]) {
+      await set(value);
+      assert.equal(index, saved);
+      assert.ok(root.all.some((el) => el.role === "alert" && /half-life/.test(el.textContent)));
+    }
+    await set("12.5");
+    show();
+    assert.equal(amount().value, "12.5");
+    for (const key of ["Priority/1", "Frog/1"]) {
+      assert.ok(index.fits.get(key).state.baseline_mean < saved.fits.get(key).state.baseline_mean);
+    }
+    assert.equal(index.data.info.ratingsPerRound, 7);
+    assert.equal(index.data.info.scoreEntropy, 2.5);
+    assert.equal(index.data.comparisons, initial.data.comparisons);
+    assert.equal(initial.data.info.comparisonHalfLifeDays, undefined);
   } finally {
     globalThis.document = previous;
   }

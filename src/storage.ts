@@ -78,6 +78,7 @@ export interface Library extends HistoryData {
     >;
     settings?: Settings;
     ratingsPerRound?: number;
+    comparisonHalfLifeDays?: number;
     scoreEntropy?: number;
     theme?: "light" | "dark";
     lockouts?: Lockout[];
@@ -147,11 +148,17 @@ function validate(data: Library) {
   check(names.length > 0);
   if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
   check(data.info.theme === undefined || data.info.theme === "light" || data.info.theme === "dark");
-  const { ratingsPerRound, scoreEntropy } = data.info;
+  const { ratingsPerRound, comparisonHalfLifeDays, scoreEntropy } = data.info;
   if (
     ratingsPerRound !== undefined && (!Number.isSafeInteger(ratingsPerRound) || ratingsPerRound < 1)
   ) {
     throw new Error("Ratings per round must be a whole number of at least 1.");
+  }
+  if (
+    comparisonHalfLifeDays !== undefined &&
+    (!Number.isFinite(comparisonHalfLifeDays) || comparisonHalfLifeDays <= 0)
+  ) {
+    throw new Error("Comparison half-life must be a positive number of days.");
   }
   if (scoreEntropy !== undefined && (!Number.isFinite(scoreEntropy) || scoreEntropy < 0)) {
     throw new Error("Baseline entropy must be a number of at least 0 bits.");

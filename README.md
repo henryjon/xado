@@ -50,8 +50,9 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
 
 - **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Enter one folder path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
-- **Parameters** has separate settings for **Rate** and **Score**. Tap **Save** in the section you change.
+- **Parameters** lets you save each setting separately.
   - **Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
+  - **Comparison half-life** defaults to **50 days**. Enter any positive number of days, including a decimal. Tap **Save and refit** to recalculate all fields together. You can do this once with the default value to refresh ratings saved before this setting was added.
   - **Score** starts with a baseline entropy of **4 bits**. Enter any nonnegative number, including a decimal. Lower targets favour higher Priority cards. This setting leaves the draw presets unchanged.
 - **Appearance** lets you choose **Light** or **Dark**. Light is the default. Your selection saves immediately and syncs to your other devices.
 
@@ -91,6 +92,8 @@ Open **Rate** to rank all field and tournament combinations with at least two pa
 To rate one card, open it and tap **Rate** beside **View comparisons**. Choose a field to start a round of the usual length. Every pair includes that card and an eligible opponent in its tournament. A shared field lists the folder that owns it. You can only rate fields the card owns and that have an opponent. If you run out of distinct questions, the session stops offering pairs. **End session** returns to the field picker and **Card** takes you back to the card.
 
 Live cards sit out every Rate tournament. A folder also sits out when all its cards, including those in subfolders, are Live. Previous comparisons still inform the model. Turning Live off or touching a card on its page makes it eligible again.
+
+Every fit weights each unarchived comparison by `2^(-age in days / half-life in days)` using the time since you answered. With the default half-life, a new result has full weight, a 50-day-old result has half weight and a 100-day-old result has quarter weight. This affects both ratings and uncertainty. The touch ages shown for recurring cards still describe how long it has been since each card was touched in the question. Saved ratings stay in place between fits.
 
 The score is total parameter variance divided by `n^power`, where `n` is the number of fitted parameters used by the tournament. The count includes the field's draw parameter, independent baseline and decay parameters, and each shared shape or folder pool once. The exponent starts at 1 on 3 November 2026 and decreases by 0.005 per local calendar day until it reaches zero. Higher scores mean more uncertainty. Opening the list orders the tournaments offline without changing your library.
 

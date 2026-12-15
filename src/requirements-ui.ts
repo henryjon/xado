@@ -1,6 +1,6 @@
 import { indexLibrary } from "./storage.ts";
 import type { Index } from "./storage.ts";
-import { ratingsPerRound } from "./competitions.ts";
+import { comparisonHalfLifeDays, ratingsPerRound } from "./competitions.ts";
 import { baselineEntropy } from "./contract.ts";
 import { home } from "./editor.ts";
 import { explain, matches, qualifiedRule, relativeRule } from "./rules.ts";
@@ -16,6 +16,7 @@ import {
   message,
   modal,
   panel,
+  refit,
   select,
   toggle,
 } from "./actions.ts";
@@ -180,27 +181,54 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
   );
 }
 
-function parameterPanel(index: Index, actions: Actions, key: "ratingsPerRound" | "scoreEntropy") {
-  const rate = key === "ratingsPerRound";
-  const section = panel(rate ? "Rate" : "Score");
-  const current = rate ? ratingsPerRound(index) : baselineEntropy(index);
+const parameters = {
+  ratingsPerRound: {
+    title: "Rate",
+    label: "Ratings per round",
+    read: ratingsPerRound,
+    description: "Rate pauses after this many answers. Draws count. Skipped pairs don’t.",
+  },
+  comparisonHalfLifeDays: {
+    title: "Comparison half-life",
+    label: "Half-life in days",
+    read: comparisonHalfLifeDays,
+    description:
+      "Each comparison’s weight halves after this many days. Saving refits all fields and keeps your comparison history intact.",
+  },
+  scoreEntropy: {
+    title: "Score",
+    label: "Baseline entropy in bits",
+    read: baselineEntropy,
+    description:
+      "The baseline averages root Priority by draw probability, excluding Live and locked cards. Card pages use the card’s current root Priority. Contract uses the expected root Priority after your choice. A Score of 1 matches the baseline.",
+  },
+};
+
+function parameterPanel(index: Index, actions: Actions, key: keyof typeof parameters) {
+  const { title, label: caption, read, description } = parameters[key];
+  const whole = key === "ratingsPerRound";
+  const refitAll = key === "comparisonHalfLifeDays";
+  const section = panel(title);
+  const current = read(index);
   const amount = input(String(current));
   amount.name = key;
   amount.type = "number";
-  amount.inputMode = rate ? "numeric" : "decimal";
+  amount.inputMode = whole ? "numeric" : "decimal";
   amount.required = true;
-  amount.min = rate ? "1" : "0";
-  amount.step = rate ? "1" : "any";
+  amount.min = whole ? "1" : "0";
+  amount.step = whole ? "1" : "any";
   const form = node("form", undefined, "tools parameter-form");
-  const submit = node("button", "Save", "action primary");
+  const action = refitAll ? "Save and refit" : "Save";
+  const submit = node("button", action, "action primary");
   submit.type = "submit";
   const error = node("p", undefined, "notice");
   error.setAttribute("role", "alert");
   const info = index.data.info;
   const value = () => amount.value.trim() ? Number(amount.value) : NaN;
   function updateButton() {
-    submit.disabled = value() === current;
-    submit.textContent = submit.disabled && info[key] !== undefined ? "Saved" : "Save";
+    // Let an existing library apply the default to its saved fits immediately.
+    submit.disabled = value() === current && !(refitAll && info[key] === undefined);
+    submit.textContent = submit.disabled && info[key] !== undefined ? "Saved" : action;
     error.textContent = "";
   }
   updateButton();
@@ -209,26 +237,21 @@ function parameterPanel(index: Index, actions: Actions, key: "ratingsPerRound" |
     event.preventDefault();
     if (submit.disabled) return;
     submit.disabled = amount.disabled = true;
+    if (refitAll) submit.textContent = "Refitting…";
     const next = { ...info, [key]: value() };
     try {
-      await actions.save(index, () => indexLibrary({ ...index.data, info: next }));
+      await actions.save(index, () => {
+        const updated = indexLibrary({ ...index.data, info: next });
+        return refitAll ? refit(updated, Object.keys(info.fields)) : updated;
+      });
     } catch (e) {
       submit.disabled = amount.disabled = false;
+      submit.textContent = action;
       error.textContent = message(e);
     }
   };
-  form.append(label(rate ? "Ratings per round" : "Baseline entropy in bits", amount), submit);
-  section.append(
-    node(
-      "p",
-      rate
-        ? "Rate pauses after this many answers. Draws count. Skipped pairs don’t."
-        : "The baseline averages root Priority by draw probability, excluding Live and locked cards. Card pages use the card’s current root Priority. Contract uses the expected root Priority after your choice. A Score of 1 matches the baseline.",
-      "sub",
-    ),
-    form,
-    error,
-  );
+  form.append(label(caption, amount), submit);
+  section.append(node("p", description, "sub"), form, error);
   return section;
 }
 
@@ -285,6 +308,7 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
     root.replaceChildren(
       node("h1", "Parameters"),
       parameterPanel(index, actions, "ratingsPerRound"),
+      parameterPanel(index, actions, "comparisonHalfLifeDays"),
       parameterPanel(index, actions, "scoreEntropy"),
     );
     return;

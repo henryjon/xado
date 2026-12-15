@@ -28,7 +28,7 @@ import {
   prepare,
   presetScores,
 } from "../dist/contract.js";
-import { answer, applyFit, problem } from "../dist/competitions.js";
+import { answer, applyFit, comparisonHalfLifeDays, problem } from "../dist/competitions.js";
 import { fit } from "../dist/actions.js";
 import { fitModel } from "../dist/model.js";
 import { runFit } from "../dist/fitting.js";
@@ -486,6 +486,48 @@ Deno.test("Live cards leave Rate and Contract before fitting and return after a 
   assert.equal(offer(prepare(touched), preset, filters()).items.length, 2);
 });
 
+Deno.test("comparison half-life uses elapsed time independently of the touch ages and preserves history", () => {
+  const index = configured();
+  const now = Date.parse("2026-12-15T12:30:00+01:00");
+  const field = "Priority";
+  const question = { first: { nid: 1, days: 7 }, second: { nid: 2, days: 30 } };
+  const atAge = (days) => answer(index, field, question, "first", now - days * 86400000);
+  const comparisons = [atAge(50), atAge(100), atAge(25), atAge(-1), {
+    ...atAge(3),
+    archived: true,
+  }];
+  const before = structuredClone(comparisons);
+  const initial = indexLibrary({ ...index.data, comparisons });
+  assert.equal(comparisonHalfLifeDays(initial), 50);
+  const { answers } = problem(initial, field, atAge(0), now);
+  assert.deepEqual(answers.map((a) => a.weight), [.5, .25, 2 ** -.5, 1, 1]);
+  assert.ok(answers.every((a) => a.ageA === 7 && a.ageB === 30));
+  assert.equal(problem(initial, field, undefined, now + 50 * 86400000).answers[0].weight, .25);
+  const changed = indexLibrary({
+    ...initial.data,
+    info: { ...initial.data.info, comparisonHalfLifeDays: 12.5 },
+  });
+  const custom = problem(changed, field, undefined, now);
+  assert.equal(custom.answers[0].weight, 1 / 16);
+  assert.deepEqual(changed.data.comparisons, before);
+});
+
+Deno.test("a recent result outweighs an opposite result from one half-life ago in the worker", async () => {
+  const i = configured(), field = "Priority";
+  const now = Date.now();
+  const q = { first: { nid: 1, days: null }, second: { nid: 2, days: null } };
+  const old = answer(i, field, q, "second", now - 50 * 86400000);
+  const index = indexLibrary({ ...i.data, comparisons: [old] });
+  const fresh = answer(index, field, q, "first", now);
+  const input = problem(index, field, fresh, now);
+  const result = await fit({ field, input, ask: false, exclude: [] });
+  const first = result.fits.find((f) => f.nid === 1);
+  assert.ok(first.state.baseline_mean > 0);
+  assert.equal(result.count, 2);
+  assert.equal(first.state.last_rated, fresh.timestamp.slice(0, 10));
+  assert.ok(result.gradient < 1e-5);
+});
+
 Deno.test("each within-tournament answer refits scores and uncertainty in the offline worker", async () => {
   const index = configured();
   const request = { field: "Priority", input: problem(index, "Priority"), exclude: [], ask: true };
@@ -541,6 +583,7 @@ Deno.test("recurring fits share shape while learning individual totals and centr
     ageA: days,
     ageB: days,
     outcome: "first",
+    weight: 1,
     date: "2026-01-01",
   }));
   const { curves } = fitModel({ players, answers, draw: 0 });
@@ -557,6 +600,7 @@ Deno.test("recurring fits share shape while learning individual totals and centr
 Deno.test("deletion keeps fitting history, settings and lockouts through backup, local restart and encrypted sync", async () => {
   const index = configured(), field = "Priority";
   index.data.info.scoreEntropy = .75;
+  index.data.info.comparisonHalfLifeDays = 37.5;
   const ask = runFit({ field, input: problem(index, field), ask: true, exclude: [] });
   const event = answer(
     index,
@@ -597,6 +641,7 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
     assert.deepEqual(phone.library.data, reopened.data);
     assert.equal(phone.library.touches.get("1/" + at).score, savedScore);
     assert.equal(baselineEntropy(phone.library), .75);
+    assert.equal(comparisonHalfLifeDays(phone.library), 37.5);
   } finally {
     globalThis.indexedDB = previous;
   }

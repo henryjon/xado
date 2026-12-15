@@ -24,8 +24,14 @@ export function fit(request: Request): Promise<Result> {
   });
 }
 export async function refit(index: Index, fields: string[]) {
+  const now = Date.now();
   for (const field of fields) {
-    const result = await fit({ field, input: problem(index, field), exclude: [], ask: false });
+    const result = await fit({
+      field,
+      input: problem(index, field, undefined, now),
+      exclude: [],
+      ask: false,
+    });
     index = applyFit(index, result);
   }
   return index;

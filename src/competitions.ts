@@ -11,6 +11,10 @@ export function ratingsPerRound(index: Index) {
   return index.data.info.ratingsPerRound ?? 5;
 }
 
+export function comparisonHalfLifeDays(index: Index) {
+  return index.data.info.comparisonHalfLifeDays ?? 50;
+}
+
 // Use the same current membership for the card field picker and model fitting.
 // Historical participants stay in the model but cannot be offered as opponents.
 function* participants(index: Index, field: string) {
@@ -42,8 +46,14 @@ export function cardTournament(index: Index, note: Note, field: string) {
   return { tournament: index.folders.get(id)!, opponents };
 }
 
-export function problem(index: Index, field: string, extra?: Comparison): Problem {
+export function problem(
+  index: Index,
+  field: string,
+  extra?: Comparison,
+  now = Date.now(),
+): Problem {
   const info = index.data.info;
+  const halfLife = comparisonHalfLifeDays(index);
   const players = new Map<number, Player>();
   const time = field === "Priority" && info.fields[field].time_dependent !== false;
   // Keep earlier participants for historical observations. Only current
@@ -94,12 +104,16 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
         });
       }
     }
+    // The comparison's age controls its influence on this fit. The touch
+    // ages on either side still describe the question that was answered.
+    const ageDays = Math.max(0, now - c.at) / 86400000;
     answers.push({
       a: c.first.nid,
       b: c.second.nid,
       ageA: c.first.days,
       ageB: c.second.days,
       outcome: c.outcome,
+      weight: 2 ** (-ageDays / halfLife),
       date: c.timestamp.slice(0, 10),
     });
   }

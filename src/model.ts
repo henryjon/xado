@@ -26,6 +26,7 @@ export interface Answer {
   ageA: number | null;
   ageB: number | null;
   outcome: "first" | "second" | "draw";
+  weight: number;
   date: string;
 }
 export interface Problem {
@@ -111,7 +112,7 @@ function minimize(start: Vector, positive: boolean[], evaluate: (x: Vector, g: V
     loss = newLoss;
   }
   if (residual > 1e-5) {
-    throw new Error("The model folderId not converge. Your previous scores are unchanged.");
+    throw new Error("The model did not converge. Your previous scores are unchanged.");
   }
   return { x, g, loss, residual, iter: 2000 };
 }
@@ -144,6 +145,7 @@ export function fitModel(input: Problem) {
       j: j * 6,
       a: features(row.ageA, players[i].recurring),
       b: features(row.ageB, players[j].recurring),
+      weight: row.weight,
       chosen: row.outcome === "first" ? 1 : row.outcome === "second" ? -1 : 0,
       dd: 0,
       dc: 0,
@@ -253,12 +255,15 @@ export function fitModel(input: Problem) {
         const m = Math.max(Math.abs(d), x[0]);
         const a = Math.exp(d - m), b = Math.exp(-d - m), c = Math.exp(x[0] - m), z = a + b + c;
         const mean = (a - b) / z, draw = c / z;
-        loss += m + Math.log(z) - (r.chosen ? r.chosen * d : x[0]);
-        e = mean - r.chosen;
-        g[0] += draw - (r.chosen ? 0 : 1);
-        r.dd = (a + b) / z - mean * mean;
-        r.dc = -mean * draw;
-        r.cc = draw * (1 - draw);
+        // Weight the likelihood, its gradient and the cached curvature once.
+        // The regularisation and folder pooling above stay fixed as evidence ages.
+        const w = r.weight;
+        loss += w * (m + Math.log(z) - (r.chosen ? r.chosen * d : x[0]));
+        e = w * (mean - r.chosen);
+        g[0] += w * (draw - (r.chosen ? 0 : 1));
+        r.dd = w * ((a + b) / z - mean * mean);
+        r.dc = -w * mean * draw;
+        r.cc = w * draw * (1 - draw);
       }
       for (let k = 0; k < r.a.length; k++) grad[r.i + k] += e * r.a[k];
       for (let k = 0; k < r.b.length; k++) grad[r.j + k] -= e * r.b[k];
@@ -393,7 +398,7 @@ export function fitModel(input: Problem) {
     summaries,
     draw: x[0],
     drawVector,
-    loss: fitted.loss / Math.max(1, rows.length),
+    loss: fitted.loss / Math.max(1, rows.reduce((sum, r) => sum + r.weight, 0)),
     gradient: fitted.residual,
     iterations: fitted.iter,
     count: rows.length,
