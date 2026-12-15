@@ -1,13 +1,6 @@
-import {
-  currentFormat,
-  loadLocal,
-  openLibrary,
-  readBackup,
-  updateParameters,
-  writeLocal,
-} from "./storage.ts";
+import { currentFormat, loadLocal, readBackup, updateParameters, writeLocal } from "./storage.ts";
 import type { Fit, Folder, Index, Link, Local, Note } from "./storage.ts";
-import { normalizeKey, SyncError, syncOnce } from "./sync.ts";
+import { normalizeKey, openSyncedLibrary, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
 import { itemRecurrence, modeFor, startsPriorityTournament } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
@@ -1052,14 +1045,28 @@ remove.onclick = () => {
 };
 
 async function main() {
-  void startOffline();
+  const loading = element("loading");
+  function progress(text: string) {
+    loading.textContent = text;
+    element("sync-state").textContent = text;
+  }
+  progress("Opening your cards…");
   try {
-    db = await openLibrary();
+    db = await openSyncedLibrary(progress);
     display(await loadLocal(db));
   } catch (error) {
-    element("loading").textContent = error instanceof DOMException && error.name === "VersionError"
-      ? "This version of xado cannot open the database on this device. Your local data is unchanged."
-      : "Could not open your local database. Check website storage and reopen xado.";
+    db?.close();
+    progress(
+      error instanceof SyncError
+        ? error.message
+        : "Could not open your local database. Check website storage and reopen xado.",
+    );
+    const retry = () => {
+      globalThis.removeEventListener("online", retry);
+      void main();
+    };
+    loading.append(node("br"), button("Retry", retry, "action primary"));
+    globalThis.addEventListener("online", retry, { once: true });
     return;
   }
   function refresh() {
@@ -1073,4 +1080,5 @@ async function main() {
   if (!document.hidden && navigator.onLine !== false) void synchronize();
 }
 
+void startOffline();
 void main();

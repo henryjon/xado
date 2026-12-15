@@ -1,4 +1,4 @@
-import { readLibrary } from "./storage.ts";
+import { databaseVersion, inspectDatabase, openLibrary, readLibrary } from "./storage.ts";
 import type { Index, Link } from "./storage.ts";
 import { importCaptures } from "./captures.ts";
 import { refit } from "./actions.ts";
@@ -8,6 +8,69 @@ const endpoint = "/api/sync";
 const revisionHeader = "X-Xado-Revision";
 
 export class SyncError extends Error {}
+
+// A device may have skipped the release that changed its database format.
+// A clean linked copy can be recovered using the same download as a new
+// device. No local records can be uploaded during recovery.
+export async function openSyncedLibrary(progress: (text: string) => void, transport = fetch) {
+  const blocked = () => progress("Close other xado windows on this device to finish opening.");
+  try {
+    return await openLibrary(undefined, blocked);
+  } catch (e) {
+    if (!(e instanceof DOMException && e.name === "VersionError")) throw e;
+  }
+  const { version, stamp, link, identity } = await inspectDatabase();
+  const versions = "Device database " + version + " · App database " + databaseVersion + ". ";
+  if (version === databaseVersion) return openLibrary(undefined, blocked);
+  if (version > databaseVersion) {
+    throw new SyncError(
+      versions + "This app is older than your data. Reopen xado online to update.",
+    );
+  }
+  if (link?.pending) {
+    throw new SyncError(
+      versions +
+        "This device has unsynced changes. Recovery paused to protect them. Keep xado installed.",
+    );
+  }
+  if (
+    link?.pending !== false || !Number.isSafeInteger(link.revision) || link.revision < 1 ||
+    typeof link.secret !== "string" || typeof stamp !== "string" || !stamp || !identity?.id
+  ) {
+    throw new SyncError(
+      versions +
+        "Could not confirm a synced library on this device. Keep xado installed to preserve its data.",
+    );
+  }
+  progress(versions + "Checking the encrypted synced copy…");
+  let downloaded: Outcome;
+  try {
+    downloaded = await syncOnce(null, link, undefined, transport);
+  } catch (e) {
+    throw new SyncError(
+      versions +
+        (e instanceof SyncError
+          ? e.message
+          : "Could not download the synced copy. Reconnect and retry."),
+    );
+  }
+  if ("conflict" in downloaded || !downloaded.library || downloaded.link.revision < link.revision) {
+    throw new SyncError(versions + "No current copy is available. Sync your other device first.");
+  }
+  const { library } = downloaded;
+  if (identity.id !== library.data.info.id || identity.profile !== library.data.info.profile) {
+    throw new SyncError(versions + "The synced copy belongs to a different library.");
+  }
+  progress("Saving the verified copy on this device…");
+  try {
+    return await openLibrary({ version, stamp, library, link: downloaded.link }, blocked);
+  } catch (e) {
+    const reason = e instanceof DOMException && e.name === "QuotaExceededError"
+      ? "Storage is full. Free up space and retry."
+      : "Could not save the verified copy. Your local data is unchanged. Retry to check again.";
+    throw new SyncError(versions + reason);
+  }
+}
 
 export function normalizeKey(input: string): string {
   const key = input.replace(/[\s-]/g, "").toLowerCase();

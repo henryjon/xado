@@ -1,8 +1,23 @@
 // Minimal asynchronous IndexedDB test double. Commit all object stores together.
-export function database(initialVersion = 0) {
-  let stores = new Map();
+export function database(initialVersion = 0, initial = {}) {
+  let stores = new Map(
+    Object.entries(initial).map((
+      [name, rows],
+    ) => [name, new Map(rows.map((row) => [row.id, structuredClone(row)]))]),
+  );
   let version = initialVersion;
   const db = {
+    get version() {
+      return version;
+    },
+    get objectStoreNames() {
+      const names = [...stores.keys()];
+      names.contains = (name) => stores.has(name);
+      return names;
+    },
+    deleteObjectStore(name) {
+      stores.delete(name);
+    },
     close() {},
     createObjectStore(name) {
       if (stores.has(name)) throw new Error("Existing store");
@@ -13,6 +28,7 @@ export function database(initialVersion = 0) {
       const tx = {
         abort() {
           tx.aborted = true;
+          clearTimeout(timer);
           tx.onabort();
         },
         objectStore(name) {
@@ -36,7 +52,7 @@ export function database(initialVersion = 0) {
           };
         },
       };
-      setTimeout(() => {
+      const timer = setTimeout(() => {
         if (tx.aborted) return;
         if (mode === "readwrite") stores = tables;
         tx.oncomplete();
@@ -45,25 +61,36 @@ export function database(initialVersion = 0) {
     },
   };
   return {
-    open(name, target) {
-      if (name !== "xado-cards" || target !== 10) throw new Error("Wrong database version");
+    failUpgradeCommit: false,
+    get version() {
+      return version;
+    },
+    rows(name) {
+      return structuredClone([...stores.get(name).values()]);
+    },
+    open(name, target = version || 1) {
+      if (name !== "xado-cards") throw new Error("Wrong database name");
       const req = { result: db };
       queueMicrotask(() => {
-        if (version !== target) {
-          let aborted = false;
-          req.transaction = {
-            abort() {
-              aborted = true;
-            },
-          };
-          req.onupgradeneeded({ oldVersion: version });
-          if (aborted) {
-            req.error = new DOMException("Open aborted", "AbortError");
-            return req.onerror();
-          }
-          version = target;
+        if (version > target) {
+          req.error = new DOMException("Database is newer", "VersionError");
+          return req.onerror();
         }
-        req.onsuccess();
+        if (version === target) return req.onsuccess();
+        const previous = stores;
+        stores = structuredClone(stores);
+        const tx = req.transaction = db.transaction([], "versionchange");
+        tx.onabort = () => {
+          stores = previous;
+          req.error = new DOMException("Open aborted", "AbortError");
+          req.onerror();
+        };
+        tx.oncomplete = () => {
+          if (this.failUpgradeCommit) return tx.abort();
+          version = target;
+          req.onsuccess();
+        };
+        req.onupgradeneeded({ oldVersion: version });
       });
       return req;
     },

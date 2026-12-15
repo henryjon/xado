@@ -376,24 +376,106 @@ export interface Local {
 }
 
 const stores = ["sync", "info", ...tables];
+export const databaseVersion = 10;
 
-export function openLibrary(): Promise<IDBDatabase> {
+interface Recovery {
+  version: number;
+  stamp: string;
+  library: Index;
+  link: Link;
+}
+
+function openDatabase(
+  version?: number,
+  recovery?: Recovery,
+  blocked?: () => void,
+): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open("xado-cards", 10);
+    const req = version === undefined
+      ? indexedDB.open("xado-cards")
+      : indexedDB.open("xado-cards", version);
+    let mismatch = false;
+    req.onblocked = () => blocked?.();
     req.onupgradeneeded = (event) => {
-      if (event.oldVersion !== 0) {
-        req.transaction!.abort();
-        reject(new DOMException("Unsupported xado database version.", "VersionError"));
+      const tx = req.transaction!;
+      const db = req.result;
+      if (version === undefined || event.oldVersion !== (recovery?.version ?? 0)) {
+        mismatch = true;
+        tx.abort();
         return;
       }
-      for (const name of stores) req.result.createObjectStore(name, { keyPath: "id" });
+      function createStores() {
+        for (const name of stores) db.createObjectStore(name, { keyPath: "id" });
+      }
+      if (!recovery) return createStores();
+
+      // Recheck the checkpoint under the exclusive upgrade transaction.
+      // Schema, rows and sync state all commit together or all roll back.
+      const read = tx.objectStore("sync").get("current");
+      read.onsuccess = () => {
+        const { stamp, link } = read.result ?? {};
+        if (
+          stamp !== recovery.stamp || link?.pending !== false ||
+          link.secret !== recovery.link.secret || !(link.revision <= recovery.link.revision)
+        ) {
+          tx.abort();
+          return;
+        }
+        for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name);
+        createStores();
+        tx.objectStore("sync").add({
+          id: "current",
+          stamp: crypto.randomUUID(),
+          link: recovery.link,
+        });
+        writeRows(tx, recovery.library);
+      };
     };
     req.onsuccess = () => {
       req.result.onversionchange = () => req.result.close();
       resolve(req.result);
     };
-    req.onerror = () => reject(req.error);
+    req.onerror = () =>
+      reject(
+        mismatch
+          ? new DOMException("Unsupported xado database version.", "VersionError")
+          : req.error,
+      );
   });
+}
+
+export function openLibrary(recovery?: Recovery, blocked?: () => void) {
+  return openDatabase(databaseVersion, recovery, blocked);
+}
+
+// Inspect only the sync checkpoint and library identity. Never interpret old
+// card records, and never write to a database newer than the running app.
+export async function inspectDatabase() {
+  const db = await openDatabase();
+  const version = db.version;
+  try {
+    if (
+      version >= databaseVersion || !db.objectStoreNames.contains("sync") ||
+      !db.objectStoreNames.contains("info")
+    ) return { version };
+    const tx = db.transaction(["sync", "info"]);
+    const current = tx.objectStore("sync").get("current");
+    const info = tx.objectStore("info").getAll();
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    const { stamp, link } = current.result ?? {};
+    const identity = info.result.length === 1 ? info.result[0] : undefined;
+    return {
+      version,
+      stamp: stamp as string | undefined,
+      link: link as Link | undefined,
+      identity: identity && { id: identity.id, profile: identity.profile },
+    };
+  } finally {
+    db.close();
+  }
 }
 
 // Check other windows' writes without reading every card on each sync interval.
@@ -449,35 +531,37 @@ export function writeLocal(
         return;
       }
       sync.put({ id: "current", stamp, link });
-      if (!changed) return;
-      // All editor operations replace immutable records. Diff by ID to avoid
-      // rewriting thousands of history rows for a single touch or answer.
-      const before = previous.library?.data;
-      const info = tx.objectStore("info");
-      if (!library || library.data.info !== before?.info) {
-        info.clear();
-        if (library) info.add({ ...library.data.info, format: library.data.format });
-      }
-      for (const name of tables) {
-        const oldRows = before?.[name];
-        if (library && library.data[name] === oldRows) continue;
-        const table = tx.objectStore(name);
-        if (!library || !oldRows) {
-          table.clear();
-          if (library) { for (const row of library.data[name]) table.add(row); }
-          continue;
-        }
-        const previousRows = new Map<string | number, unknown>(
-          oldRows.map((row) => [row.id, row]),
-        );
-        for (const row of library.data[name]) {
-          if (previousRows.get(row.id) !== row) table.put(row);
-          previousRows.delete(row.id);
-        }
-        for (const id of previousRows.keys()) table.delete(id);
-      }
+      if (changed) writeRows(tx, library, previous.library?.data);
     };
     tx.onabort = () => reject(tx.error ?? new Error("Library changed. Reopen xado and retry."));
     tx.oncomplete = () => resolve({ library, link, stamp });
   });
+}
+
+// All editor operations replace immutable records. Diff by ID to avoid
+// rewriting thousands of history rows for a single touch or answer.
+function writeRows(tx: IDBTransaction, library: Index | null, before?: Library) {
+  const info = tx.objectStore("info");
+  if (!library || library.data.info !== before?.info) {
+    info.clear();
+    if (library) info.add({ ...library.data.info, format: library.data.format });
+  }
+  for (const name of tables) {
+    const oldRows = before?.[name];
+    if (library && library.data[name] === oldRows) continue;
+    const table = tx.objectStore(name);
+    if (!library || !oldRows) {
+      table.clear();
+      if (library) { for (const row of library.data[name]) table.add(row); }
+      continue;
+    }
+    const previousRows = new Map<string | number, unknown>(
+      oldRows.map((row) => [row.id, row]),
+    );
+    for (const row of library.data[name]) {
+      if (previousRows.get(row.id) !== row) table.put(row);
+      previousRows.delete(row.id);
+    }
+    for (const id of previousRows.keys()) table.delete(id);
+  }
 }

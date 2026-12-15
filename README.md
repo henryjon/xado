@@ -243,6 +243,16 @@ Use the installed apps for [xado.hjgiles001.workers.dev](https://xado.hjgiles001
 
 Keep the key file private and save a recovery copy in a password manager. Anyone with this key can read and replace the synced library. Paste it only in your own trusted xado app. A connected device remembers the key in IndexedDB and can copy it again. The app cannot recover a lost key from the server.
 
+### If xado cannot open the database
+
+Keep xado installed and leave its website data intact. **Ready offline** checks the app files. **Last synced** in **Data & sync** confirms a data sync.
+
+1. On the device with your current cards, open **Data & sync → Sync now**. Wait for **Last synced**. Save a backup under **Backups & local storage**.
+2. Open the affected app from its installed icon while online. Leave it open so it can update. If the device missed a database upgrade, xado checks its saved sync connection and downloads a verified copy automatically. Tap **Retry** if the connection was interrupted.
+3. Check the card, touch and comparison counts in **Data & sync** on both devices. Reopen offline to verify local storage.
+
+Recovery only downloads. It requires a device with no pending edits, a matching library and profile, and a synced revision at least as recent as the device’s last sync. Xado checks for concurrent edits and saves the database and sync checkpoint in one transaction. If recovery pauses, report the exact message including the two database versions. Keep your sync key and backup private.
+
 ### How changes move
 
 After setup, xado checks on launch, on returning to the foreground, when reconnecting and every minute while visible. Edits and backup restores save locally first, then sync automatically. The other device can be off at the time. Open it online later to catch up. A device with no cards only downloads. **Sync now** checks immediately. The database icon has an amber outline if sync needs attention.
