@@ -116,3 +116,35 @@ Deno.test("selection, skip, answer and exhaustion stay in one tournament while t
   assert.equal(exhausted.question, null);
   assert.equal((await fit({ ...request, tournament: "gone" })).question, null);
 });
+
+Deno.test("a required participant restricts only pair selection, including after skips and exhaustion", async () => {
+  const players = [
+    player(1, "A"),
+    player(2, "A"),
+    player(3, "B"),
+    player(4, "B"),
+    player(5, "B"),
+    player(6, ""),
+  ];
+  const request = {
+    field: "Priority",
+    input: { players, answers: [], draw: 0 },
+    tournament: "B",
+    requiredNid: 4,
+    exclude: [],
+    ask: true,
+  };
+  const first = await fit(request);
+  const second = await fit({ ...request, exclude: [first.question.key] });
+  const pairs = [first, second].map((r) => [r.question.first.nid, r.question.second.nid]);
+  assert.deepEqual(pairs.sort(), [[4, 3], [5, 4]]);
+  const exclude = [first.question.key, second.question.key];
+  assert.equal((await fit({ ...request, exclude })).question, null);
+  const normal = await fit({ ...request, requiredNid: undefined, exclude });
+  assert.deepEqual([normal.question.first.nid, normal.question.second.nid], [5, 3]);
+  assert.deepEqual(first.fits, normal.fits);
+  assert.deepEqual(first.summaries, normal.summaries);
+  for (const requiredNid of [1, 6, 99]) {
+    assert.equal((await fit({ ...request, requiredNid })).question, null);
+  }
+});

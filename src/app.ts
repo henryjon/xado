@@ -26,7 +26,7 @@ import { acceptLibrary } from "./folder-names.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { activeLockouts, cardScore } from "./contract.ts";
-import { competitionsView, rateShortcut } from "./competitions-ui.ts";
+import { competitionsView, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { statisticsPage } from "./statistics.ts";
 
 const dialog = document.querySelector("dialog")!;
@@ -503,16 +503,17 @@ const menus = [
 const workflows = ["#contract", "#competitions", "#tables", "#statistics", ...settingsSections];
 let view: { route: string; id: string; render: (index: Index) => void } | undefined;
 document.addEventListener("keydown", (event) => {
-  if (view?.route === "#competitions") rateShortcut(work, event);
+  if (view && ratePage(view.route)) rateShortcut(work, event);
 });
 function showWorkspace(route: string, index: Index) {
   if (view?.route !== route || view.id !== index.data.info.id) {
     const root = node("div");
     work.replaceChildren(root);
+    const rate = ratePage(route);
     const render = route === "#contract"
       ? contractView(root, actions)
-      : route === "#competitions"
-      ? competitionsView(root, actions)
+      : rate
+      ? competitionsView(root, actions, rate.nid)
       : route === "#tables"
       ? (i: Index) => tournamentTablesPage(root, i, actions)
       : route === "#statistics"
@@ -539,9 +540,10 @@ function navigate() {
     history.replaceState(history.state, "", route);
   }
   const activity = activityPage(route);
+  const rate = ratePage(route);
   const menu = menus.some((m) => m.route === route);
   for (const m of menus) element(m.route.slice(1) + "-menu").hidden = route !== m.route;
-  const workflow = workflows.includes(route);
+  const workflow = workflows.includes(route) || !!rate;
   const inTree = /^#tree(?:\/\d+)?$/.test(route);
   const browsing = !note && (workflow || !!activity || route === "#browse" || inTree);
   element("home").hidden = menu || browsing || !!note;
@@ -586,6 +588,11 @@ function navigate() {
 
   if (workflow) {
     showPath();
+    if (rate?.nid && library.notes.has(rate.nid)) {
+      const back = node("button", "Card");
+      back.onclick = () => backTo("#card/" + rate.nid);
+      element("path").append(back);
+    }
     if (route === "#statistics") {
       refreshVisiblePage = () => {
         if (!work.contains(document.activeElement)) showWorkspace(route, library);

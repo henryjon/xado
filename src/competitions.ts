@@ -1,4 +1,4 @@
-import type { Fit, Index } from "./storage.ts";
+import type { Fit, Index, Note } from "./storage.ts";
 import { indexLibrary } from "./storage.ts";
 import type { Comparison } from "./history.ts";
 import type { Answer, Player, Problem, TournamentVariance } from "./model.ts";
@@ -11,9 +11,39 @@ export function ratingsPerRound(index: Index) {
   return index.data.info.ratingsPerRound ?? 5;
 }
 
+// Use the same current membership for the card field picker and model fitting.
+// Historical participants stay in the model but cannot be offered as opponents.
+function* participants(index: Index, field: string) {
+  const layout = index.layouts.get(field)!;
+  for (const note of index.data.notes) {
+    if (note.live) continue;
+    const folder = home(index, note);
+    const tournament = layout.tournamentForCards.get(folder.id);
+    if (tournament !== undefined) yield { nid: note.id, folder, tournament };
+  }
+  for (const [id, tournament] of layout.tournamentForFolder) {
+    // A shared entry is still needed if even one descendant is not Live.
+    const node = index.tree.byId.get(id)!;
+    if (node.total && node.liveCount === node.total) continue;
+    const folder = index.folders.get(id)!;
+    if (folder.metadata) yield { nid: folder.metadata.id, folder, tournament };
+  }
+}
+
+export function cardTournament(index: Index, note: Note, field: string) {
+  if (note.live || !index.layouts.has(field)) return;
+  const { owner, tournament: id } = resolveParameter(index, home(index, note), field, note);
+  if (owner) return { owner };
+  if (id === undefined) return;
+  let opponents = 0;
+  for (const player of participants(index, field)) {
+    if (player.tournament === id && player.nid !== note.id) opponents++;
+  }
+  return { tournament: index.folders.get(id)!, opponents };
+}
+
 export function problem(index: Index, field: string, extra?: Comparison): Problem {
   const info = index.data.info;
-  const layout = index.layouts.get(field)!;
   const players = new Map<number, Player>();
   const time = field === "Priority" && info.fields[field].time_dependent !== false;
   // Keep earlier participants for historical observations. Only current
@@ -32,11 +62,9 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
       initial: [state.baseline_mean, ...state.decay_weights_mean ?? []],
     });
   }
-  function active(nid: number, folderId: number, isFolder: boolean) {
-    const folder = index.folders.get(folderId)!;
-    const r = resolveParameter(index, folder, field, isFolder ? undefined : index.notes.get(nid));
-    if (r.inherited || r.tournament === undefined) return;
-    const tournament = index.folders.get(r.tournament)?.name ?? info.root;
+  for (const { nid, folder, tournament: id } of participants(index, field)) {
+    const r = resolveParameter(index, folder, field, index.notes.get(nid));
+    const tournament = index.folders.get(id)?.name ?? info.root;
     players.set(nid, {
       nid,
       folder: folder.name,
@@ -45,18 +73,6 @@ export function problem(index: Index, field: string, extra?: Comparison): Proble
       recurring: time && r.sourceRecurring,
       initial: players.get(nid)?.initial ?? [],
     });
-  }
-  for (const note of index.data.notes) {
-    if (note.live) continue;
-    const folder = home(index, note);
-    if (layout.tournamentForCards.has(folder.id)) active(note.id, folder.id, false);
-  }
-  for (const folderId of layout.tournamentForFolder.keys()) {
-    // A shared entry is still needed if even one descendant is not Live.
-    const node = index.tree.byId.get(folderId)!;
-    if (node.total && node.liveCount === node.total) continue;
-    const meta = index.folders.get(folderId)?.metadata;
-    if (meta) active(meta.id, folderId, true);
   }
   const answers: Answer[] = [];
   for (const c of extra ? [...index.data.comparisons, extra] : index.data.comparisons) {
@@ -161,6 +177,7 @@ export interface Request {
   exclude: string[];
   ask: boolean;
   tournament?: string;
+  requiredNid?: number;
   previous?: Question;
 }
 export function applyFit(index: Index, result: Result, entry?: Comparison) {

@@ -1,7 +1,7 @@
 import { bar, button, details, message, modal, panel, toggle } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import type { Index } from "./storage.ts";
-import { defaultPresets, distribution, offer, prepare } from "./contract.ts";
+import { defaultPresets, distribution, offer, prepare, presetScores } from "./contract.ts";
 import type { Distribution, Item, Selection, Session } from "./contract.ts";
 import { atHome } from "./rules.ts";
 import type { Context, Rule } from "./rules.ts";
@@ -322,12 +322,19 @@ export function contractView(root: HTMLElement, actions: Actions) {
       " bits";
     if (!preset) {
       const pick = panel("Choose a preset");
+      const scores = presetScores(s, metrics);
       for (const p of presets) {
         const d = metrics.get(p.label);
+        const score = scores.get(p.label);
         const b = button(p.label, () => {
           selected = p.label;
           refresh();
-        }, "match");
+        }, "match preset-choice");
+        if (d) {
+          b.append(
+            score === undefined ? node("small", "Score —", "card-score") : scoreLabel(score),
+          );
+        }
         b.append(node("small", d ? stats(d) : errors.get(p.label), "sub"));
         b.disabled = !d;
         pick.append(b);

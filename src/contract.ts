@@ -282,6 +282,17 @@ export function cardScore(index: Index, note: Note, now = Date.now()) {
   return scoreAgainstBaseline(s)(root.values.Priority ?? 0);
 }
 
+// All presets share one baseline at the same instant. Before the draw there
+// is no rejected alternative, and an empty pool has no expected Priority.
+export function presetScores(s: Selection, distributions: ReadonlyMap<string, Distribution>) {
+  const evaluateScore = scoreAgainstBaseline(s);
+  const scores = new Map<string, number>();
+  for (const [label, { leaves }] of distributions) {
+    if (leaves.length) scores.set(label, evaluateScore(expectedRootPriority(leaves)));
+  }
+  return scores;
+}
+
 function choiceScores(s: Selection, actual: Distribution, items: Item[]) {
   if (!items.length) return [];
   const evaluateScore = scoreAgainstBaseline(s);

@@ -2,7 +2,9 @@ import { fitModel, labels, scales } from "./model.ts";
 import { afterAnswer, selectQuestion } from "./questions.ts";
 import type { Request, Result } from "./competitions.ts";
 
-export function runFit({ field, input, exclude, ask, previous, tournament }: Request): Result {
+export function runFit(
+  { field, input, exclude, ask, previous, tournament, requiredNid }: Request,
+): Result {
   const model = fitModel(input);
   const { draw, count, loss, gradient } = model;
   const fits = model.curves.filter((c) => c.tournament).map((c) => {
@@ -36,6 +38,6 @@ export function runFit({ field, input, exclude, ask, previous, tournament }: Req
     loss,
     gradient,
     updated: previous ? afterAnswer(model, previous) : undefined,
-    question: ask ? selectQuestion(model, exclude, tournament) : null,
+    question: ask ? selectQuestion(model, exclude, tournament, requiredNid) : null,
   };
 }

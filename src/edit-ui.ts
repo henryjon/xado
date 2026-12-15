@@ -337,6 +337,7 @@ export function cardActions(index: Index, actions: Actions, note: Note) {
     button("Touch now", () => actions.save(index, () => touch(index, note.id))),
     ...timingButtons(index, actions, note, folder),
     ...historyButtons(actions, note),
+    button("Rate", () => actions.go("#competitions/" + note.id)),
     deleteCardButton(index, actions, note),
   );
 }

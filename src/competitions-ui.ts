@@ -1,8 +1,9 @@
 import type { Actions } from "./actions.ts";
-import { bar, button, details, fit, label, message, refit, select } from "./actions.ts";
+import { bar, button, details, fit, label, message, panel, refit, select } from "./actions.ts";
 import {
   answer,
   applyFit,
+  cardTournament,
   problem,
   rankTournaments,
   ratingsPerRound,
@@ -14,9 +15,17 @@ import type { Question } from "./questions.ts";
 import { edit } from "./edit-ui.ts";
 import { home } from "./editor.ts";
 import { modelTables } from "./tables.ts";
-import type { Index } from "./storage.ts";
+import type { Index, Note } from "./storage.ts";
 import { folderLabel, itemNotes, itemTitle, tournamentLabel } from "./tree.ts";
 import { markTitle, node, timestamp } from "./ui.ts";
+
+export function ratePage(route: string) {
+  const match = /^#competitions(?:\/([1-9]\d*))?$/.exec(route);
+  if (!match) return;
+  const nid = match[1] ? Number(match[1]) : undefined;
+  if (nid !== undefined && !Number.isSafeInteger(nid)) return;
+  return { nid };
+}
 
 export function rateShortcut(root: HTMLElement, event: KeyboardEvent) {
   if (
@@ -150,7 +159,7 @@ function fieldTables(index: Index, refitAll: () => Promise<void>) {
   return charts;
 }
 
-export function competitionsView(root: HTMLElement, actions: Actions) {
+export function competitionsView(root: HTMLElement, actions: Actions, requiredNid?: number) {
   let active = "", tournamentId = 0, roundComplete = false, count = 0, excluded: string[] = [];
   let feedback = "", progress = "", error = "";
   let question: Question | null = null;
@@ -160,6 +169,42 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
   let rankedIndex: Index | undefined;
   let totals = new Map<string, Result["summaries"]>();
   let failures: string[] = [];
+
+  function startRound(index: Index, field: string, id: number) {
+    active = field;
+    tournamentId = id;
+    scrollTo(0, 0);
+    return ask(index);
+  }
+  function showFields(index: Index, note: Note) {
+    root.append(markTitle(node("h2", note.title || "Untitled"), index, note));
+    if (note.live) {
+      root.append(node("p", "Live cards sit out of Rate. Turn off Live on the card to rate it."));
+      return;
+    }
+    const picker = panel("Choose a field");
+    const size = ratingsPerRound(index);
+    picker.append(node("p", size + (size === 1 ? " rating" : " ratings") + " per round", "sub"));
+    for (const field of Object.keys(index.data.info.fields)) {
+      const match = cardTournament(index, note, field);
+      const choice = button(field, () => {
+        if (match?.opponents) return startRound(index, field, match.tournament.id);
+      }, "match");
+      choice.disabled = !match?.opponents;
+      let description = "Unavailable";
+      if (match?.tournament) {
+        const n = match.opponents;
+        const opponents = n ? n + (n === 1 ? " opponent" : " opponents") : "No eligible opponents";
+        description = tournamentLabel(index, match.tournament.name) + " · " + opponents;
+      } else if (match?.owner) {
+        description = "Shared by " + folderLabel(index, match.owner);
+      }
+      choice.append(node("small", description, "sub"));
+      picker.append(choice);
+    }
+    root.append(picker);
+  }
+
   // The joint covariance isn't part of an exported library. Recover it in
   // the worker without writing to storage or triggering sync on a page view.
   async function loadTournaments(index: Index) {
@@ -192,11 +237,8 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     const power = uncertaintyPower();
     const rows = rankTournaments(totals, power);
     function start(row: RankedTournament) {
-      active = row.field;
-      tournamentId = index.data.folders.find((f) => f.name === row.tournament)!.id;
-      error = "";
-      scrollTo(0, 0);
-      return ask(index);
+      const folder = index.data.folders.find((f) => f.name === row.tournament)!;
+      return startRound(index, row.field, folder.id);
     }
     root.append(fieldTables(index, async () => {
       saving = true;
@@ -250,6 +292,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       const result = await fit({
         field: active,
         tournament,
+        requiredNid,
         input: problem(index, active),
         exclude: ignore,
         ask: true,
@@ -281,6 +324,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
         result = await fit({
           field,
           tournament: index.folders.get(tournamentId)!.name,
+          requiredNid,
           input: problem(index, field, entry),
           exclude: ignore,
           ask: more,
@@ -326,12 +370,21 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     question = null;
   }
   function render(index: Index) {
-    if (active && !saving && !index.folders.has(tournamentId)) reset();
-    if (current && current !== index && !saving && active) {
-      current = index;
-      feedback = "";
-      void ask(index);
-      return;
+    const target = requiredNid === undefined ? undefined : index.notes.get(requiredNid);
+    if (active && !saving && current !== index) {
+      // Editing or syncing can move the card to another tournament, make its
+      // rating inherited, mark it Live, or remove it entirely.
+      if (requiredNid !== undefined) {
+        const match = target && cardTournament(index, target, active);
+        if (match?.opponents) tournamentId = match.tournament.id;
+        else reset();
+      } else if (!index.folders.has(tournamentId) || !index.layouts.has(active)) reset();
+      if (active && !roundComplete) {
+        current = index;
+        feedback = "";
+        void ask(index);
+        return;
+      }
     }
     current = index;
     const info = index.data.info;
@@ -351,7 +404,9 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       return;
     }
     if (!active) {
-      showTournaments(index);
+      if (requiredNid === undefined) showTournaments(index);
+      else if (target) showFields(index, target);
+      else root.append(node("p", "This card no longer exists."));
       return;
     }
     const q = question;
@@ -407,6 +462,8 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       if (days !== null) card.append(node("strong", ageLabel(days), "age"));
       const copy = node("span", undefined, "rate-copy");
       copy.append(markTitle(node("strong", title, "rate-title"), index, note));
+      const maction = note.fields.Maction?.trim();
+      if (maction) copy.append(node("span", maction, "rate-maction"));
       const body = itemNotes(note);
       if (body) copy.append(node("span", body, "body-text"));
       card.append(copy);

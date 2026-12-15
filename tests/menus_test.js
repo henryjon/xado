@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { competitionsView, rateShortcut } from "../dist/competitions-ui.js";
+import { competitionsView, ratePage, rateShortcut } from "../dist/competitions-ui.js";
 import { renderActivity } from "../dist/activity.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { cardActions, edit, renderCardLockouts } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsPage } from "../dist/statistics.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
-import { editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
+import { editCard, editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
 import { folderParameters, parameterValues } from "../dist/parameters-ui.js";
 import { detailFields, markTitle, webLink } from "../dist/ui.js";
 import { fixture, fixtureFolder } from "./fixture.js";
@@ -379,6 +379,51 @@ function requirementFixture() {
   return indexLibrary(data);
 }
 
+Deno.test("Contract previews each full preset, updates after filtering and handles empty or broken presets", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = requirementFixture().data;
+    data.info.scoreEntropy = .8;
+    data.notes[1].tags = ["Outdoors"];
+    const [work] = data.info.settings.presets;
+    data.info.settings.presets.push(
+      { ...work, label: "Baseline", entropy: .8, unavailable: [] },
+      { ...work, label: "Empty", unavailable: ["Quiet", "Outdoors"] },
+      { ...work, label: "Broken", bounds: [{ field: "Priority", op: "<=", nid: 99 }] },
+    );
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const preview = (name) => find(name).children.find((el) => el.className === "card-score");
+    contractView(root, {})(indexLibrary(data));
+    assert.equal(preview("Baseline").textContent, "Score 1");
+    assert.equal(preview("Empty").textContent, "Score —");
+    assert.equal(preview("Broken"), undefined);
+    assert.ok(find("Broken").disabled);
+    const restricted = Number(preview("Work").title);
+    assert.ok(restricted > 0 && restricted < 1);
+    await root.all.find((el) => el["aria-label"] === "Edit session requirements").onclick();
+    const quiet = dialog.all.find((el) => el["aria-label"] === "Quiet");
+    quiet.children.find((el) => el.textContent === "Satisfied").onclick();
+    await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const full = Number(preview("Work").title);
+    assert.ok(full > restricted && full < 1);
+    assert.ok(Number(preview("Empty").title) > 1);
+    await find("Work").onclick();
+    const choices = root.all.find((el) => el.className === "choices");
+    const scores = choices.all.filter((el) => el.className === "card-score").map((el) =>
+      Number(el.title)
+    );
+    assert.ok(Math.min(...scores) < full && Math.max(...scores) > full);
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("Contract shows only satisfied and unsatisfied lists, with implications and session changes", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   const dialog = new Element("dialog");
@@ -714,6 +759,174 @@ Deno.test("Rate pauses after the configured number of answers and ignores skips"
         assert.ok(find("Continue"));
       }
     }
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Rate from a card keeps it in every comparison across refits, skips and round breaks", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.folders[1].parameters.branch = "recursive";
+    for (let id = 3; id <= 11; id++) data.notes.push({ ...structuredClone(data.notes[1]), id });
+    data.info.count = data.notes.length;
+    for (const note of data.notes) {
+      note.title = "Card " + note.id;
+      note.fields.Maction = "Do " + note.id;
+      note.fields.Notes = "Notes " + note.id;
+      if (note.id >= 10) note.schedules[0].folderId = 1;
+    }
+    data.notes[8].live = true;
+    const base = indexLibrary(data);
+    let index = ensureFolder(base, base.folders.get(2));
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    let route;
+    const page = cardActions(index, { go: (r) => route = r }, index.notes.get(4));
+    await page.all.find((el) => el.textContent === "Rate").onclick();
+    assert.equal(route, "#competitions/4");
+    assert.equal(ratePage(route).nid, 4);
+    assert.equal(ratePage("#competitions/0"), undefined);
+    const render = competitionsView(root, {
+      save: async (old, apply) => {
+        assert.equal(old, index);
+        index = await apply();
+        render(index);
+        return index;
+      },
+    }, ratePage(route).nid);
+    render(index);
+    assert.ok(find("Choose a field") && find("5 ratings per round"));
+    assert.ok(find("Child · 7 opponents") && !find("Start highest"));
+    await find("Priority").onclick();
+    const seen = new Set();
+    const checkPair = () => {
+      const copies = root.all.filter((el) => el.className === "rate-copy");
+      assert.equal(copies.length, 2);
+      const pair = copies.map((copy) => {
+        const [title, maction, notes] = copy.children;
+        const id = Number(title.textContent.split(" ")[1]);
+        assert.equal(maction.textContent, "Do " + id);
+        assert.equal(notes.textContent, "Notes " + id);
+        return id;
+      });
+      assert.ok(pair.includes(4));
+      const peer = pair.find((id) => id !== 4);
+      assert.ok(peer >= 1 && peer <= 8 && !seen.has(peer));
+      seen.add(peer);
+    };
+    checkPair();
+    await find("Skip").onclick();
+    for (let count = 1; count <= 5; count++) {
+      checkPair();
+      await find("Draw").onclick();
+      assert.equal(index.data.info.models.Priority.count, count);
+      const event = index.data.comparisons.at(-1);
+      assert.ok(event.first.nid === 4 || event.second.nid === 4);
+      assert.equal(index.fits.get("Priority/4").state.tournament, "xado::Child");
+      assert.equal(index.fits.get("Priority/10").state.tournament, "xado");
+    }
+    assert.ok(find("Round complete."));
+    index = indexLibrary(structuredClone(index.data));
+    render(index);
+    assert.ok(find("Round complete.") && !find("Draw"));
+    await find("Continue").onclick();
+    checkPair();
+    await find("Draw").onclick();
+    assert.ok(find("No new pairs available in this session.") && !find("Draw"));
+    await find("End session").onclick();
+    assert.ok(find("Choose a field") && !find("Tournament uncertainty"));
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("card Rate follows the card into a new tournament after an edit", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.folders[1].parameters.branch = "recursive";
+    data.notes[1].title = "Former opponent";
+    const base = indexLibrary(data);
+    let index = ensureFolder(base, base.folders.get(2));
+    const edit = { folder: 1, notes: "", url: "", recurring: false, tags: [] };
+    index = editCard(index, undefined, { ...edit, title: "New opponent" });
+    const root = new Element("section");
+    const find = (title) => root.all.find((el) => el.textContent === title);
+    const render = competitionsView(root, { save: async (_, apply) => index = await apply() }, 1);
+    render(index);
+    await find("Priority").onclick();
+    assert.ok(find("Former opponent") && !find("New opponent"));
+    index = editCard(index, 1, { ...edit, title: "Moved card" });
+    render(index);
+    for (let i = 0; i < 500 && !find("Draw"); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    // At the root, the recursive folder itself and the new card are both opponents.
+    const opponent = () => {
+      assert.ok(find("Overall") && find("Moved card") && !find("Former opponent"));
+      return root.all.find((el) => el.className === "rate-title" && el.textContent !== "Moved card")
+        .textContent;
+    };
+    const first = opponent();
+    await find("Skip").onclick();
+    assert.deepEqual([first, opponent()].sort(), ["Child", "New opponent"]);
+    await find("Draw").onclick();
+    const event = index.data.comparisons.at(-1);
+    assert.ok(event.first.nid === 1 || event.second.nid === 1);
+    assert.equal(index.fits.get("Priority/1").state.tournament, "xado");
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("card Rate explains shared fields, follows eligibility and respects a custom round size", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.info.ratingsPerRound = 1;
+    data.info.fields.Frog = { selected_is_lower: true };
+    for (const f of data.folders) f.parameters.one.Frog = false;
+    for (const n of data.notes) n.ratings.Frog = { source: null, atExport: null };
+    data.folders[1].parameters.branch = "one";
+    const base = indexLibrary(data);
+    let i = ensureFolder(base, base.folders.get(2));
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const render = competitionsView(root, { save: (_, apply) => apply() }, 1);
+    render(i);
+    assert.ok(find("Priority").disabled && find("Shared by Child"));
+    assert.ok(!find("Frog").disabled && find("1 rating per round"));
+    await find("Frog").onclick();
+    assert.ok(!root.all.some((el) => el.className === "rate-maction"));
+    await find("Draw").onclick();
+    assert.ok(find("Round complete."));
+    await find("Continue").onclick();
+    assert.ok(!find("Draw"));
+    i = setLive(i, 2, true);
+    render(i);
+    assert.ok(find("Frog").disabled && find("Overall · No eligible opponents"));
+    i = setLive(i, 2, false);
+    render(i);
+    await find("Frog").onclick();
+    assert.ok(find("Draw"));
+    render(setLive(i, 1, true));
+    assert.ok(
+      !find("Draw") && root.all.some((el) => el.textContent?.startsWith("Live cards sit out")),
+    );
+    const missing = competitionsView(root, {}, 9999);
+    missing(i);
+    assert.ok(find("This card no longer exists.") && !find("Draw"));
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;

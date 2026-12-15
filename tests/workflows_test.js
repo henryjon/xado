@@ -20,7 +20,14 @@ import {
   setLive,
   touch,
 } from "../dist/editor.js";
-import { baselineEntropy, cardScore, distribution, offer, prepare } from "../dist/contract.js";
+import {
+  baselineEntropy,
+  cardScore,
+  distribution,
+  offer,
+  prepare,
+  presetScores,
+} from "../dist/contract.js";
 import { answer, applyFit, problem } from "../dist/competitions.js";
 import { fit } from "../dist/actions.js";
 import { fitModel } from "../dist/model.js";
@@ -274,6 +281,9 @@ Deno.test("Score uses the baseline beta, keeps both draws intact and conditions 
   const baseline = distribution(s, { ...preset, entropy: baselineEntropy(index) }, filters());
   close(baseline.beta, Math.log(3) / 3, .002);
   const reference = 3 * Math.exp(baseline.leaves[0].log);
+  const previews = presetScores(s, new Map([["Baseline", baseline], ["Uniform", draw.base]]));
+  assert.equal(previews.get("Baseline"), 1);
+  close(previews.get("Uniform"), Math.exp(baseline.beta * (1.5 - reference)));
   close(draw.scores[0], Math.exp(baseline.beta * (3 - reference)));
   close(draw.scores[1], Math.exp(baseline.beta * -reference));
   assert.ok(draw.scores[0] > 1 && draw.scores[1] < 1);
@@ -344,6 +354,8 @@ Deno.test("the recursive draw uses only root Priority and removes just the rejec
   assert.equal(draw.base.tables.length, 3);
   assert.notEqual(draw.base.beta, baseline.beta);
   const p = (id) => Math.exp(draw.base.leaves.find((e) => e.item.note.id === id).log);
+  const preview = presetScores(s, new Map([["Recursive", draw.base]])).get("Recursive");
+  close(preview, Math.exp(baseline.beta * (2 * (p(1) + p(2)) - reference)));
   // In each case the sibling keeps its weight, as does the unoffered direct card.
   for (const [k, id] of [1, 2].entries()) {
     const actual = 2 * p(id) / (p(id) + p(direct));
@@ -389,6 +401,15 @@ Deno.test("the Score baseline applies lockouts and ignores limits and requiremen
   assert.deepEqual(limited.scores, restricted.scores);
   assert.deepEqual(bounded.scores, restricted.scores);
   assert.ok(limited.scores.every((score) => score > 0 && score < 1));
+  const scores = presetScores(
+    s,
+    new Map([
+      ["Limit", limited.base],
+      ["Requirements", restricted.base],
+      ["Bound", bounded.base],
+    ]),
+  );
+  assert.deepEqual([...scores.values()], Array(3).fill(limited.scores[0]));
 });
 
 Deno.test("a touch saves the unrounded Score from before the recurring Priority changes", () => {

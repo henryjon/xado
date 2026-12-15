@@ -144,10 +144,26 @@ function key(a: Candidate, b: Candidate) {
 function cross(a: Curve, b: Curve) {
   return a.vectors.map((v) => b.vectors.map((w) => dot(v, w)));
 }
+
+// Keep the usual side ordering. A card round only needs the n-1 pairs
+// containing that card, before screening ages or ranking information gain.
+function* pairs(size: number, required?: number) {
+  if (required !== undefined) {
+    for (let peer = 0; peer < size; peer++) {
+      if (peer !== required) yield [Math.max(required, peer), Math.min(required, peer)];
+    }
+    return;
+  }
+  for (let i = 1; i < size; i++) {
+    for (let j = 0; j < i; j++) yield [i, j];
+  }
+}
+
 export function selectQuestion(
   model: Model,
   excluded: string[],
   tournament?: string,
+  requiredNid?: number,
 ): Question | null {
   const skip = new Set(excluded);
   const sd = Math.sqrt(dot(model.drawVector, model.drawVector));
@@ -172,29 +188,31 @@ export function selectQuestion(
     groups.set(c.tournament, group);
   }
   for (const group of groups.values()) {
+    const required = requiredNid === undefined
+      ? undefined
+      : group.findIndex((c) => c.nid === requiredNid);
+    if (required === -1) continue;
     const choices = group.map((c) => ages(c).map((d) => context(c, d, model)));
-    for (let i = 0; i < group.length; i++) {
-      for (let j = 0; j < i; j++) {
-        const left = group[i], right = group[j], ab = cross(left, right);
-        const top: Pair[] = [];
-        for (const a of choices[i]) {
-          for (const b of choices[j]) {
-            const score = gain(a, b, ab);
-            if (
-              (top.length === 2 && score <= top[1].score) ||
-              (pool.length === 48 && score <= pool[47].score)
-            ) continue;
-            if (skip.size && skip.has(key(a, b))) continue;
-            top.push({ a, b, score, ab, left, right });
-            top.sort((x, y) => y.score - x.score);
-            top.length = Math.min(2, top.length);
-          }
+    for (const [i, j] of pairs(group.length, required)) {
+      const left = group[i], right = group[j], ab = cross(left, right);
+      const top: Pair[] = [];
+      for (const a of choices[i]) {
+        for (const b of choices[j]) {
+          const score = gain(a, b, ab);
+          if (
+            (top.length === 2 && score <= top[1].score) ||
+            (pool.length === 48 && score <= pool[47].score)
+          ) continue;
+          if (skip.size && skip.has(key(a, b))) continue;
+          top.push({ a, b, score, ab, left, right });
+          top.sort((x, y) => y.score - x.score);
+          top.length = Math.min(2, top.length);
         }
-        if (top.length) {
-          pool.push(...top);
-          pool.sort((x, y) => y.score - x.score);
-          if (pool.length > 48) pool.length = 48;
-        }
+      }
+      if (top.length) {
+        pool.push(...top);
+        pool.sort((x, y) => y.score - x.score);
+        if (pool.length > 48) pool.length = 48;
       }
     }
   }

@@ -625,6 +625,10 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .match small { display: block; margin-top: .25rem; font-weight: 400; }
 .match + .match, .preset-line + .preset-line { border-top: 1px solid var(--line); }
 .match:hover { color: var(--blue); }
+.preset-choice {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: .6rem;
+}
+.preset-choice .sub { grid-column: 1 / -1; }
 .requirement-summary, .requirement-edit {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center; gap: .5rem; font-size: .94rem;
@@ -639,7 +643,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-block: 1rem; }
 .contract-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .8rem; }
 .card-score { display: block; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
-.contract-meta .card-score {
+.contract-meta .card-score, .preset-choice .card-score {
   color: var(--action-text); background: var(--soft); border-radius: .45rem;
   padding: .2rem .5rem; font-size: .9rem; font-weight: 600; white-space: nowrap;
 }
@@ -659,6 +663,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   display: flex; align-items: center; min-height: 44px; padding-inline-end: 4.5rem;
 }
 .rate-title { margin: .55rem 0; font-size: 1.16rem; letter-spacing: -.025em; }
+.rate-maction { display: block; white-space: pre-wrap; line-height: 1.35; margin-bottom: .35rem; }
 .rate-copy { display: contents; }
 .rate-choice .age { order: 1; }
 .rate-choice .body-text { order: 2; color: var(--muted); line-height: 1.55; }
