@@ -58,6 +58,7 @@ export function scoreHistory(touches: Touch[], now: number) {
 }
 
 const dayLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const clockLabel = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const timeLabel = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
@@ -78,18 +79,23 @@ function svg<K extends keyof SVGElementTagNameMap>(
 type CumulativeScale = "clock" | "touch";
 const emptyPeriod = "No scored touches in this period.";
 
-function touchTicks(count: number, x: (i: number) => number) {
+function touchTicks(data: ReturnType<typeof scoreHistory>, x: (i: number) => number) {
   const ticks = svg("svg", { class: "touch-ticks", "aria-hidden": "true" });
-  const intervals = Math.min(4, count);
+  // The two edges bound the 48-hour window. Interior labels sit on actual jumps.
+  const end = data.recent.length + 1;
+  const intervals = Math.min(4, end);
   for (let i = 0; i <= intervals; i++) {
-    const n = intervals ? Math.round(i * count / intervals) : 0;
-    const percent = x(n) / 600 * 100;
+    const n = Math.round(i * end / intervals);
+    const at = n === 0 ? data.start : data.recent[n - 1]?.touch.at ?? data.start + windowMs;
+    const position = x(n) / 600 * 100 + "%";
     const label = svg("text", {
-      x: percent + "%",
-      y: "1em",
-      "text-anchor": n === 0 ? "start" : percent > 90 ? "end" : "middle",
+      "text-anchor": n === 0 ? "start" : n === end ? "end" : "middle",
     });
-    label.textContent = String(n);
+    const time = svg("tspan", { x: position, y: "1em" });
+    const day = svg("tspan", { x: position, y: "2.3em" });
+    time.textContent = clockLabel.format(at);
+    day.textContent = dayLabel.format(at);
+    label.append(time, day);
     ticks.append(label);
   }
   return ticks;
@@ -178,7 +184,7 @@ function drawChart(
       svg("path", { d: path + " V160 H0 Z", fill: "currentColor", opacity: .10 }),
       svg("path", { d: path, fill: "none", stroke: "currentColor", "stroke-width": 2.5 }),
     );
-    if (perTouch) axis.append(touchTicks(recent.length, x));
+    if (perTouch) axis.append(touchTicks(data, x));
     else {
       for (const label of ["−48h", "−36h", "−24h", "−12h", "Now"]) axis.append(node("span", label));
     }
@@ -206,9 +212,8 @@ function drawChart(
       const point = perTouch
         ? recent[selected - 1]
         : recent.findLast(({ touch }) => touch.at <= start + selected);
-      label.textContent = perTouch
-        ? (point ? "Touch " + selected + " · " + timeLabel.format(point.touch.at) : "Start")
-        : timeLabel.format(start + selected);
+      const at = perTouch ? point?.touch.at ?? start : start + selected;
+      label.textContent = timeLabel.format(at) + (perTouch && point ? " · Touch " + selected : "");
       item.textContent = point
         ? eventTitle(index, point.touch)
         : recent.length

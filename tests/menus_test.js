@@ -193,9 +193,18 @@ Deno.test("Cumulative Score links every step to its item on both x-axis scales",
     assert.equal(plot()["aria-valuemax"], "3");
     const line = graph().all.find((el) => el.tag === "path" && el.fill === "none");
     assert.match(line.d, /^M0 160 H150 V[\d.]+ H300 V[\d.]+ H450 V[\d.]+ H600$/);
-    const ticks = plot().all.filter((el) => el.tag === "text");
-    assert.deepEqual(ticks.map((el) => el.textContent), ["0", "1", "2", "3"]);
-    assert.deepEqual(ticks.map((el) => el.x), ["0%", "25%", "50%", "75%"]);
+    const ticks = () =>
+      plot().all.filter((el) => el.tag === "text").map(({ children: [time, day] }) => {
+        assert.equal(time.x, day.x);
+        return [time.x, time.textContent, day.textContent];
+      });
+    assert.deepEqual(ticks(), [
+      ["0%", "12:00", "13 Dec"],
+      ["25%", "11:59", "14 Dec"],
+      ["50%", "12:00", "14 Dec"],
+      ["75%", "12:00", "14 Dec"],
+      ["100%", "12:00", "15 Dec"],
+    ]);
     check("Deleted item", 7);
     assert.equal(cursor(), "450");
     graph().getBoundingClientRect = () => ({ left: 20, width: 300 });
@@ -204,7 +213,7 @@ Deno.test("Cumulative Score links every step to its item on both x-axis scales",
     assert.equal(cursor(), "150");
     plot().onpointermove({ clientX: 170 });
     check("First at noon", 3);
-    assert.match(plot()["aria-valuetext"], /^Touch 2 · /);
+    assert.match(plot()["aria-valuetext"], /^14 Dec, 12:00 · Touch 2,/);
     assert.equal(cursor(), "300");
     const key = (key) => plot().onkeydown({ key, preventDefault() {} });
     key("ArrowRight");
@@ -213,6 +222,7 @@ Deno.test("Cumulative Score links every step to its item on both x-axis scales",
     check("First at noon", 3);
     key("Home");
     check("No scored touch yet", 0);
+    assert.match(plot()["aria-valuetext"], /^13 Dec, 12:00,/);
     key("End");
     check("Deleted item", 7);
 
@@ -221,10 +231,12 @@ Deno.test("Cumulative Score links every step to its item on both x-axis scales",
     assert.equal(plot()["aria-valuemax"], "3");
     render(index, now + 24 * 3600000 + 1);
     assert.equal(plot()["aria-valuemax"], "0");
+    assert.deepEqual(ticks(), [["0%", "12:00", "14 Dec"], ["100%", "12:00", "16 Dec"]]);
     assert.ok(!plot().all.some((el) => /NaN|Infinity/.test(el.d)));
     check("No scored touches in this period.", 0);
     render({ data: { touches: [touches[0]] } }, now);
     assert.equal(cursor(), "300");
+    assert.deepEqual(ticks()[1], ["50%", "12:00", "14 Dec"]);
     check("First at noon", 2);
     clock.onclick();
     assert.equal(clock["aria-pressed"], "true");

@@ -615,8 +615,11 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 }
 .chart-scale, .chart-axis { display: flex; justify-content: space-between; }
 .chart-scale { flex-direction: column; align-items: flex-end; line-height: 0; }
-.chart-axis { grid-column: 2; }
-.chart-axis .touch-ticks { height: 1.3em; fill: var(--muted); }
+.chart-axis { grid-column: 2; container-type: inline-size; }
+.chart-axis .touch-ticks { height: 2.6em; fill: var(--muted); }
+@container (width < 21rem) {
+  .touch-ticks:has(> text:nth-child(5)) > text:nth-child(even) { display: none; }
+}
 .chart-readout {
   padding: .6rem .8rem;
   background: var(--soft);
