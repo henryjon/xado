@@ -1,6 +1,6 @@
 import type { Folder, Index, Library, Note } from "./storage.ts";
 
-// Backups and model fits use the original qualified names as stable keys.
+// Backups and model fits use qualified paths. Folder IDs survive renames.
 // Only remove a leading path component, never a matching word deeper down.
 export function folderPath(index: Index, name: string) {
   const root = index.data.info.root;
@@ -12,15 +12,40 @@ export function folderLabel(index: Index, folder: Folder) {
   return folderPath(index, folder.name) || "No folder";
 }
 
+export function folderName(folder: Folder) {
+  return folder.name.split("::").at(-1)!;
+}
+
+// addFolder creates the folder and metadata together, with the same ID.
+// For these folders the name is the only title, including in Rate.
+export function usesFolderName(folder: Folder) {
+  const m = folder.metadata;
+  return m?.id === folder.id && m.schedules[0].template === "Xado";
+}
+
+export function hasItemTitle(index: Index, folder: Folder) {
+  const title = folder.metadata?.title;
+  return !usesFolderName(folder) && !!title && title !== folderName(folder) &&
+    title !== folder.name && title !== folderPath(index, folder.name);
+}
+
 export function tournamentLabel(index: Index, name: string) {
   return folderPath(index, name) || "Overall";
 }
 
 // A folder title can also be its full path.
 export function itemTitle(index: Index, note: Note) {
-  return index.folderSources.has(note.id) && note.title.startsWith(index.data.info.root + "::")
+  const folder = index.folderSources.get(note.id);
+  if (!folder) return note.title;
+  if (usesFolderName(folder)) return folderName(folder);
+  return note.title.startsWith(index.data.info.root + "::")
     ? folderPath(index, note.title)
     : note.title;
+}
+
+// Keep the editor and every view on the same plain-text representation.
+export function itemNotes(note?: Note) {
+  return note?.body || note?.fields.Notes || "";
 }
 
 export interface FolderNode {
@@ -67,7 +92,7 @@ export function buildTree(library: { data: Library }) {
       if (byId.has(folder.id)) continue;
       const node: FolderNode = {
         id: folder.id,
-        name: folder.name.split("::").at(-1) || folder.name,
+        name: folderName(folder),
         parent,
         children: [],
         cards: [],

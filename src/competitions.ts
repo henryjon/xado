@@ -5,6 +5,7 @@ import type { Answer, Player, Problem, TournamentVariance } from "./model.ts";
 import type { Question } from "./questions.ts";
 import { home } from "./editor.ts";
 import { resolveParameter } from "./parameters.ts";
+import { itemTitle } from "./tree.ts";
 
 export function ratingsPerRound(index: Index) {
   return index.data.info.ratingsPerRound ?? 5;
@@ -106,7 +107,7 @@ export function answer(
     : "first";
   function side(v: Question["first"]) {
     const note = index.sources.get(v.nid)!;
-    return { nid: v.nid, title: note.title, days: v.days };
+    return { nid: v.nid, title: itemTitle(index, note), days: v.days };
   }
   const first = side(q.first), second = side(q.second);
   const id = () => [field, at, first.nid, second.nid].join("/");

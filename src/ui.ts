@@ -1,5 +1,6 @@
 import { home } from "./editor.ts";
 import { itemRecurrence } from "./parameters.ts";
+import { itemNotes } from "./tree.ts";
 import type { Index, Note } from "./storage.ts";
 
 export function element<T extends HTMLElement = HTMLElement>(id: string) {
@@ -52,7 +53,7 @@ export function detailFields(note: Note, isFolder: boolean) {
   for (const [key, value] of Object.entries(values)) {
     if (key === "Title" || (isFolder && Object.hasOwn(note.ratings, key))) continue;
     if (key.toLowerCase() === "url") rows.push(pair("URL", webLink(value)));
-    else rows.push(pair(key, key === "Notes" ? note.body || value : value));
+    else rows.push(pair(key, key === "Notes" ? itemNotes(note) : value));
   }
   return rows;
 }

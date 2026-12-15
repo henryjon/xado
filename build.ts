@@ -32,6 +32,7 @@ const files = [
   "fitting.ts",
   "fit-worker.ts",
   "editor.ts",
+  "folder-names.ts",
   "contract.ts",
   "tree.ts",
   "parameters.ts",

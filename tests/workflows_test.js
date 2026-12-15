@@ -412,6 +412,8 @@ Deno.test("edits and scoped lockouts control eligibility without losing original
   const folder = i.data.folders.at(-1);
   i = editFolder(i, folder, { ...edit, title: "New folder details" });
   assert.equal(i.folders.get(folder.id).metadata.title, "New folder details");
+  assert.equal(i.tree.byId.get(folder.id).name, "New folder details");
+  assert.equal(i.folders.get(folder.id).name, "xado::New folder details");
   i = editCard(i, 1, { ...edit, folder: folder.id, tags: ["tools", "tools"] });
   assert.ok(
     distribution(prepare(i, now), preset, filters()).leaves.some((e) => e.item.note.id === 1),

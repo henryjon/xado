@@ -15,7 +15,7 @@ import { edit } from "./edit-ui.ts";
 import { home } from "./editor.ts";
 import { modelTables } from "./tables.ts";
 import type { Index } from "./storage.ts";
-import { folderLabel, itemTitle, tournamentLabel } from "./tree.ts";
+import { folderLabel, itemNotes, itemTitle, tournamentLabel } from "./tree.ts";
 import { markTitle, node, timestamp } from "./ui.ts";
 
 export function rateShortcut(root: HTMLElement, event: KeyboardEvent) {
@@ -151,7 +151,7 @@ function fieldTables(index: Index, refitAll: () => Promise<void>) {
 }
 
 export function competitionsView(root: HTMLElement, actions: Actions) {
-  let active = "", tournament = "", roundComplete = false, count = 0, excluded: string[] = [];
+  let active = "", tournamentId = 0, roundComplete = false, count = 0, excluded: string[] = [];
   let feedback = "", progress = "", error = "";
   let question: Question | null = null;
   let current: Index;
@@ -193,7 +193,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     const rows = rankTournaments(totals, power);
     function start(row: RankedTournament) {
       active = row.field;
-      tournament = row.tournament;
+      tournamentId = index.data.folders.find((f) => f.name === row.tournament)!.id;
       error = "";
       scrollTo(0, 0);
       return ask(index);
@@ -238,6 +238,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
   }
   async function ask(index: Index, skip?: Question) {
     const token = ++generation;
+    const tournament = index.folders.get(tournamentId)!.name;
     roundComplete = false;
     progress = "Fitting " + active + " and choosing a pair in " +
       tournamentLabel(index, tournament) + "…";
@@ -279,7 +280,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       const next = await actions.save(index, async () => {
         result = await fit({
           field,
-          tournament,
+          tournament: index.folders.get(tournamentId)!.name,
           input: problem(index, field, entry),
           exclude: ignore,
           ask: more,
@@ -316,7 +317,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     generation++;
     count = 0;
     active = "";
-    tournament = "";
+    tournamentId = 0;
     roundComplete = false;
     excluded = [];
     feedback = "";
@@ -325,6 +326,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
     question = null;
   }
   function render(index: Index) {
+    if (active && !saving && !index.folders.has(tournamentId)) reset();
     if (current && current !== index && !saving && active) {
       current = index;
       feedback = "";
@@ -363,6 +365,7 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       }),
     );
     session.className = "tools rate-session";
+    const tournament = index.folders.get(tournamentId)!.name;
     root.append(session, node("div", tournamentLabel(index, tournament), "sub rate-tournament"));
     if (feedback) {
       root.append(details("Last answer saved · model refitted", node("p", feedback, "body-text")));
@@ -404,9 +407,8 @@ export function competitionsView(root: HTMLElement, actions: Actions) {
       if (days !== null) card.append(node("strong", ageLabel(days), "age"));
       const copy = node("span", undefined, "rate-copy");
       copy.append(markTitle(node("strong", title, "rate-title"), index, note));
-      if (note.body || note.fields.Notes) {
-        copy.append(node("span", note.body || note.fields.Notes, "body-text"));
-      }
+      const body = itemNotes(note);
+      if (body) copy.append(node("span", body, "body-text"));
       card.append(copy);
       const editItem = button(
         "Edit",

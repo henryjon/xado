@@ -8,7 +8,7 @@ import type { Context, Rule } from "./rules.ts";
 import { edit, timingButtons } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
-import { folderLabel } from "./tree.ts";
+import { folderLabel, itemNotes } from "./tree.ts";
 import { markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
 
 function session(): Session {
@@ -358,7 +358,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
           meta,
           markTitle(node("h2", note.title || "Untitled"), index, note),
         );
-        const body = note.body || note.fields.Notes;
+        const body = itemNotes(note);
         if (body) box.append(node("p", body, "body-text"));
         box.append(node("p", needs.join(" · ") || "No discrete requirements", "sub"));
         const choose = async (action: "touch" | "live") => {

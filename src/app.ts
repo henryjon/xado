@@ -13,7 +13,7 @@ import { itemRecurrence, modeFor, startsPriorityTournament } from "./parameters.
 import type { Parameters } from "./parameters.ts";
 import { folderParameters, parameterValues } from "./parameters-ui.ts";
 import type { FolderNode } from "./tree.ts";
-import { folderLabel, folderPath, itemTitle, tournamentLabel } from "./tree.ts";
+import { folderLabel, folderPath, itemNotes, itemTitle, tournamentLabel } from "./tree.ts";
 import { startOffline } from "./offline.ts";
 import { detailFields, element, markTitle, node, pair, raw, timestamp } from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
@@ -22,6 +22,7 @@ import { button, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardActions, edit, historyButtons, newFolder, renderCardLockouts } from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
+import { acceptLibrary } from "./folder-names.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { activeLockouts, cardScore } from "./contract.ts";
@@ -190,10 +191,11 @@ function recurringControl(index: Index, folder: Folder, cardNote?: Note) {
 
 function fitDetails(index: Index, fit: Fit) {
   const state: Record<string, unknown> = { ...fit.state };
-  for (const key of ["folder", "tournament", "shared_freshness_tournament", "title"]) {
+  // Titles captured in older fits can be stale. Show the current title above.
+  delete state.title;
+  for (const key of ["folder", "tournament", "shared_freshness_tournament"]) {
     const value = state[key];
     if (typeof value !== "string" || !value) continue;
-    if (key === "title" && !index.folderSources.has(fit.nid)) continue;
     state[key] = folderPath(index, value) || (key === "folder" ? "No folder" : "Overall");
   }
   return state;
@@ -404,7 +406,8 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
   if (modeFor(folder, "Priority")) heading.append(recurringControl(index, folder));
   if (heading.children.length) panel.append(heading);
   const note = folder.metadata;
-  if (note?.body || note?.fields.Notes) panel.append(node("p", note.body || note.fields.Notes));
+  const body = itemNotes(note);
+  if (body) panel.append(node("p", body));
   if (note?.tags.length) {
     const group = node("div", undefined, "folder-tags");
     for (const tag of note.tags) group.append(node("span", tag, "tag"));
@@ -706,7 +709,7 @@ function syncStatus() {
       ? "Enter your private key to sync an encrypted copy of these cards across your devices."
       : "Before adding cards, enter the private key from your other device or restore a backup.";
   }
-  if (link.pending) return "Changes saved here. Waiting to upload.";
+  if (link.pending || link.repairPending) return "Changes saved here. Waiting to upload.";
   if (!link.revision) return "Connected. Waiting for cards from your other device.";
   return "Last synced · " + timestamp.format(link.checked);
 }
@@ -743,7 +746,7 @@ function updateControls() {
   manage.setAttribute("aria-label", manage.title);
   element("sync").dataset.state = warning
     ? "warning"
-    : link?.revision && !link.pending
+    : link?.revision && !link.pending && !link.repairPending
     ? "synced"
     : "";
   element("sync-state").textContent = syncStatus();
@@ -868,7 +871,7 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
       local.library === outcome.library;
     // Avoid writing to disk every minute when nothing changed.
     if (unchanged) local.link = outcome.link;
-    else display(await writeLocal(db, local, outcome.library, outcome.link));
+    else display(await acceptLibrary(db, local, outcome.library, outcome.link));
   } catch (error) {
     problem = error instanceof SyncError
       ? error.message
@@ -923,7 +926,7 @@ async function changeLibrary(next: Index | null, unlink = false) {
   updateControls();
   try {
     const link = !unlink && next && local.link ? { ...local.link, pending: true } : null;
-    const saved = await writeLocal(db, local, next, link);
+    const saved = await acceptLibrary(db, local, next, link);
     problem = "";
     conflict = null;
     if (!next) history.replaceState(null, "", location.pathname);
@@ -1014,7 +1017,7 @@ async function main() {
   void startOffline();
   try {
     db = await openLibrary();
-    display(await loadLocal(db));
+    display(await acceptLibrary(db, await loadLocal(db)));
   } catch (error) {
     element("loading").textContent = error instanceof DOMException && error.name === "VersionError"
       ? "This version of xado cannot open the database on this device. Your local data is unchanged."

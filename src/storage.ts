@@ -45,6 +45,8 @@ export interface Fit {
   field: string;
   state: {
     folder?: string;
+    tournament?: string;
+    title?: string;
     shared_freshness_tournament?: string;
     covariance_by_parameter?: Record<string, Record<string, number>>;
     baseline_mean: number;
@@ -326,6 +328,7 @@ export interface Link {
   secret: string;
   revision: number;
   pending: boolean;
+  repairPending?: boolean;
   checked: number;
 }
 

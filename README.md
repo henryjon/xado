@@ -165,7 +165,11 @@ The switch shows the individual preference. If **All recurring** is active for t
 
 ## Folder metadata
 
-Open a folder in **Tree** to see its title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings. The app keeps the original path keys in backups and synced records so existing rules, history and fitted scores continue to work.
+Open a folder in **Tree** to see its title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings.
+
+To rename a folder, choose **Edit folder → Folder name**. Enter just the new name and save. Names must be unique within the parent folder. Subfolder paths, requirements and tournament records update together. Cards and folders keep their IDs, so lockouts, preset references and history stay linked. Past touches and comparisons keep the titles recorded at the time.
+
+Some older folders have a separate descriptive title. The editor labels it **Item title in Rate and tables**. Editing this text leaves the folder path unchanged.
 
 Folder metadata has its own Note ID so inherited scores stay linked to the right history. Backups retain scheduling details and reviews.
 

@@ -175,6 +175,7 @@ export async function syncOnce(
     if (remote.data.info.id !== local.data.info.id) {
       throw new SyncError("This key belongs to a different library. No cards were replaced.");
     }
+    // A newer remote copy takes precedence over an automatic repair alone.
     if (!link.pending) return done(remote, version);
     if (sameLibrary(local, remote)) return done(local, version);
     if (choice?.revision !== version) {
@@ -207,7 +208,7 @@ export async function syncOnce(
       } catch {
         throw new SyncError("Could not add captured links. They are still queued for retry.");
       }
-    } else if (!link.pending && version > 0) return done(local, version);
+    } else if (!link.pending && !link.repairPending && version > 0) return done(local, version);
   }
 
   const upload = await seal(local, encryption, version + 1);

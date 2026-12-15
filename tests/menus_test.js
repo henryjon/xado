@@ -6,7 +6,7 @@ import { cardActions, edit, renderCardLockouts } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsPage } from "../dist/statistics.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
-import { ensureFolder, setLive, setRecurring } from "../dist/editor.js";
+import { editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
 import { folderParameters, parameterValues } from "../dist/parameters-ui.js";
 import { detailFields, markTitle, webLink } from "../dist/ui.js";
 import { fixture, fixtureFolder } from "./fixture.js";
@@ -522,18 +522,19 @@ async function startRate(data) {
   const root = new Element("section");
   const find = (text) => root.all.find((el) => el.textContent === text);
   const saved = [];
-  competitionsView(root, {
+  const render = competitionsView(root, {
     save: async (_, apply) => {
       const next = await apply();
       saved.push(next);
       return next;
     },
-  })(indexLibrary(data));
+  });
+  render(indexLibrary(data));
   for (let i = 0; i < 500 && !find("Start highest"); i++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   await find("Start highest").onclick();
-  return { root, find, saved };
+  return { root, find, saved, render };
 }
 
 Deno.test("Appearance defaults to Light, saves immediately and recovers from a failed save", async () => {
@@ -645,6 +646,38 @@ Deno.test("Baseline entropy defaults to four bits and accepts nonnegative decima
     }
   } finally {
     globalThis.document = previous;
+  }
+});
+
+Deno.test("an open Rate session follows a renamed recursive folder by ID", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.folders[1].parameters.branch = "recursive";
+    const initial = indexLibrary(data);
+    const index = ensureFolder(initial, initial.folders.get(2));
+    const { render, find, saved } = await startRate(index.data);
+    assert.ok(find("Child") && find("Draw"));
+    render(editFolder(index, index.folders.get(2), {
+      title: "Work",
+      folder: 2,
+      tags: [],
+      notes: "",
+      url: "",
+      recurring: false,
+    }));
+    for (let i = 0; i < 500 && !find("Draw"); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(find("Work") && !find("Child"));
+    await find("Draw").onclick();
+    assert.equal(saved[0].data.comparisons.length, 1);
+    assert.equal(saved[0].fits.get("Priority/1").state.tournament, "xado::Work");
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
   }
 });
 
@@ -1560,6 +1593,64 @@ Deno.test("Editing Recurring only refits an item that controls its own Priority"
     await change("recursive", true, false);
     await change("recursive", false, true);
     assert.deepEqual(refits, [[], [], ["Priority"]]);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("the folder editor renames the Tree entry and the card picker, independently of item details", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    let index = indexLibrary(fixture());
+    const actions = { save: (_, apply) => index = apply() };
+    const field = (name) => dialog.all.find((el) => el.textContent === name).children[0];
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const open = () => edit(index, actions, index.folders.get(2), undefined, true);
+    open();
+    assert.equal(field("Folder name").value, "Child");
+    field("Folder name").value = "Projects";
+    field("Notes").value = "Some details";
+    field("Tags · separate with spaces").value = "one two";
+    await submit();
+    assert.equal(index.tree.root.children[0].name, "Projects");
+    assert.equal(index.folders.get(2).name, "xado::Projects");
+    assert.equal(index.folders.get(2).metadata.title, "Projects");
+    open();
+    assert.equal(field("Folder name").value, "Projects");
+    assert.equal(field("Notes").value, "Some details");
+    field("Notes").value = "";
+    await submit();
+    assert.equal(index.tree.root.children[0].name, "Projects");
+    assert.equal(index.folders.get(2).metadata.fields.Notes, "");
+    assert.deepEqual(index.folders.get(2).metadata.tags, ["one", "two"]);
+    edit(index, actions, index.folders.get(2), index.notes.get(1));
+    assert.equal(field("Folder").children.find((el) => el.value === "2").textContent, "Projects");
+    field("Title").value = "Revised card";
+    field("Maction").value = "Next step";
+    field("Notes").value = "Revised notes";
+    field("URL").value = "https://example.org/revised";
+    field("Domain").value = "example.org";
+    field("Tags · separate with spaces").value = "one one two";
+    field("Folder").value = "1";
+    for (const toggle of dialog.all.filter((el) => el.role === "switch")) toggle.checked = true;
+    await submit();
+    const note = index.notes.get(1);
+    assert.equal(note.title, "Revised card");
+    assert.equal(note.fields.Title, note.title);
+    assert.equal(note.body, "Revised notes");
+    assert.equal(note.fields.Notes, note.body);
+    assert.equal(note.fields.Maction, "Next step");
+    assert.equal(note.fields.Url, "https://example.org/revised");
+    assert.equal(note.fields.Domain, "example.org");
+    assert.deepEqual(note.tags, ["one", "two"]);
+    assert.ok(note.recurring && note.live);
+    assert.equal(index.tree.root.cards[0], note);
+    assert.equal(index.tree.byId.get(2).total, 1);
+    assert.equal(index.data.touches[0].title, "Same");
   } finally {
     globalThis.document = previous;
   }

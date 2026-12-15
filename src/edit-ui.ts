@@ -5,7 +5,6 @@ import {
   duration,
   editCard,
   editFolder,
-  ensureFolder,
   home,
   lock,
   planFolderDeletion,
@@ -25,7 +24,7 @@ import {
 import type { Actions } from "./actions.ts";
 import { cardLockouts } from "./contract.ts";
 import { itemRecurrence, modeFor } from "./parameters.ts";
-import { folderLabel, itemTitle } from "./tree.ts";
+import { folderLabel, folderName, hasItemTitle, itemNotes, usesFolderName } from "./tree.ts";
 import { element, node, timestamp } from "./ui.ts";
 
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
@@ -117,19 +116,15 @@ export function edit(
   const folder = selected ?? index.folders.get(index.tree.root.id)!;
   if (isFolder && folder.id === index.tree.root.id) return;
   const note = isFolder ? folder.metadata : existing;
-  const shownTitle = note
-    ? itemTitle(index, note)
-    : isFolder
-    ? folder.name.split("::").at(-1)!
-    : "";
-  const title = input(shownTitle);
+  const title = input(isFolder ? folderName(folder) : note?.title);
   title.required = true;
+  const itemTitle = isFolder && hasItemTitle(index, folder) ? input(note?.title) : undefined;
   if (capture) {
     title.autofocus = true;
     title.enterKeyHint = "done";
   }
   const maction = isFolder ? undefined : area(note?.fields.Maction ?? "", 2);
-  const notes = area(note?.body || note?.fields.Notes || "");
+  const notes = area(itemNotes(note));
   const url = input(note?.fields.Url);
   const domain = input(note?.fields.Domain);
   const tags = input(note?.tags.join(" "));
@@ -147,7 +142,17 @@ export function edit(
   ];
   if (recurring) metadata.push(recurring.control);
   if (live) metadata.push(live.control);
-  const controls: HTMLElement[] = [label("Title", title)];
+  const controls: HTMLElement[] = [label(isFolder ? "Folder name" : "Title", title)];
+  if (isFolder && usesFolderName(folder) && note?.title !== title.value) {
+    controls.push(
+      node(
+        "p",
+        "Previous title “" + note?.title + "” could not be applied. Choose a unique folder name.",
+        "notice",
+      ),
+    );
+  }
+  if (itemTitle) controls.push(label("Item title in Rate and tables", itemTitle));
   if (capture) {
     controls.push(
       label("Folder", destination),
@@ -167,7 +172,8 @@ export function edit(
     controls,
     () => {
       const data = {
-        title: note && title.value === shownTitle ? note.title : title.value,
+        title: title.value,
+        itemTitle: itemTitle?.value,
         maction: maction?.value,
         notes: notes.value,
         url: url.value,
@@ -190,8 +196,7 @@ export function edit(
           return editCard(next, undefined, { ...data, folder: next.data.folders.at(-1)!.id });
         }
         if (!isFolder) return editCard(index, existing?.id, data);
-        const ready = ensureFolder(index, folder);
-        return editFolder(ready, ready.folders.get(folder.id)!, data);
+        return editFolder(index, folder, data);
       }, fields);
     },
     "Save",

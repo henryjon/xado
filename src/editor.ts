@@ -3,6 +3,8 @@ import { indexLibrary } from "./storage.ts";
 import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
+import { newFolderPath, renameFolder } from "./folder-names.ts";
+import { folderName, hasItemTitle, itemNotes, usesFolderName } from "./tree.ts";
 import { qualifiedRule } from "./rules.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
@@ -84,7 +86,7 @@ function editNote<T extends Note>(note: T, edit: Edit): T {
   const title = edit.title.trim();
   const fields = { ...note.fields };
   if (title !== note.title) fields.Title = title;
-  if (edit.notes !== (note.body || note.fields.Notes || "")) fields.Notes = edit.notes;
+  if (edit.notes !== itemNotes(note)) fields.Notes = edit.notes;
   if (edit.domain !== undefined) fields.Domain = edit.domain.trim();
   if (edit.captureDate !== undefined) fields.CaptureDate = edit.captureDate;
   if (edit.url !== (note.fields.Url ?? "")) fields.Url = edit.url.trim();
@@ -127,27 +129,36 @@ export function setRecurring(index: Index, target: Note | Folder, recurring: boo
   return indexLibrary({ ...data, folders });
 }
 
-export function editFolder(index: Index, folder: Folder, edit: Edit) {
+export function editFolder(index: Index, folder: Folder, edit: Edit & { itemTitle?: string }) {
   if (folder.id === index.tree.root.id) throw new Error("Cannot edit the root.");
   if (!edit.title.trim()) throw new Error("Provide a title.");
-  const m = folder.metadata;
+  const current = index.folders.get(folder.id);
+  if (!current) throw new Error("Folder no longer exists.");
+  const ready = ensureFolder(index, current);
+  const data = renameFolder(ready, ready.folders.get(current.id)!, edit.title);
+  const m = data.folders.find((f) => f.id === folder.id)?.metadata;
   if (!m) throw new Error("No folder metadata.");
+  const title = usesFolderName(current)
+    ? edit.title.trim()
+    : hasItemTitle(index, current)
+    ? edit.itemTitle?.trim() ?? m.title
+    : m.title;
+  if (!title) throw new Error("Provide an item title.");
   const metadata = editNote(m, {
     ...edit,
-    recurring: modeFor(folder, "Priority") ? edit.recurring : m.recurring,
+    title,
+    recurring: modeFor(current, "Priority") ? edit.recurring : m.recurring,
   });
   return indexLibrary({
-    ...index.data,
-    folders: index.data.folders.map((d) => d.id === folder.id ? { ...d, metadata } : d),
+    ...data,
+    folders: data.folders.map((d) => d.id === folder.id ? { ...d, metadata } : d),
   });
 }
 export function addFolder(index: Index, parent: Folder, name: string) {
   name = name.trim();
-  const full = parent.name + "::" + name;
-  if (
-    !name || name.includes("::") ||
-    index.data.folders.some((d) => d.name.toLowerCase() === full.toLowerCase())
-  ) throw new Error("Choose a unique folder name.");
+  const current = index.folders.get(parent.id);
+  if (!current) throw new Error("Parent folder no longer exists.");
+  const full = newFolderPath(index, current, name);
   const id = newId(index);
   const note = fresh(index, id, id, name);
   const folder: Folder = {
@@ -320,7 +331,7 @@ export function duration(text: string) {
 export function ensureFolder(index: Index, folder: Folder) {
   if (folder.id === index.tree.root.id) throw new Error("Cannot edit the root.");
   if (folder.metadata) return index;
-  const note = fresh(index, newId(index), folder.id, folder.name.split("::").at(-1)!);
+  const note = fresh(index, newId(index), folder.id, folderName(folder));
   const metadata = { ...note, states: [] };
   return indexLibrary({
     ...index.data,
