@@ -8,6 +8,7 @@ import {
   writeLocal,
 } from "../dist/storage.js";
 import { activityPage, selectEvents } from "../dist/activity.js";
+import { deleteComparison, refit } from "../dist/actions.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { fixture } from "./fixture.js";
@@ -144,6 +145,9 @@ Deno.test("restore rejects standalone card and history files, invalid events and
       (f) => f.touches[0].score = null,
       (f) => f.info.scoreEntropy = -1,
       (f) => f.info.scoreEntropy = "4",
+      (f) => f.info.ratingLockoutWindowDays = -1,
+      (f) => f.info.ratingLockoutWindowDays = "7",
+      (f) => f.info.ratingLockoutWindowDays = null,
       (f) => f.info.comparisonHalfLifeDays = 0,
       (f) => f.info.comparisonHalfLifeDays = -5,
       (f) => f.info.comparisonHalfLifeDays = "50",
@@ -160,6 +164,78 @@ Deno.test("restore rejects standalone card and history files, invalid events and
     const file = exampleBackup();
     corrupt(file);
     assert.throws(() => readBackup(JSON.stringify(file)));
+  }
+});
+
+Deno.test("a failed comparison refit leaves the original library intact", async () => {
+  const data = exampleBackup();
+  data.info.settings = { rules: [], historical: [], presets: [], homes: [] };
+  const index = indexLibrary(data);
+  const before = structuredClone(index.data);
+  const worker = globalThis.Worker;
+  try {
+    globalThis.Worker = class {
+      constructor() {
+        throw new Error("Fit failed");
+      }
+    };
+    await assert.rejects(deleteComparison(index, data.comparisons[0].id), /Fit failed/);
+    assert.deepEqual(index.data, before);
+  } finally {
+    globalThis.Worker = worker;
+  }
+});
+
+Deno.test("deleting by comparison ID refits just that field, survives restart and syncs", async () => {
+  const data = exampleBackup();
+  data.info.settings = { rules: [], historical: [], presets: [], homes: [] };
+  data.info.ratingLockoutWindowDays = .5;
+  data.info.fields.Frog = {};
+  for (const folder of data.folders) folder.parameters.one.Frog = false;
+  for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
+  const base = await refit(indexLibrary(data), ["Priority", "Frog"]);
+  const [first, second, archived] = data.comparisons;
+  const sent = await deleteComparison(base, archived.id);
+  assert.equal(sent.data.info.models, base.data.info.models);
+  assert.equal(sent.data.states, base.data.states);
+  assert.deepEqual(sent.data.comparisons, [first, second]);
+  assert.equal(sent.data.info.models.Priority.count, 2);
+  const next = await deleteComparison(sent, second.id);
+  assert.equal(next.data.info.models.Priority.count, 1);
+  assert.equal(next.data.info.models.Frog, sent.data.info.models.Frog);
+  assert.equal(next.fits.get("Frog/1"), sent.fits.get("Frog/1"));
+  assert.notEqual(next.fits.get("Priority/1"), sent.fits.get("Priority/1"));
+  assert.equal(next.data.touches, base.data.touches);
+  assert.deepEqual(next.data.comparisons, [first]);
+  assert.deepEqual(base.data.comparisons, [first, second, archived]);
+  await assert.rejects(deleteComparison(next, second.id), /no longer exists/);
+  const secret = "1b".repeat(24);
+  using host = await server(secret);
+  const old = await syncOnce(
+    base,
+    { secret, revision: 0, pending: true, checked: 0 },
+    undefined,
+    host.fetch,
+  );
+  const previous = globalThis.indexedDB;
+  globalThis.indexedDB = database();
+  try {
+    const db = await openLibrary();
+    const before = await writeLocal(db, await loadLocal(db), base, old.link);
+    await writeLocal(db, before, next, { ...old.link, pending: true });
+    db.close();
+    const reopened = await loadLocal(await openLibrary());
+    assert.deepEqual(reopened.library.data, next.data);
+    await syncOnce(reopened.library, reopened.link, undefined, host.fetch);
+    const phone = await syncOnce(base, old.link, undefined, host.fetch);
+    assert.deepEqual(phone.library.data, next.data);
+    assert.equal(phone.library.data.info.ratingLockoutWindowDays, .5);
+    assert.deepEqual(selectEvents(phone.library, "#comparisons/45", "", true, "", ""), []);
+    const empty = await deleteComparison(phone.library, first.id);
+    assert.equal(empty.data.info.models.Priority.count, 0);
+    assert.equal(empty.comparisons.size, 0);
+  } finally {
+    globalThis.indexedDB = previous;
   }
 });
 

@@ -8,7 +8,7 @@ import {
 } from "../dist/storage.js";
 import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
 import { planFolderDeletion, setLive, setRecurring } from "../dist/editor.js";
-import { problem } from "../dist/competitions.js";
+import { cardTournament, problem, ratingPool } from "../dist/competitions.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
@@ -83,6 +83,38 @@ function set(index, id, changes) {
     one: { ...settings.one, ...changes.one },
   });
 }
+
+Deno.test("Rate applies direct and inherited lockouts to shared parameters and recursive tournaments", () => {
+  const day = 86400000, now = Date.now();
+  const data = folders().data;
+  data.info.lockouts = [
+    { kind: "folder", id: 2, until: now + 7 * day },
+    { kind: "folder", id: 3, until: now + 8 * day },
+    { kind: "note", id: 2, until: now + 3 * day },
+  ];
+  const index = indexLibrary(data);
+  const active = (i, field, at) =>
+    problem(i, field, undefined, at).players.filter((p) => p.tournament).map((p) => p.nid);
+  for (const field of Object.keys(data.info.fields)) {
+    assert.deepEqual(active(index, field, now - 1), []);
+  }
+  assert.deepEqual(active(index, "Priority", now), [1, 10]);
+  assert.deepEqual(active(index, "Frog", now), [10]);
+  assert.deepEqual(active(index, "Mint", now), [1]);
+  assert.deepEqual(active(index, "Capacity", now + day - 1), [1]);
+  const match = (id, at) =>
+    cardTournament(index, index.notes.get(id), "Mint", ratingPool(index, at));
+  assert.equal(match(2, now), undefined);
+  assert.equal(match(1, now).opponents, 0);
+  assert.equal(match(2, now + day).opponents, 1);
+  assert.deepEqual(active(index, "Priority", now + day), [1, 2, 10, 20]);
+  assert.deepEqual(active(index, "Capacity", now + day), [1, 2]);
+  const mixed = setLive(index, 1, true);
+  for (const field of Object.keys(data.info.fields)) {
+    assert.deepEqual(active(mixed, field, now), []);
+  }
+  assert.deepEqual(active(mixed, "Priority", now + day), [2, 10, 20]);
+});
 
 function card(index, id, field) {
   const note = index.notes.get(id);

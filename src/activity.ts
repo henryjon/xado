@@ -1,5 +1,8 @@
 import type { Index } from "./storage.ts";
+import { bar, button, deleteComparison } from "./actions.ts";
+import type { Actions } from "./actions.ts";
 import type { Comparison, Participant, Touch } from "./history.ts";
+import { ageLabel } from "./questions.ts";
 import { folderPath, itemTitle } from "./tree.ts";
 import { element, node, pair, raw, scoreLabel, timestamp } from "./ui.ts";
 
@@ -18,7 +21,11 @@ function involves(c: Comparison, nid?: number) {
 
 let observer: IntersectionObserver | undefined;
 
-export function prepareActivity(index: Index | null, route: string) {
+export function prepareActivity(
+  index: Index | null,
+  route: string,
+  saved?: { field: string; scope: string },
+) {
   observer?.disconnect();
   observer = undefined;
   const more = element<HTMLButtonElement>("more-history");
@@ -29,9 +36,11 @@ export function prepareActivity(index: Index | null, route: string) {
   element("history-filters").hidden = !page || page.touches;
   fields.replaceChildren();
   fields.value = "";
-  element<HTMLSelectElement>("history-scope").value = "";
+  element<HTMLSelectElement>("history-scope").value = saved?.scope ?? "";
   if (page && !page.touches && index) {
     const names = new Set<string>();
+    // Removing the final match should leave the filtered list empty.
+    if (saved?.field) names.add(saved.field);
     for (const c of index.data.comparisons) {
       if (involves(c, page.nid)) names.add(c.field);
     }
@@ -40,6 +49,7 @@ export function prepareActivity(index: Index | null, route: string) {
       option.value = field;
       fields.append(option);
     }
+    fields.value = saved?.field ?? "";
   }
 }
 
@@ -52,7 +62,7 @@ function eventTitle(index: Index, p: Participant | Touch) {
   return source ? itemTitle(index, source) : "Note " + p.nid;
 }
 
-function eventDetails(event: Event, index: Index) {
+function eventDetails(event: Event, index: Index, actions: Actions) {
   const fields = node("dl");
   function note(id: number) {
     const source = index.sources.get(id);
@@ -97,12 +107,32 @@ function eventDetails(event: Event, index: Index) {
   if ("originalRatings" in event && event.originalRatings) {
     panel.append(raw("Original ratings and titles", event.originalRatings));
   }
+  if (!("nid" in event)) {
+    const remove = button("Delete comparison", async () => {
+      const names = "“" + eventTitle(index, event.first) + "” and “" +
+        eventTitle(index, event.second) + "”";
+      if (
+        !confirm(
+          "Delete the " + event.field + " comparison between " + names + " from " +
+            itemTime.format(event.at) +
+            "?\n\nThis removes it from both items’ histories and synced devices.",
+        )
+      ) return;
+      remove.textContent = "Deleting…";
+      try {
+        await actions.save(index, () => deleteComparison(index, event.id));
+      } finally {
+        remove.textContent = "Delete comparison";
+      }
+    }, "action danger");
+    panel.append(bar(remove));
+  }
   return panel;
 }
 
 const itemTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });
 
-function eventRow(event: Event, index: Index, nid?: number) {
+function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
   const details = node("details", undefined, "event");
   const summary = node("summary");
   const line = node("span", undefined, "event-meta");
@@ -126,13 +156,19 @@ function eventRow(event: Event, index: Index, nid?: number) {
       const row = node("span", undefined, "contestant" + (won ? " higher" : ""));
       const title = node("span", eventTitle(index, participant));
       if (participant.nid === nid) title.append(node("span", "This item", "item-label"));
-      row.append(node("small", text), title);
+      row.append(
+        node("small", text),
+        title,
+        node("small", ageLabel(participant.days), "touch-age"),
+      );
       summary.append(row);
     }
   }
   details.append(summary);
   details.ontoggle = () => {
-    if (details.open && details.children.length === 1) details.append(eventDetails(event, index));
+    if (details.open && details.children.length === 1) {
+      details.append(eventDetails(event, index, actions));
+    }
   };
   return details;
 }
@@ -176,7 +212,14 @@ export function selectEvents(
   return events.sort((a, b) => (descending ? -1 : 1) * (a.at - b.at || a.id.localeCompare(b.id)));
 }
 
-export function renderActivity(index: Index, route: string, query: string, descending: boolean) {
+export function renderActivity(
+  index: Index,
+  route: string,
+  query: string,
+  descending: boolean,
+  actions: Actions,
+  initialRows = 0,
+) {
   const page = activityPage(route)!;
   const field = element<HTMLSelectElement>("history-field").value;
   const scope = element<HTMLSelectElement>("history-scope").value;
@@ -199,8 +242,8 @@ export function renderActivity(index: Index, route: string, query: string, desce
   observer?.disconnect();
   observer = undefined;
   function next() {
-    const batch = events.slice(shown, shown + 80);
-    rows.append(...batch.map((event) => eventRow(event, index, page.nid)));
+    const batch = events.slice(shown, Math.max(shown + 80, initialRows));
+    rows.append(...batch.map((event) => eventRow(event, index, actions, page.nid)));
     shown += batch.length;
     more.hidden = shown === events.length;
     if (more.hidden) observer?.disconnect();

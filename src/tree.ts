@@ -55,7 +55,6 @@ export interface FolderNode {
   children: FolderNode[];
   cards: Note[];
   total: number;
-  liveCount: number;
 }
 
 // Traverse the actual parent links, parent first, independently of any search
@@ -86,7 +85,6 @@ export function buildTree(library: { data: Library }) {
     children: [],
     cards: [],
     total: 0,
-    liveCount: 0,
   };
   const children = new Map<number | null, Folder[]>();
   for (const folder of folders) {
@@ -108,7 +106,6 @@ export function buildTree(library: { data: Library }) {
         children: [],
         cards: [],
         total: 0,
-        liveCount: 0,
       };
       parent.children.push(node);
       byId.set(folder.id, node);
@@ -121,14 +118,10 @@ export function buildTree(library: { data: Library }) {
   for (const note of notes) {
     const node = cardFolder(tree, note);
     node.cards.push(note);
-    if (note.live) node.liveCount++;
   }
   for (const folder of order.reverse()) {
     folder.total += folder.cards.length;
-    if (folder.parent) {
-      folder.parent.total += folder.total;
-      folder.parent.liveCount += folder.liveCount;
-    }
+    if (folder.parent) folder.parent.total += folder.total;
   }
   return tree;
 }

@@ -6,10 +6,13 @@ import {
   cardTournament,
   problem,
   rankTournaments,
+  ratingPool,
   ratingsPerRound,
+  ratingWindowMs,
   uncertaintyPower,
 } from "./competitions.ts";
 import type { RankedTournament, Result } from "./competitions.ts";
+import { cardLockouts, nextUnlockAt } from "./contract.ts";
 import { ageLabel } from "./questions.ts";
 import type { Question } from "./questions.ts";
 import { edit } from "./edit-ui.ts";
@@ -167,6 +170,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
   let saving = false;
   let generation = 0;
   let rankedIndex: Index | undefined;
+  let rankedUntil = Infinity;
   let totals = new Map<string, Result["summaries"]>();
   let failures: string[] = [];
 
@@ -182,11 +186,22 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       root.append(node("p", "Live cards sit out of Rate. Turn off Live on the card to rate it."));
       return;
     }
+    const now = Date.now();
+    const eligible = ratingPool(index, now);
+    if (!eligible.has(note.id)) {
+      const last = cardLockouts(index, note, now)[0];
+      root.append(node(
+        "p",
+        "Locked out. Available in Rate from " +
+          timestamp.format(last.until - ratingWindowMs(index)) + ".",
+      ));
+      return;
+    }
     const picker = panel("Choose a field");
     const size = ratingsPerRound(index);
     picker.append(node("p", size + (size === 1 ? " rating" : " ratings") + " per round", "sub"));
     for (const field of Object.keys(index.data.info.fields)) {
-      const match = cardTournament(index, note, field);
+      const match = cardTournament(index, note, field, eligible);
       const choice = button(field, () => {
         if (match?.opponents) return startRound(index, field, match.tournament.id);
       }, "match");
@@ -215,6 +230,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     const loaded = new Map<string, Result["summaries"]>();
     const problems: string[] = [];
     const now = Date.now();
+    const until = nextUnlockAt(index, now, ratingWindowMs(index));
     for (const field of Object.keys(index.data.info.fields)) {
       status.textContent = "Calculating tournament uncertainty · " + field + "…";
       try {
@@ -231,12 +247,13 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       if (token !== generation || current !== index) return;
     }
     rankedIndex = index;
+    rankedUntil = until;
     totals = loaded;
     failures = problems;
     render(index);
   }
   function showTournaments(index: Index) {
-    if (rankedIndex !== index) {
+    if (rankedIndex !== index || Date.now() >= rankedUntil) {
       void loadTournaments(index);
       return;
     }

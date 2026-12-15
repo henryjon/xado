@@ -656,6 +656,40 @@ Deno.test("Parameters saves a positive round length without changing other setti
   }
 });
 
+Deno.test("Parameters changes how early Rate resumes, including zero and partial days", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    let index = indexLibrary(fixture());
+    const root = new Element("section");
+    const show = () =>
+      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters");
+    const amount = () => root.all.find((el) => el.name === "ratingLockoutWindowDays");
+    const set = async (value) => {
+      amount().value = value;
+      amount().oninput();
+      const form = root.all.find((el) => el.tag === "form" && el.all.includes(amount()));
+      await form.onsubmit({ preventDefault() {} });
+    };
+    show();
+    assert.equal(amount().value, "7");
+    for (const invalid of ["", "-1", "Infinity"]) {
+      await set(invalid);
+      assert.equal(index.data.info.ratingLockoutWindowDays, undefined);
+      assert.ok(root.all.some((el) => el.role === "alert" && /before unlock/.test(el.textContent)));
+    }
+    for (const value of ["0", "1.5"]) {
+      await set(value);
+      show();
+      assert.equal(amount().value, value);
+      assert.equal(index.data.info.ratingLockoutWindowDays, Number(value));
+      assert.equal(index.data.info.models, undefined);
+    }
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Comparison half-life starts at 50 days, validates changes and refits every field before saving", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -861,6 +895,50 @@ Deno.test("Rate pauses after the configured number of answers and ignores skips"
       }
     }
   } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Rate refreshes cached rankings and both card pickers as a lockout enters the window", async () => {
+  const previous = globalThis.document, clock = Date.now, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  let now = clock();
+  Date.now = () => now;
+  try {
+    const data = fixture();
+    data.info.lockouts = [{ kind: "note", id: 2, until: now + 7 * 86400000 + 1 }];
+    const index = indexLibrary(data);
+    const page = (nid) => {
+      const root = new Element("section");
+      const render = competitionsView(root, {}, nid);
+      return {
+        update: (next = index) => render(next),
+        find: (text) => root.all.find((el) => el.textContent?.startsWith(text)),
+      };
+    };
+    const all = page(), first = page(1), second = page(2);
+    const refresh = async (text) => {
+      for (const p of [first, second, all]) p.update();
+      for (let i = 0; i < 250 && !all.find(text); i++) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      assert.ok(all.find(text));
+    };
+    await refresh("No tournament");
+    assert.ok(first.find("Priority").disabled);
+    assert.ok(second.find("Locked out. Available in Rate from") && !second.find("Choose a field"));
+    now++;
+    await refresh("Start highest");
+    assert.ok(first.find("Overall · 1 opponent") && second.find("Overall · 1 opponent"));
+    await second.find("Priority").onclick();
+    assert.ok(second.find("Draw"));
+    const changed = indexLibrary({ ...data, info: { ...data.info, ratingLockoutWindowDays: 0 } });
+    second.update(changed);
+    assert.ok(!second.find("Draw") && second.find("Locked out."));
+  } finally {
+    Date.now = clock;
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
   }
@@ -1326,6 +1404,76 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
   }
 });
 
+Deno.test("comparison lists show both question ages before expansion and confirm deletion by ID", async () => {
+  const previous = globalThis.document, confirm = globalThis.confirm;
+  const elements = new Map();
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, new Element("div"));
+      return elements.get(id);
+    },
+  };
+  try {
+    const data = fixture();
+    const base = indexLibrary(data);
+    const at = Date.now();
+    const record = (a, b, t) =>
+      answer(
+        base,
+        "Priority",
+        {
+          first: { nid: 1, days: a },
+          second: { nid: 2, days: b },
+        },
+        "draw",
+        t,
+      );
+    const older = { ...record(null, 0, at - 1), archived: true };
+    const current = record(.5, 3, at);
+    for (const page of ["#comparisons", "#comparisons/2"]) {
+      let index = indexLibrary({ ...data, comparisons: [older, current] });
+      const actions = {
+        save: async (old, apply) => {
+          assert.equal(old, index);
+          index = await apply();
+        },
+      };
+      renderActivity(index, page, "", true, actions);
+      const [recent, archived] = elements.get("rows").children;
+      const ages = (row) =>
+        row.children[0].all.filter((el) => el.className === "touch-age")
+          .map((el) => el.textContent);
+      assert.deepEqual(ages(recent), ["12 hours since touch", "3 days since touch"]);
+      assert.deepEqual(ages(archived), ["Constant", "Just touched"]);
+      for (const remaining of [[older], []]) {
+        const row = elements.get("rows").children[0];
+        assert.equal(row.children.length, 1);
+        row.open = true;
+        row.ontoggle();
+        const remove = row.all.find((el) => el.textContent === "Delete comparison");
+        const before = index;
+        globalThis.confirm = () => false;
+        await remove.onclick();
+        assert.equal(index, before);
+        globalThis.confirm = (question) => {
+          assert.match(question, /Priority comparison/);
+          return true;
+        };
+        await remove.onclick();
+        assert.equal(index.data.info.models.Priority.count, 0);
+        assert.deepEqual(index.data.comparisons, remaining);
+        assert.equal(index.data.touches, data.touches);
+        renderActivity(index, page, "", true, actions);
+        assert.equal(elements.get("rows").children.length, remaining.length);
+      }
+    }
+  } finally {
+    globalThis.document = previous;
+    globalThis.confirm = confirm;
+  }
+});
+
 Deno.test("Touch history shows Scores above and below one and leaves unscored events blank", () => {
   const previous = globalThis.document;
   const elements = new Map();
@@ -1362,6 +1510,7 @@ Deno.test("Touch history shows Scores above and below one and leaves unscored ev
       assert.ok(!old.all.some((el) => el.className === "card-score"));
       recent.open = true;
       recent.ontoggle();
+      assert.ok(!recent.all.some((el) => el.textContent === "Delete comparison"));
       assert.ok(recent.all.some((el) => el.textContent === "Score at touch"));
       assert.ok(recent.all.some((el) => el.tag === "dd" && el.children[0] === "2.5"));
     }

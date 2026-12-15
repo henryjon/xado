@@ -30,10 +30,12 @@ Choose **View touches** for that card’s touch times or **View comparisons** fo
 Tap **Data** on the home screen. Use **Data** above any of these views to return to the menu. The database icon in the header still opens **Data & sync** for backups and device sync.
 
 - **Tournament tables** shows each entry’s scores and the natural log of its overall sampling probability for each preset. Folder probabilities include all eligible descendants. Choose a tournament or export all tables to one CSV. If you just left Contract, the tables use its temporary filters and sort by the selected preset. **Reset table view** clears those choices. They also clear when the library changes or you restart xado.
-- **Comparisons** shows who rated higher or whether the pair drew. Filter by field or choose **Current model** or **Archived**. Tap a row for both note IDs, the original timestamp, the touch ages used at the time and any earlier rating details.
+- **Comparisons** shows the result and the touch age used for each participant. **Just touched** means zero days and **Constant** means the question used no touch age. Filter by field or choose **Current model** or **Archived**. Tap a row for the exact values in days, both note IDs, the original timestamp and any earlier rating details.
 - **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source, exact time and full-precision **Score at touch** when available.
 
 Both histories start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
+
+To delete one comparison, open it in **Data → Comparisons** or an item’s **View comparisons** list. Tap **Delete comparison** and confirm. This removes the result from both participants’ histories and syncs the deletion. For a current comparison, xado refits the affected field and saves both changes together. If the fit fails, the comparison stays in place. Archived comparisons have no effect on the model.
 
 ## Statistics
 
@@ -52,6 +54,7 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
 - **Parameters** lets you save each setting separately.
   - **Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
+  - **Rate locked cards → Days before unlock** defaults to **7**. Enter a nonnegative number, including a decimal. Use **0** to wait for the lockout to end.
   - **Comparison half-life** defaults to **50 days**. Enter any positive number of days, including a decimal. Tap **Save and refit** to recalculate all fields together. You can do this once with the default value to refresh ratings saved before this setting was added.
   - **Score** starts with a baseline entropy of **4 bits**. Enter any nonnegative number, including a decimal. Lower targets favour higher Priority cards. This setting leaves the draw presets unchanged.
 - **Appearance** lets you choose **Light** or **Dark**. Light is the default. Your selection saves immediately and syncs to your other devices.
@@ -89,9 +92,11 @@ Both draws compute card probabilities recursively. In both expectations, each ca
 
 Open **Rate** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
 
-To rate one card, open it and tap **Rate** beside **View comparisons**. Choose a field to start a round of the usual length. Every pair includes that card and an eligible opponent in its tournament. A shared field lists the folder that owns it. You can only rate fields the card owns and that have an opponent. If you run out of distinct questions, the session stops offering pairs. **End session** returns to the field picker and **Card** takes you back to the card.
+To rate one card, open it and tap **Rate**. Choose a field to start a round of the usual length. Every pair includes that card and an eligible opponent in its tournament. A shared field lists the folder that owns it. You can only rate fields the card owns and that have an opponent. If you run out of distinct questions, the session stops offering pairs. **End session** returns to the field picker and **Card** takes you back to the card.
 
-Live cards sit out every Rate tournament. A folder also sits out when all its cards, including those in subfolders, are Live. Previous comparisons still inform the model. Turning Live off or touching a card on its page makes it eligible again.
+Live cards sit out every Rate tournament. Locked cards return to Rate when their last applicable lockout has seven days or less remaining by default. This includes lockouts on parent folders. Change the window in **Settings → Parameters**. Contract draws and the Score baseline always wait for all lockouts to expire.
+
+A folder sits out when all its cards, including those in subfolders, are Live or outside the rating window. Previous comparisons still inform the model.
 
 Every fit weights each unarchived comparison by `2^(-age in days / half-life in days)` using the time since you answered. With the default half-life, a new result has full weight, a 50-day-old result has half weight and a 100-day-old result has quarter weight. This affects both ratings and uncertainty. The touch ages shown for recurring cards still describe how long it has been since each card was touched in the question. Saved ratings stay in place between fits.
 

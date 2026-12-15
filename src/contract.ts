@@ -42,6 +42,22 @@ export function activeLockouts(index: Index, now = Date.now()) {
   return (index.data.info.lockouts ?? []).filter((entry) => entry.until > now);
 }
 
+export function nextUnlockAt(index: Index, now: number, earlyBy = 0) {
+  let next = Infinity;
+  for (const { until } of index.data.info.lockouts ?? []) {
+    const at = until - earlyBy;
+    if (at > now && at < next) next = at;
+  }
+  return next;
+}
+
+export function lockoutScopes(index: Index, now: number) {
+  const lockedFolders = new Set<number>(), lockedCards = new Set<number>();
+  const locked = activeLockouts(index, now);
+  for (const l of locked) (l.kind === "note" ? lockedCards : lockedFolders).add(l.id);
+  return { lockedFolders, lockedCards, locked };
+}
+
 export function cardLockouts(index: Index, note: Note, now = Date.now()) {
   const folders = new Set<number>();
   for (let f: FolderNode | null = cardFolder(index.tree, note); f; f = f.parent) folders.add(f.id);
@@ -56,9 +72,6 @@ export function prepare(index: Index, now = Date.now()) {
   const items = new Map<number, Item>();
   const folders = new Map<number, Item>();
   const rootBranches = new Map<number, Item>();
-  const lockedFolders = new Set<number>(), lockedCards = new Set<number>();
-  const locked = activeLockouts(index, now);
-  for (const l of locked) (l.kind === "note" ? lockedCards : lockedFolders).add(l.id);
   function add(folder: Folder, note: Note, isFolder = false) {
     const values: Record<string, number> = {};
     for (const field of fields) {
@@ -82,7 +95,7 @@ export function prepare(index: Index, now = Date.now()) {
     }
     for (const note of node.cards) add(folder, note);
   }
-  return { index, items, folders, rootBranches, rules, lockedFolders, lockedCards, locked, now };
+  return { index, items, folders, rootBranches, rules, ...lockoutScopes(index, now), now };
 }
 export type Selection = ReturnType<typeof prepare>;
 

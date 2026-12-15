@@ -24,7 +24,8 @@ import { cardActions, cardViews, edit, historyButtons, newFolder } from "./edit-
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
-import { activeLockouts, cardScore } from "./contract.ts";
+import { cardScore, nextUnlockAt } from "./contract.ts";
+import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { statisticsPage } from "./statistics.ts";
 
@@ -49,6 +50,7 @@ const positions = new Map<string, {
   query: string;
   descending: boolean;
   expanded: boolean;
+  activity?: { field: string; scope: string; shown: number };
 }>();
 
 function icon(kind: "folder" | "tournament" | "cards") {
@@ -70,12 +72,12 @@ function rowName(index: Index, name: string, note?: Note) {
   return markTitle(label, index, note);
 }
 
-function renderList() {
+function renderList(initialRows?: number) {
   const library = local?.library;
   if (!library) return;
   const query = search.value.trim().toLocaleLowerCase();
   if (activityPage(renderedList)) {
-    renderActivity(library, renderedList, query, descending);
+    renderActivity(library, renderedList, query, descending, actions, initialRows);
     return;
   }
   const matches = (name: string) => name.toLocaleLowerCase().includes(query);
@@ -317,14 +319,13 @@ function renderCard(note: Note, index: Index) {
 
 // Expiry changes eligibility even offline, without a write or a sync.
 let unlockTimer: number | undefined;
-function refreshOnUnlock(index: Index, update: () => void) {
+function refreshOnUnlock(index: Index, update: () => void, earlyBy = 0) {
   const now = Date.now();
-  const locks = activeLockouts(index, now);
-  if (locks.length) {
-    const next = Math.min(...locks.map((l) => l.until));
+  const next = nextUnlockAt(index, now, earlyBy);
+  if (Number.isFinite(next)) {
     // Browser timers have a signed 32-bit delay, shorter than a month.
     unlockTimer = setTimeout(
-      () => refreshOnUnlock(index, update),
+      () => refreshOnUnlock(index, update, earlyBy),
       Math.min(next - now, 2147483647),
     );
   }
@@ -453,6 +454,13 @@ function rememberList(row?: string) {
     query: search.value,
     descending,
     expanded: element<HTMLDetailsElement>("folder-details")?.open ?? false,
+    activity: activityPage(renderedList)
+      ? {
+        field: element<HTMLSelectElement>("history-field").value,
+        scope: element<HTMLSelectElement>("history-scope").value,
+        shown: rows.childElementCount,
+      }
+      : undefined,
   });
 }
 
@@ -601,8 +609,13 @@ function navigate() {
         if (!work.contains(document.activeElement)) showWorkspace(route, library);
       };
     }
-    if (route === "#contract") refreshOnUnlock(library, () => showWorkspace(route, library));
-    else showWorkspace(route, library);
+    if (rate || route === "#contract") {
+      refreshOnUnlock(
+        library,
+        () => showWorkspace(route, library),
+        rate ? ratingWindowMs(library) : 0,
+      );
+    } else showWorkspace(route, library);
     scrollTo(0, 0);
     return;
   }
@@ -635,7 +648,7 @@ function navigate() {
       (currentFolder ? currentFolder.name || "Tree" : "Browse");
     if (activity?.nid && !item) element("list-title").textContent += " · Note " + activity.nid;
     if (currentFolder?.parent) markTitle(element("list-title"), library, folder?.metadata);
-    prepareActivity(library, route);
+    prepareActivity(library, route, saved?.activity);
     element("heading").dataset.tournament = String(
       !!currentFolder?.parent && startsPriorityTournament(library, currentFolder.id),
     );
@@ -659,7 +672,7 @@ function navigate() {
       library,
       saved?.expanded ?? false,
     );
-    renderList();
+    renderList(saved?.activity?.shown);
   }
   scrollTo(0, saved?.y ?? 0);
   const focus = saved?.row && document.getElementById(saved.row);
@@ -679,15 +692,16 @@ for (
 ) {
   element(route.slice(1)).onclick = () => openPage(route);
 }
-element("history-field").onchange = renderList;
-element("history-scope").onchange = renderList;
+element("history-field").onchange = () => renderList();
+element("history-scope").onchange = () => renderList();
 rows.onclick = (event) => {
   const button = (event.target as HTMLElement).closest("button");
   if (!button) return;
   const { folder, nid } = button.dataset;
+  if (!folder && !nid) return;
   openPage(folder ? "#tree/" + folder : "#card/" + nid, button.id);
 };
-search.oninput = renderList;
+search.oninput = () => renderList();
 element("sort").onclick = () => {
   descending = !descending;
   renderList();

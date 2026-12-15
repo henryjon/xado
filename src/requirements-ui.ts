@@ -1,6 +1,10 @@
 import { indexLibrary } from "./storage.ts";
 import type { Index } from "./storage.ts";
-import { comparisonHalfLifeDays, ratingsPerRound } from "./competitions.ts";
+import {
+  comparisonHalfLifeDays,
+  ratingLockoutWindowDays,
+  ratingsPerRound,
+} from "./competitions.ts";
 import { baselineEntropy } from "./contract.ts";
 import { home } from "./editor.ts";
 import { explain, matches, qualifiedRule, relativeRule } from "./rules.ts";
@@ -188,6 +192,13 @@ const parameters = {
     read: ratingsPerRound,
     description: "Rate pauses after this many answers. Draws count. Skipped pairs don’t.",
   },
+  ratingLockoutWindowDays: {
+    title: "Rate locked cards",
+    label: "Days before unlock",
+    read: ratingLockoutWindowDays,
+    description:
+      "Cards can return to Rate this many days before their last lockout ends. Set 0 to wait until they unlock. Contract and Score always wait for expiry.",
+  },
   comparisonHalfLifeDays: {
     title: "Comparison half-life",
     label: "Half-life in days",
@@ -308,6 +319,7 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
     root.replaceChildren(
       node("h1", "Parameters"),
       parameterPanel(index, actions, "ratingsPerRound"),
+      parameterPanel(index, actions, "ratingLockoutWindowDays"),
       parameterPanel(index, actions, "comparisonHalfLifeDays"),
       parameterPanel(index, actions, "scoreEntropy"),
     );

@@ -501,7 +501,8 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .event-label { color: var(--action-text); }
 .archived { color: var(--archive); background: var(--archive-bg); padding: .1rem .4rem; border-radius: .38rem; }
 .event-title, .higher { font-weight: 600; }
-.contestant { display: grid; gap: .55rem; grid-template-columns: 3.65rem minmax(0,1fr); }
+.contestant { display: grid; gap: .15rem .55rem; grid-template-columns: 3.65rem minmax(0,1fr) auto; }
+.contestant > span { overflow-wrap: anywhere; }
 .contestant small { color: var(--muted); font-size: .8rem; padding-top: .12rem; }
 .item-label {
   display: inline-block; margin-inline-start: .4rem; padding: .08rem .38rem;
@@ -514,6 +515,8 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .tiles img { width: clamp(3rem, 14vw, 4rem); }
   .decay-switches { grid-template-columns: 1fr; margin-top: .3rem; }
   .event > summary { padding: .9rem; }
+  .contestant { grid-template-columns: 3.65rem minmax(0,1fr); }
+  .contestant .touch-age { grid-column: 2; }
   .event-meta { column-gap: .38rem; }
   .event-meta time, .event-label, .archived { font-size: .75rem; }
   .event-details { margin: 0 .8rem .8rem; padding-inline: .65rem; }

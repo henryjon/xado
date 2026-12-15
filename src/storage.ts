@@ -80,6 +80,7 @@ export interface Library extends HistoryData {
     >;
     settings?: Settings;
     ratingsPerRound?: number;
+    ratingLockoutWindowDays?: number;
     comparisonHalfLifeDays?: number;
     scoreEntropy?: number;
     theme?: "light" | "dark";
@@ -150,11 +151,18 @@ function validate(data: Library) {
   check(names.length > 0);
   if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
   check(data.info.theme === undefined || data.info.theme === "light" || data.info.theme === "dark");
-  const { ratingsPerRound, comparisonHalfLifeDays, scoreEntropy } = data.info;
+  const { ratingsPerRound, ratingLockoutWindowDays, comparisonHalfLifeDays, scoreEntropy } =
+    data.info;
   if (
     ratingsPerRound !== undefined && (!Number.isSafeInteger(ratingsPerRound) || ratingsPerRound < 1)
   ) {
     throw new Error("Ratings per round must be a whole number of at least 1.");
+  }
+  if (
+    ratingLockoutWindowDays !== undefined &&
+    (!Number.isFinite(ratingLockoutWindowDays) || ratingLockoutWindowDays < 0)
+  ) {
+    throw new Error("Days before unlock must be zero or a positive number.");
   }
   if (
     comparisonHalfLifeDays !== undefined &&

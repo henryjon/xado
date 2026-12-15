@@ -1,4 +1,5 @@
 import type { Index } from "./storage.ts";
+import { indexLibrary } from "./storage.ts";
 import type { Request, Result } from "./competitions.ts";
 import { applyFit, problem } from "./competitions.ts";
 import { element, node } from "./ui.ts";
@@ -35,6 +36,17 @@ export async function refit(index: Index, fields: string[]) {
     index = applyFit(index, result);
   }
   return index;
+}
+
+// Build the replacement library before save commits it. A failed model fit
+// must leave both the old comparison and its fitted parameters in place.
+export async function deleteComparison(index: Index, id: string) {
+  const entry = index.comparisons.get(id);
+  if (!entry) throw new Error("This comparison no longer exists.");
+  const comparisons = index.data.comparisons.filter((c) => c.id !== id);
+  const next = indexLibrary({ ...index.data, comparisons });
+  if (entry.archived || !Object.hasOwn(index.data.info.fields, entry.field)) return next;
+  return await refit(next, [entry.field]);
 }
 
 export function message(error: unknown) {

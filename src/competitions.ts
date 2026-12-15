@@ -3,9 +3,11 @@ import { indexLibrary } from "./storage.ts";
 import type { Comparison } from "./history.ts";
 import type { Answer, Player, Problem, TournamentVariance } from "./model.ts";
 import type { Question } from "./questions.ts";
+import { lockoutScopes } from "./contract.ts";
 import { home } from "./editor.ts";
 import { resolveParameter } from "./parameters.ts";
 import { itemTitle } from "./tree.ts";
+import type { FolderNode } from "./tree.ts";
 
 export function ratingsPerRound(index: Index) {
   return index.data.info.ratingsPerRound ?? 5;
@@ -15,32 +17,68 @@ export function comparisonHalfLifeDays(index: Index) {
   return index.data.info.comparisonHalfLifeDays ?? 50;
 }
 
+export function ratingLockoutWindowDays(index: Index) {
+  return index.data.info.ratingLockoutWindowDays ?? 7;
+}
+
+export function ratingWindowMs(index: Index) {
+  return Math.round(ratingLockoutWindowDays(index) * 86400000);
+}
+
+// Only Rate looks ahead. Every applicable lockout must have ended by the
+// cutoff. A shared parameter stays eligible while any descendant can be rated.
+export function ratingPool(index: Index, now = Date.now()) {
+  const { lockedFolders, lockedCards } = lockoutScopes(index, now + ratingWindowMs(index));
+  const eligible = new Set<number>();
+  function visit(node: FolderNode): boolean {
+    if (lockedFolders.has(node.id)) return false;
+    let hasCard = false;
+    for (const note of node.cards) {
+      if (note.live || lockedCards.has(note.id)) continue;
+      eligible.add(note.id);
+      hasCard = true;
+    }
+    for (const child of node.children) {
+      if (visit(child)) hasCard = true;
+    }
+    const metadata = index.folders.get(node.id)?.metadata;
+    if (metadata && (hasCard || !node.total)) eligible.add(metadata.id);
+    return hasCard;
+  }
+  visit(index.tree.root);
+  return eligible;
+}
+
 // Use the same current membership for the card field picker and model fitting.
 // Historical participants stay in the model but cannot be offered as opponents.
-function* participants(index: Index, field: string) {
+function* participants(index: Index, field: string, eligible: Set<number>) {
   const layout = index.layouts.get(field)!;
   for (const note of index.data.notes) {
-    if (note.live) continue;
+    if (!eligible.has(note.id)) continue;
     const folder = home(index, note);
     const tournament = layout.tournamentForCards.get(folder.id);
     if (tournament !== undefined) yield { nid: note.id, folder, tournament };
   }
   for (const [id, tournament] of layout.tournamentForFolder) {
-    // A shared entry is still needed if even one descendant is not Live.
-    const node = index.tree.byId.get(id)!;
-    if (node.total && node.liveCount === node.total) continue;
     const folder = index.folders.get(id)!;
-    if (folder.metadata) yield { nid: folder.metadata.id, folder, tournament };
+    if (folder.metadata && eligible.has(folder.metadata.id)) {
+      yield { nid: folder.metadata.id, folder, tournament };
+    }
   }
 }
 
-export function cardTournament(index: Index, note: Note, field: string) {
-  if (note.live || !index.layouts.has(field)) return;
+export function cardTournament(
+  index: Index,
+  note: Note,
+  field: string,
+  eligible = ratingPool(index),
+) {
+  if (!eligible.has(note.id) || !index.layouts.has(field)) return;
   const { owner, tournament: id } = resolveParameter(index, home(index, note), field, note);
   if (owner) return { owner };
   if (id === undefined) return;
   let opponents = 0;
-  for (const player of participants(index, field)) {
+  for (const player of participants(index, field, eligible)) {
     if (player.tournament === id && player.nid !== note.id) opponents++;
   }
   return { tournament: index.folders.get(id)!, opponents };
@@ -72,7 +110,9 @@ export function problem(
       initial: [state.baseline_mean, ...state.decay_weights_mean ?? []],
     });
   }
-  for (const { nid, folder, tournament: id } of participants(index, field)) {
+  for (
+    const { nid, folder, tournament: id } of participants(index, field, ratingPool(index, now))
+  ) {
     const r = resolveParameter(index, folder, field, index.notes.get(nid));
     const tournament = index.folders.get(id)?.name ?? info.root;
     players.set(nid, {
@@ -89,7 +129,9 @@ export function problem(
     if (c.archived || c.field !== field) continue;
     for (const side of [c.first, c.second]) {
       if (!players.has(side.nid)) {
-        if (time && !info.settings) {
+        // A temporarily ineligible item may have history before its first
+        // saved fit. Only missing sources need external participant details.
+        if (time && !info.settings && !index.sources.has(side.nid)) {
           throw new Error(
             "Sync or restore a full backup with your settings to recover historical Priority participants.",
           );
