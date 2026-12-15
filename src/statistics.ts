@@ -6,6 +6,29 @@ const hour = 3600000;
 const windowMs = 48 * hour;
 type Point = { at: number; score: number };
 
+// Least squares on calendar-day indices. Centre x to fit a free intercept
+// and scale the totals so even very large saved Scores can be summed safely.
+function dailyTrend(days: Point[]) {
+  const middle = (days.length - 1) / 2;
+  const scale = Math.max(...days.map((day) => day.score)) || 1;
+  let sum = 0, xy = 0, xx = 0;
+  days.forEach(({ score }, i) => {
+    const x = i - middle, y = score / scale;
+    sum += y;
+    xy += x * y;
+    xx += x * x;
+  });
+  const mean = sum / days.length, slope = xy / xx;
+  // Avoid a spurious negative axis tick when a fitted endpoint is zero.
+  const units = (v: number) =>
+    Math.abs(v) < Number.EPSILON * days.length ? 0 : Math.min(Number.MAX_VALUE, v * scale);
+  return {
+    intercept: units(mean - slope * middle),
+    slope: units(slope),
+    last: units(mean + slope * middle),
+  };
+}
+
 export function scoreHistory(touches: Touch[], now: number) {
   // Calendar days follow local midnights, including short and long days at DST.
   const today = new Date(now);
@@ -28,7 +51,7 @@ export function scoreHistory(touches: Touch[], now: number) {
     total = Math.min(Number.MAX_VALUE, total + point.score);
     point.score = total;
   }
-  return { days, recent, start };
+  return { days, trend: dailyTrend(days), recent, start };
 }
 
 const dayLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
@@ -54,10 +77,16 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
   const title = daily ? "Daily Score" : "Cumulative Score";
   const period = daily ? "Last 30 days" : "Last 48 hours";
   const total = daily ? days.reduce((sum, day) => sum + day.score, 0) : recent.at(-1)?.score ?? 0;
-  const peak = daily ? Math.max(...days.map((day) => day.score)) : total;
+  const fit = daily && total ? data.trend : undefined;
+  const peak = daily
+    ? Math.max(...days.map((day) => day.score), fit?.intercept ?? 0, fit?.last ?? 0)
+    : total;
   const unit = 10 ** Math.floor(Math.log10(peak / 4)) || 1;
   const step = ([1, 2, 2.5, 5, 10].find((n) => 4 * n * unit >= peak) ?? 10) * unit;
   const ceiling = Math.min(Number.MAX_VALUE, 4 * step);
+  const minimum = fit ? Math.min(0, fit.intercept, fit.last) : 0;
+  const below = Math.ceil(-minimum / ceiling * 4);
+  const zero = 160 * (4 / (4 + below));
   const panel = node("section", undefined, "paper score-chart " + (daily ? "daily" : "intraday"));
   const heading = node("div", undefined, "chart-heading");
   const name = node("div"), sum = node("div");
@@ -73,20 +102,31 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
     preserveAspectRatio: "none",
     "aria-hidden": "true",
   });
-  const y = (score: number) => 160 * (1 - score / ceiling);
-  for (let i = 4; i >= 0; i--) {
-    scale.append(node("span", valueLabel(ceiling * (i / 4))));
-    graph.append(svg("line", { x1: 0, x2: 600, y1: 160 - i * 40, y2: 160 - i * 40 }));
+  const y = (score: number) => zero * (1 - score / ceiling);
+  for (let i = 4; i >= -below; i--) {
+    const tick = ceiling * (i / 4);
+    scale.append(node("span", valueLabel(tick)));
+    graph.append(svg("line", { x1: 0, x2: 600, y1: y(tick), y2: y(tick) }));
   }
   const bars: SVGRectElement[] = [];
   const x = (at: number) => (at - start) / windowMs * 600;
+  const dayX = (i: number) => i * 20 + 10;
   if (daily) {
     days.forEach((day, i) => {
       const top = y(day.score);
-      const bar = svg("rect", { x: 20 * i + 3, y: top, width: 14, height: 160 - top, rx: 2 });
+      const bar = svg("rect", { x: dayX(i) - 7, y: top, width: 14, height: zero - top, rx: 2 });
       graph.append(bar);
       bars.push(bar);
     });
+    if (fit) {
+      graph.append(svg("line", {
+        class: "chart-trend",
+        x1: dayX(0),
+        y1: y(fit.intercept),
+        x2: dayX(days.length - 1),
+        y2: y(fit.last),
+      }));
+    }
     for (const i of [0, 10, 20, 29]) {
       axis.append(node("span", i === 29 ? "Today" : dayLabel.format(days[i].at)));
     }
@@ -118,7 +158,7 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
     selected = Math.max(0, Math.min(end, index));
     const at = daily ? days[selected].at : start + selected * 60000;
     const score = daily ? days[selected].score : recent.findLast((p) => p.at <= at)?.score ?? 0;
-    const position = daily ? selected * 20 + 10 : x(at);
+    const position = daily ? dayX(selected) : x(at);
     cursor.setAttribute("x1", String(position));
     cursor.setAttribute("x2", String(position));
     bars.forEach((bar, i) => bar.setAttribute("opacity", i === selected ? "1" : ".62"));
@@ -146,7 +186,18 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
   };
   show(end);
   plot.append(scale, graph, axis);
-  panel.append(heading, plot, readout);
+  panel.append(heading, plot);
+  if (fit) {
+    const legend = node("div", undefined, "trend-legend");
+    const sign = fit.slope < 0 ? " − " : " + ";
+    const equation = valueLabel(fit.intercept) + sign + valueLabel(Math.abs(fit.slope)) + " × day";
+    legend.append(
+      node("strong", "Best fit = " + equation),
+      node("span", "Day 0 = " + dayLabel.format(days[0].at)),
+    );
+    panel.append(legend);
+  }
+  panel.append(readout);
   if (!total) panel.append(node("p", "No scored touches in this period.", "sub"));
   return panel;
 }

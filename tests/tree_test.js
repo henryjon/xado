@@ -6,7 +6,7 @@ import { prepare } from "../dist/contract.js";
 import { qualifiedRule, relativeRule } from "../dist/rules.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
-Deno.test("Browse lists immediate children, empty folders and direct cards exactly once", () => {
+Deno.test("Tree lists immediate children, empty folders and direct cards exactly once", () => {
   const data = fixture();
   data.folders.push(
     fixtureFolder(3, 2, "xado::Child::Nested"),

@@ -5,8 +5,8 @@ All home screen actions work offline after installation. Changes save on this de
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Contract** draws tasks from your Priority tournaments.
 - **Rate** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
-- **Browse** opens directly onto your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Browse** or **Home**.
-  - Tap **All cards** at the top right of Browse or any folder to see every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order. Tap the folder name above the list to return to it.
+- **Tree** opens your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
+- **Browse** lists every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order.
 - **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
 - **Statistics** plots daily Score totals and the running total for the last 48 hours.
 - **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
@@ -39,7 +39,7 @@ Both histories start with the newest event. Tap **Date** to reverse the order. S
 
 Open **Statistics** from Home. Tap or drag on a chart to inspect a value. With a keyboard, focus a chart and use the arrow keys to move by a day or an hour. **Home** and **End** jump to the beginning and end.
 
-- **Daily Score** adds the Scores recorded on each of the last 30 local calendar days, including today. Days with no scored touches have a total of zero.
+- **Daily Score** adds the Scores recorded on each of the last 30 local calendar days, including today. Days with no scored touches have a total of zero. The straight line is a least-squares fit to all 30 daily totals, including today’s total so far. The equation uses the first date as day 0. The intercept is the fitted Score on that date and the slope is the estimated change in Score per day.
 - **Cumulative Score** starts 48 hours ago and steps up at each scored touch through the present. The total continues across midnight.
 
 Both graphs use saved touch times and Scores, including backdated touches and history from deleted cards. Earlier touches without a Score are skipped. The charts work offline.
@@ -98,7 +98,7 @@ Open **Tournament tables and model fits** and select a field for ranks, means an
 
 ## Card and folder editing
 
-Use **New card** in **Browse** or **All cards**. Choose **No folder** to put a card directly in Browse. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live or destination folder. **Touch now** logs a touch directly.
+Use **New card** in **Tree** or **Browse**. Choose **No folder** to put a card at the top level of Tree. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live or destination folder. **Touch now** logs a touch directly.
 
 An amber dot beside a title marks a **Live** card. A card can show both the dot and the green **∞** for **Recurring**. The **Live** switch syncs with the library. In a requirement, enter `live` under **Any tag** to match cards with the switch on.
 
@@ -118,7 +118,7 @@ python3 -B tools/install_capture.py
 
 The installer reads only the two active logs and their private progress file, `my_data/capture_state.json`. Keep that file with your logs. A fresh setup starts at the end of the existing logs. Reinstalling keeps the checkpoint and any unsent links. The installer leaves your Emacs configuration alone.
 
-Once Cloudflare finishes deploying, reopen the installed xado app online on both devices. Capture a link and leave either app open. Check **Browse → link → inbox** for ordinary pages or **Browse → link → video → inbox** for YouTube and youtu.be links. The app creates missing folders. Open the card to check its title, URL, notes, domain and CaptureDate.
+Once Cloudflare finishes deploying, reopen the installed xado app online on both devices. Capture a link and leave either app open. Check **Tree → link → inbox** for ordinary pages or **Tree → link → video → inbox** for YouTube and youtu.be links. The app creates missing folders. Open the card to check its title, URL, notes, domain and CaptureDate.
 
 ### Timing and troubleshooting
 
@@ -141,7 +141,7 @@ This leaves the logs, Emacs configuration, cards and progress intact.
 
 ## Deleting items
 
-To delete a folder, open it in **Browse** and choose **Edit folder → Delete folder**. Check the folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows.
+To delete a folder, open it in **Tree** and choose **Edit folder → Delete folder**. Check the folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows.
 
 Choose **Delete card** directly on the card page or inside **Edit card**. Deleting a card or folder keeps past touches and comparisons for history and model fitting. The confirmation lists any affected Contract presets and requirements. Replace missing references in **Settings → Contract presets** and review folder paths in **Settings → Requirements**.
 
@@ -159,19 +159,19 @@ The green **∞** follows the item’s own **Recurring** switch, unless **All re
 
 A **Uniform** folder shares its Priority score with its contents. Each card and subfolder keeps its own recurrence. For example, a recurring link inbox can contain one-off links. The folder’s touch history determines its shared score. Touching a link records a touch on that link alone.
 
-Use the **Recurring** switch in card details or beside the folder title in **Browse**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
+Use the **Recurring** switch in card details or beside the folder title in **Tree**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
 
 The switch shows the individual preference. If **All recurring** is active for the tournament, everyone in it stays recurring until that option is turned off. You can still change each participant’s saved preference. A folder’s own **Recurring** switch applies to its entry in the parent tournament. **All recurring** controls the participants inside the folder.
 
 ## Folder metadata
 
-Open a folder in **Browse** to see its title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings. The app keeps the original path keys in backups and synced records so existing rules, history and fitted scores continue to work.
+Open a folder in **Tree** to see its title, notes, tags and continuous scores above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings. The app keeps the original path keys in backups and synced records so existing rules, history and fitted scores continue to work.
 
 Folder metadata has its own Note ID so inherited scores stay linked to the right history. Backups retain scheduling details and reviews.
 
 ### Folder parameters
 
-Open a subfolder in **Browse**. Turn on **One Frog**, **One Capacity** or **One Mint** to show that score in the folder summary and **All folder details**. All cards below it share the score. Each switch is independent. **Uniform** and **Recursive** give the folder a Priority score in its parent tournament.
+Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mint** to show that score in the folder summary and **All folder details**. All cards below it share the score. Each switch is independent. **Uniform** and **Recursive** give the folder a Priority score in its parent tournament.
 
 | Branch | How Priority works |
 | --- | --- |
@@ -212,7 +212,7 @@ Use the installed apps for [xado.hjgiles001.workers.dev](https://xado.hjgiles001
 
    Paste it into **Private sync** and click **Enable sync**. Wait for **Last synced**. This sends the first encrypted copy to your Cloudflare Worker.
 3. **iPhone.** Open xado from the Home Screen while online and tap **Browse → Sync from another device**. On the Mac click **Copy sync key**. Immediately paste into the iPhone key field using [Apple Universal Clipboard](https://support.apple.com/en-us/102430) and tap **Enable sync**. If clipboard sharing is unavailable, transfer the key privately to your own phone, for example by AirDrop. A phone that already has cards can use the database icon instead.
-4. **Verify.** Compare the card, touch and comparison counts on both devices. Tap **Done** and open a familiar card in **Browse → All cards**. Wait for **Ready offline**. Quit xado, turn off all network connections including Wi-Fi, restart the device and open xado from its icon. Check the same card and its details. Reconnect and tap **Sync now** to check the timestamp.
+4. **Verify.** Compare the card, touch and comparison counts on both devices. Tap **Done** and open a familiar card in **Browse**. Wait for **Ready offline**. Quit xado, turn off all network connections including Wi-Fi, restart the device and open xado from its icon. Check the same card and its details. Reconnect and tap **Sync now** to check the timestamp.
 
 Keep the key file private and save a recovery copy in a password manager. Anyone with this key can read and replace the synced library. Paste it only in your own trusted xado app. A connected device remembers the key in IndexedDB and can copy it again. The app cannot recover a lost key from the server.
 
@@ -258,7 +258,7 @@ Check the card, touch and comparison counts before confirming. Restoring replace
 
 ## Task identity
 
-The Note ID identifies each task in All cards, Browse, Contract, Rate, Requirements and history. Each task keeps its scheduling data and reviews together. A card with multiple templates appears once and retains every schedule. The first schedule determines the active folder.
+The Note ID identifies each task in Tree, Browse, Contract, Rate, Requirements and history. Each task keeps its scheduling data and reviews together. A card with multiple templates appears once and retains every schedule. The first schedule determines the active folder.
 
 ## Sync design
 

@@ -11,7 +11,7 @@ import { folderParameters, parameterValues } from "../dist/parameters-ui.js";
 import { detailFields, markTitle, webLink } from "../dist/ui.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
-Deno.test("Home links to Browse, Data and Settings with All cards in the navigation bar", async () => {
+Deno.test("Home links directly to Tree and Browse with separate folder and card icons", async () => {
   const html = await Deno.readTextFile("dist/index.html");
   const buttons = (name) => {
     const nav = html.split('aria-label="' + name + '"')[1].split("</nav>")[0];
@@ -19,6 +19,7 @@ Deno.test("Home links to Browse, Data and Settings with All cards in the navigat
   };
   assert.deepEqual(buttons("Home").sort(), [
     "add",
+    "browse",
     "competitions",
     "contract",
     "data",
@@ -26,12 +27,15 @@ Deno.test("Home links to Browse, Data and Settings with All cards in the navigat
     "statistics",
     "tree",
   ]);
-  assert.match(html, /<button id="tree"[^>]*>\s*<img [^>]*>Browse\s*<\/button>/);
-  const navigation = html.split('<div id="navigation"')[1].split("</div>")[0];
   assert.match(
-    navigation,
-    /<button id="browse"[^>]*hidden>\s*<img src="\.\/cards\.svg"[^>]*>All cards/,
+    html,
+    /<button id="tree" class="paper">\s*<img src="\.\/folder\.svg"[^>]*>Tree\s*<\/button>/,
   );
+  assert.match(
+    html,
+    /<button id="browse" class="paper">\s*<img src="\.\/cards\.svg"[^>]*>Browse\s*<\/button>/,
+  );
+  assert.equal(html.match(/id="browse"/g).length, 1);
   assert.deepEqual(buttons("Data"), ["tables", "comparisons", "touches"]);
   assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters", "appearance"]);
   assert.match(html, /src="\.\/settings\.svg"/);
@@ -58,7 +62,7 @@ class Element {
   }
 }
 
-Deno.test("Statistics plots 30 bars and a 48-hour step line with pointer and keyboard inspection", () => {
+Deno.test("Statistics fits only the daily bars and keeps both charts interactive", () => {
   const previous = globalThis.document;
   globalThis.document = {
     createElement: (tag) => new Element(tag),
@@ -73,6 +77,16 @@ Deno.test("Statistics plots 30 bars and a 48-hour step line with pointer and key
     assert.equal(plots.length, 2);
     const [daily, cumulative] = plots;
     assert.equal(daily.all.filter((el) => el.tag === "rect").length, 30);
+    const trend = daily.all.find((el) => el.class === "chart-trend");
+    assert.equal(trend.tag, "line");
+    assert.equal(trend.x1, "10");
+    assert.equal(trend.x2, "590");
+    const zero = Number(daily.all.find((el) => el.tag === "rect").y);
+    assert.ok(160 >= Number(trend.y1) && Number(trend.y1) > zero);
+    assert.ok(zero > Number(trend.y2) && Number(trend.y2) >= 0);
+    assert.ok(!cumulative.all.some((el) => el.class === "chart-trend"));
+    assert.ok(root.all.some((el) => el.textContent?.startsWith("Best fit = ")));
+    assert.ok(root.all.some((el) => el.textContent === "Day 0 = 16 Nov"));
     const line = cumulative.all.find((el) => el.tag === "path" && el.fill === "none");
     assert.match(line.d, /^M0 160 H150 V[\d.]+ H600 V[\d.]+ H600$/);
     assert.match(cumulative["aria-valuetext"], /Score 2\.25$/);
@@ -86,6 +100,7 @@ Deno.test("Statistics plots 30 bars and a 48-hour step line with pointer and key
     daily.onkeydown({ key: "ArrowLeft", preventDefault() {} });
     assert.match(daily["aria-valuetext"], /Score 0$/);
     statisticsPage(root, { data: { touches: [{ at: now }] } }, now);
+    assert.ok(!root.all.some((el) => el.class === "chart-trend"));
     assert.equal(
       root.all.filter((el) => el.textContent === "No scored touches in this period.").length,
       2,

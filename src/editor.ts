@@ -176,7 +176,7 @@ export function planFolderDeletion(index: Index, id: number) {
   const target = index.tree.byId.get(id);
   if (!target) throw new Error("Folder no longer exists.");
   if (!target.parent) throw new Error("Cannot delete the root folder.");
-  // Use the same hierarchy and filtered-card placement as Browse, regardless
+  // Use the same hierarchy and filtered-card placement as Tree, regardless
   // of which rows are visible in the current search.
   const branch = [target];
   for (const folder of branch) branch.push(...folder.children);

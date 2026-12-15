@@ -155,8 +155,9 @@ header {
   background: linear-gradient(115deg, var(--action-bg), var(--surface)); color: var(--action-text);
 }
 @media (min-width: 681px) {
-  #home { grid-template-columns: repeat(6, minmax(0, 1fr)); width: min(100%, 55rem); }
-  #home button { grid-column: span 2; }
+  #home { grid-template-columns: repeat(12, minmax(0, 1fr)); width: min(100%, 55rem); }
+  #home button { grid-column: span 3; }
+  #home :is(#data, #statistics, #settings) { grid-column: span 4; }
   .submenu .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, 55rem); }
   #settings-menu .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -166,22 +167,14 @@ header {
 @media (max-width: 680px) {
   #tables { grid-column: 1/-1; flex-direction: row; min-height: 6rem; }
   #home .paper { min-height: clamp(6.6rem, 17svh, 9.5rem); }
+  #home #settings { grid-column: 1 / -1; flex-direction: row; min-height: 3.5rem; padding: .75rem; }
+  #settings img { width: 2rem; }
 }
 #navigation {
-  display: flex;
-  align-items: flex-start;
-  gap: .5rem;
   padding-top: 1rem;
-}
-#browse {
-  display: inline-flex;
-  align-items: center;
-  gap: .45rem;
-  flex-shrink: 0;
 }
 #path {
   display: flex;
-  flex: 1;
   min-width: 0;
   flex-wrap: wrap;
   align-items: center;
@@ -571,6 +564,16 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .chart-plot line { stroke: var(--line); }
 .chart-plot rect { fill: currentColor; }
 .chart-plot .chart-cursor { stroke: currentColor; stroke-dasharray: 3 3; }
+.chart-plot .chart-trend { stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
+.trend-legend {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: .3rem .8rem; margin-bottom: .85rem; font-size: .85rem;
+}
+.trend-legend strong { color: var(--ink); font-weight: 600; }
+.trend-legend strong::before {
+  content: ""; display: inline-block; vertical-align: middle; width: 1.35rem;
+  border-top: 2.5px solid currentColor; margin-right: .4rem;
+}
 .chart-scale, .chart-axis { display: flex; justify-content: space-between; }
 .chart-scale { flex-direction: column; align-items: flex-end; line-height: 0; }
 .chart-axis { grid-column: 2; }

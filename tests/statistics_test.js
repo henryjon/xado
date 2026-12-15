@@ -24,6 +24,31 @@ Deno.test("daily totals include today and the previous 29 local dates, including
   assert.deepEqual(days.slice(-3).map((day) => day.score), [.5, 3.5, 2.75]);
 });
 
+Deno.test("daily fit estimates an intercept and slope per calendar day from all 30 totals", () => {
+  const at = (i) => new Date(2026, 2, 20 + i, 12).getTime();
+  const fit = (score) =>
+    scoreHistory(
+      Array.from({ length: 30 }, (_, i) => ({ at: at(i), score: score(i) })),
+      at(29),
+    ).trend;
+  const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10);
+  // These residuals sum to zero and have zero covariance with day number.
+  const rising = fit((i) => 4 + .5 * i + ([1, -2, 1][i] ?? 0));
+  close(rising.intercept, 4);
+  close(rising.slope, .5);
+  close(rising.last, 18.5);
+  const falling = fit((i) => 29 - i);
+  close(falling.intercept, 29);
+  close(falling.slope, -1);
+  assert.equal(falling.last, 0);
+  const sparse = fit((i) => i === 29 ? 1 : undefined);
+  close(sparse.slope, 14.5 / 2247.5);
+  close(sparse.intercept, 1 / 30 - 14.5 * sparse.slope);
+  assert.deepEqual(fit(() => undefined), { intercept: 0, slope: 0, last: 0 });
+  assert.deepEqual(fit(() => 3), { intercept: 3, slope: 0, last: 3 });
+  assert.ok(Object.values(fit(() => Number.MAX_VALUE)).every(Number.isFinite));
+});
+
 Deno.test("the cumulative line starts 48 elapsed hours ago and steps at each scored touch", () => {
   const now = new Date(2026, 9, 26, 13).getTime(), start = now - 48 * hour;
   const touches = [

@@ -483,13 +483,9 @@ function showPath(current?: FolderNode) {
     path.append(parent);
   }
   const parents: FolderNode[] = [];
-  // All cards can be opened from any folder, or directly from a bookmark.
-  const origin = location.hash === "#browse"
-    ? folderAt(trail().findLast((page) => folderAt(page)) ?? "#tree")
-    : current?.parent;
-  for (let parent = origin; parent; parent = parent.parent) parents.push(parent);
+  for (let parent = current?.parent; parent; parent = parent.parent) parents.push(parent);
   for (const parent of parents.reverse()) {
-    const button = node("button", parent.parent ? parent.name : "Browse");
+    const button = node("button", parent.parent ? parent.name : "Tree");
     button.onclick = () => backTo(folderRoute(parent));
     path.append(button);
   }
@@ -557,7 +553,6 @@ function navigate() {
   element("card-actions").replaceChildren();
   element("card-lockouts").replaceChildren();
   element("navigation").hidden = !menu && !browsing;
-  element("browse").hidden = !inTree || !library;
   element("detail").hidden = !note;
   element("metadata").replaceChildren();
   element("title").textContent = "";
@@ -570,8 +565,8 @@ function navigate() {
       ? "Rate"
       : workflows.includes(previous)
       ? previous[1].toUpperCase() + previous.slice(2)
-      : "All cards";
-    back.textContent = "‹  " + (origin ? origin.name || "Browse" : title);
+      : "Browse";
+    back.textContent = "‹  " + (origin ? origin.name || "Tree" : title);
     back.onclick = () =>
       backTo(origin ? folderRoute(origin) : workflows.includes(previous) ? previous : "#browse");
     renderCard(note, library);
@@ -624,7 +619,7 @@ function navigate() {
   if (renderedList !== route || !saved) {
     renderedList = route;
     element("list-title").textContent = activity?.name ||
-      (currentFolder ? currentFolder.name || "Browse" : "All cards");
+      (currentFolder ? currentFolder.name || "Tree" : "Browse");
     if (activity?.nid && !item) element("list-title").textContent += " · Note " + activity.nid;
     if (currentFolder?.parent) markTitle(element("list-title"), library, folder?.metadata);
     prepareActivity(library, route);
