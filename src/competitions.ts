@@ -3,7 +3,7 @@ import { indexLibrary } from "./storage.ts";
 import type { Comparison } from "./history.ts";
 import type { Answer, Player, Problem, TournamentVariance } from "./model.ts";
 import type { Question } from "./questions.ts";
-import { lockoutScopes } from "./contract.ts";
+import { lockoutScopes, nextUnlockAt } from "./contract.ts";
 import { home } from "./editor.ts";
 import { resolveParameter } from "./parameters.ts";
 import { itemTitle } from "./tree.ts";
@@ -11,6 +11,10 @@ import type { FolderNode } from "./tree.ts";
 
 export function ratingsPerRound(index: Index) {
   return index.data.info.ratingsPerRound ?? 5;
+}
+
+export function rateBadgeThreshold(index: Index) {
+  return index.data.info.rateBadgeThreshold ?? 20;
 }
 
 export function comparisonHalfLifeDays(index: Index) {
@@ -216,6 +220,33 @@ export function rankTournaments(fields: Map<string, TournamentVariance[]>, power
   return rows.sort((a, b) => b.score - a.score);
 }
 
+// Home and Rate share both running and completed calculations. The library
+// index changes on edits and sync. Time alone can change eligibility and the
+// daily ranking, so refresh at the next Rate cutoff or local midnight too.
+type RankingCache = {
+  until: number;
+  fields: Map<string, Promise<TournamentVariance[]>>;
+};
+const rankings = new WeakMap<Index, RankingCache>();
+
+export function tournamentCache(index: Index, now: number) {
+  const cached = rankings.get(index);
+  if (cached && now < cached.until) return cached;
+  const midnight = new Date(now).setHours(24, 0, 0, 0);
+  const until = Math.min(midnight, nextUnlockAt(index, now, ratingWindowMs(index)));
+  const fresh: RankingCache = { until, fields: new Map() };
+  rankings.set(index, fresh);
+  return fresh;
+}
+
+export function setRateBadgeThreshold(index: Index, rateBadgeThreshold: number) {
+  const { data } = index;
+  const next = indexLibrary({ ...data, info: { ...data.info, rateBadgeThreshold } });
+  const cached = rankings.get(index);
+  if (cached) rankings.set(next, cached);
+  return next;
+}
+
 export interface Result {
   summaries: TournamentVariance[];
   field: string;
@@ -236,7 +267,12 @@ export interface Request {
   requiredNid?: number;
   previous?: Question;
 }
-export function applyFit(index: Index, result: Result, entry?: Comparison) {
+export function applyFit(
+  index: Index,
+  result: Result,
+  entry?: Comparison,
+  at = entry?.at ?? Date.now(),
+) {
   const { data } = index;
   const { field, draw, count, loss } = result;
   const models = { ...data.info.models, [field]: { draw, count, loss, at: Date.now() } };
@@ -258,11 +294,18 @@ export function applyFit(index: Index, result: Result, entry?: Comparison) {
       },
     };
   });
-  return indexLibrary({
+  const next = indexLibrary({
     ...data,
     info: { ...data.info, models },
     states: [...states.values()],
     folders,
     comparisons: entry ? [...data.comparisons, entry] : data.comparisons,
   });
+  // An answer or refit updates just this field. Keep the others and avoid
+  // fitting the same field again when returning to the list or Home.
+  const cached = tournamentCache(index, at);
+  const fields = new Map(cached.fields);
+  fields.set(field, Promise.resolve(result.summaries));
+  rankings.set(next, { until: cached.until, fields });
+  return next;
 }

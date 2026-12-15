@@ -35,7 +35,7 @@ import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { cardScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
-import { competitionsView, ratePage, rateShortcut } from "./competitions-ui.ts";
+import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { statisticsView } from "./statistics.ts";
 
 const dialog = document.querySelector("dialog")!;
@@ -511,6 +511,7 @@ function showPath(current?: FolderNode) {
 }
 
 const work = element("workspace");
+const updateRateBadge = rateBadge(element("competitions"), element("rate-badge"));
 const settingsSections = ["#requirements", "#presets", "#parameters", "#appearance"];
 const menus = [
   { route: "#settings", title: "Settings", pages: settingsSections },
@@ -601,6 +602,10 @@ function navigate() {
 
   if (!browsing || !library) {
     if (menu || browsing) showPath();
+    else if (library) {
+      refreshVisiblePage = () => void updateRateBadge(library);
+      refreshOnUnlock(library, refreshVisiblePage, ratingWindowMs(library));
+    } else void updateRateBadge(null);
     scrollTo(0, 0);
     return;
   }

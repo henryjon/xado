@@ -145,6 +145,9 @@ Deno.test("restore rejects standalone card and history files, invalid events and
       (f) => f.touches[0].score = null,
       (f) => f.info.scoreEntropy = -1,
       (f) => f.info.scoreEntropy = "4",
+      (f) => f.info.rateBadgeThreshold = -1,
+      (f) => f.info.rateBadgeThreshold = "20",
+      (f) => f.info.rateBadgeThreshold = null,
       (f) => f.info.ratingLockoutWindowDays = -1,
       (f) => f.info.ratingLockoutWindowDays = "7",
       (f) => f.info.ratingLockoutWindowDays = null,
@@ -190,6 +193,7 @@ Deno.test("deleting by comparison ID refits just that field, survives restart an
   const data = exampleBackup();
   data.info.settings = { rules: [], historical: [], presets: [], homes: [] };
   data.info.ratingLockoutWindowDays = .5;
+  data.info.rateBadgeThreshold = 21.75;
   data.info.fields.Frog = {};
   for (const folder of data.folders) folder.parameters.one.Frog = false;
   for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
@@ -230,6 +234,7 @@ Deno.test("deleting by comparison ID refits just that field, survives restart an
     const phone = await syncOnce(base, old.link, undefined, host.fetch);
     assert.deepEqual(phone.library.data, next.data);
     assert.equal(phone.library.data.info.ratingLockoutWindowDays, .5);
+    assert.equal(phone.library.data.info.rateBadgeThreshold, 21.75);
     assert.deepEqual(selectEvents(phone.library, "#comparisons/45", "", true, "", ""), []);
     const empty = await deleteComparison(phone.library, first.id);
     assert.equal(empty.data.info.models.Priority.count, 0);

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { competitionsView, ratePage, rateShortcut } from "../dist/competitions-ui.js";
+import { competitionsView, rateBadge, ratePage, rateShortcut } from "../dist/competitions-ui.js";
 import { answer } from "../dist/competitions.js";
 import { renderActivity } from "../dist/activity.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
@@ -37,6 +37,7 @@ Deno.test("Home links directly to Tree and Browse with separate folder and card 
     /<button id="browse" class="paper">\s*<img src="\.\/cards\.svg"[^>]*>Browse\s*<\/button>/,
   );
   assert.equal(html.match(/id="browse"/g).length, 1);
+  assert.match(html, /<button id="competitions"[^>]*>\s*<img [^>]+>Rate\s*<span id="rate-badge"/);
   assert.deepEqual(buttons("Data"), ["tables", "comparisons"]);
   assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters", "appearance"]);
   assert.match(html, /src="\.\/settings\.svg"/);
@@ -774,6 +775,110 @@ Deno.test("Parameters saves a positive round length without changing other setti
   }
 });
 
+Deno.test("Home and Rate share uncertainty calculations and a threshold edit only recounts", async () => {
+  const previous = globalThis.document, worker = globalThis.Worker;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  const calls = [];
+  globalThis.Worker = class {
+    terminate() {}
+    postMessage({ field }) {
+      calls.push(field);
+      const scores = field === "Priority" ? [20, 20.5, 25] : [19];
+      const summaries = scores.map((variance, i) => ({
+        tournament: i ? "xado::Group" + i : "xado",
+        variance,
+        parameters: 1,
+      }));
+      queueMicrotask(() => this.onmessage({ data: { result: { summaries } } }));
+    }
+  };
+  try {
+    const data = fixture();
+    data.info.fields.Frog = {};
+    for (const folder of data.folders) folder.parameters.one.Frog = false;
+    for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
+    let index = indexLibrary(data);
+    const tile = new Element("button"), badge = new Element("span");
+    const update = rateBadge(tile, badge);
+    const root = new Element("section");
+    const loading = update(index);
+    competitionsView(root, {})(index);
+    await loading;
+    assert.equal(badge.textContent, "2");
+    assert.equal(badge.hidden, false);
+    assert.match(tile["aria-label"], /2 tournaments.*20/);
+    assert.equal(root.all.filter((el) => el.className === "uncertainty-row").length, 4);
+    const show = () =>
+      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters");
+    const amount = () => root.all.find((el) => el.name === "rateBadgeThreshold");
+    const save = async (value) => {
+      amount().value = value;
+      amount().oninput();
+      const form = root.all.find((el) => el.tag === "form" && el.all.includes(amount()));
+      await form.onsubmit({ preventDefault() {} });
+    };
+    show();
+    assert.equal(amount().value, "20");
+    for (const value of ["", "-1", "Infinity"]) {
+      await save(value);
+      assert.equal(index.data.info.rateBadgeThreshold, undefined);
+      assert.ok(
+        root.all.some((el) => el.role === "alert" && /badge threshold/.test(el.textContent)),
+      );
+    }
+    for (const [value, expected] of [["20.5", "1"], ["0", "4"], ["25", "0"]]) {
+      await save(value);
+      show();
+      assert.equal(amount().value, value);
+      await update(index);
+      assert.equal(badge.textContent, expected);
+      assert.equal(badge.className === "above-threshold", expected !== "0");
+    }
+    assert.deepEqual(calls, ["Priority", "Frog"]);
+    assert.equal(index.data.info.models, undefined);
+    const pending = update(index);
+    await update(null);
+    await pending;
+    assert.ok(badge.hidden);
+    assert.equal(tile["aria-label"], "Rate");
+  } finally {
+    globalThis.document = previous;
+    globalThis.Worker = worker;
+  }
+});
+
+Deno.test("Rate badge retries a failed field and refreshes the rankings on a new local day", async () => {
+  const worker = globalThis.Worker, clock = Date.now;
+  const midnight = new Date(2026, 11, 16).getTime();
+  let now = midnight - 1, attempts = 0;
+  Date.now = () => now;
+  globalThis.Worker = class {
+    terminate() {}
+    postMessage() {
+      attempts++;
+      const summaries = [{ tournament: "xado", variance: 20 * 2 ** .7875, parameters: 2 }];
+      const data = attempts === 1 ? { error: "Fit failed" } : { result: { summaries } };
+      queueMicrotask(() => this.onmessage({ data }));
+    }
+  };
+  try {
+    const index = indexLibrary(fixture());
+    const badge = new Element("span");
+    const update = rateBadge(new Element("button"), badge);
+    await update(index);
+    assert.equal(badge.textContent, "!");
+    await update(index);
+    assert.equal(badge.textContent, "0");
+    now = midnight;
+    await update(index);
+    assert.equal(badge.textContent, "1");
+    assert.equal(attempts, 3);
+  } finally {
+    globalThis.Worker = worker;
+    Date.now = clock;
+  }
+});
+
 Deno.test("Parameters changes how early Rate resumes, including zero and partial days", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -1037,6 +1142,8 @@ Deno.test("Rate refreshes cached rankings and both card pickers as a lockout ent
       };
     };
     const all = page(), first = page(1), second = page(2);
+    const badge = new Element("span");
+    const updateBadge = rateBadge(new Element("button"), badge);
     const refresh = async (text) => {
       for (const p of [first, second, all]) p.update();
       for (let i = 0; i < 250 && !all.find(text); i++) {
@@ -1045,14 +1152,20 @@ Deno.test("Rate refreshes cached rankings and both card pickers as a lockout ent
       assert.ok(all.find(text));
     };
     await refresh("No tournament");
+    await updateBadge(index);
+    assert.equal(badge.textContent, "0");
     assert.ok(first.find("Priority").disabled);
     assert.ok(second.find("Locked out. Available in Rate from") && !second.find("Choose a field"));
     now++;
+    await updateBadge(index);
+    assert.equal(badge.textContent, "1");
     await refresh("Start highest");
     assert.ok(first.find("Overall · 1 opponent") && second.find("Overall · 1 opponent"));
     await second.find("Priority").onclick();
     assert.ok(second.find("Draw"));
     const changed = indexLibrary({ ...data, info: { ...data.info, ratingLockoutWindowDays: 0 } });
+    await updateBadge(changed);
+    assert.equal(badge.textContent, "0");
     second.update(changed);
     assert.ok(!second.find("Draw") && second.find("Locked out."));
   } finally {

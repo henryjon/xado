@@ -1,18 +1,28 @@
 import type { Actions } from "./actions.ts";
-import { bar, button, details, fit, label, message, panel, refit, select } from "./actions.ts";
+import {
+  bar,
+  button,
+  details,
+  fit,
+  label,
+  message,
+  panel,
+  refit,
+  select,
+  tournamentRankings,
+} from "./actions.ts";
 import {
   answer,
   applyFit,
   cardTournament,
   problem,
-  rankTournaments,
+  rateBadgeThreshold,
   ratingPool,
   ratingsPerRound,
   ratingWindowMs,
-  uncertaintyPower,
 } from "./competitions.ts";
 import type { RankedTournament, Result } from "./competitions.ts";
-import { cardLockouts, nextUnlockAt } from "./contract.ts";
+import { cardLockouts } from "./contract.ts";
 import { ageLabel } from "./questions.ts";
 import type { Question } from "./questions.ts";
 import { edit } from "./edit-ui.ts";
@@ -28,6 +38,29 @@ export function ratePage(route: string) {
   const nid = match[1] ? Number(match[1]) : undefined;
   if (nid !== undefined && !Number.isSafeInteger(nid)) return;
   return { nid };
+}
+
+export function rateBadge(tile: HTMLElement, badge: HTMLElement) {
+  let generation = 0;
+  return async (index: Index | null) => {
+    const token = ++generation;
+    function show(text: string, description: string, highlight = false) {
+      badge.hidden = !text;
+      badge.textContent = text;
+      badge.className = highlight ? "above-threshold" : "";
+      tile.title = description;
+      tile.setAttribute("aria-label", description ? "Rate, " + description : "Rate");
+    }
+    if (!index) return show("", "");
+    show("…", "Calculating tournament uncertainty");
+    const { rows, failures } = await tournamentRankings(index);
+    if (token !== generation) return;
+    if (failures.length) return show("!", "Could not count all tournaments. Open Rate to retry.");
+    const threshold = rateBadgeThreshold(index);
+    const count = rows.filter((row) => row.score > threshold).length;
+    const noun = count === 1 ? "tournament" : "tournaments";
+    show(String(count), count + " " + noun + " above uncertainty " + threshold, count > 0);
+  };
 }
 
 export function rateShortcut(root: HTMLElement, event: KeyboardEvent) {
@@ -169,10 +202,6 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
   let current: Index;
   let saving = false;
   let generation = 0;
-  let rankedIndex: Index | undefined;
-  let rankedUntil = Infinity;
-  let totals = new Map<string, Result["summaries"]>();
-  let failures: string[] = [];
 
   function startRound(index: Index, field: string, id: number) {
     active = field;
@@ -220,45 +249,16 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     root.append(picker);
   }
 
-  // The joint covariance isn't part of an exported library. Recover it in
-  // the worker without writing to storage or triggering sync on a page view.
-  async function loadTournaments(index: Index) {
+  async function showTournaments(index: Index) {
     const token = ++generation;
     const status = node("p");
     status.setAttribute("role", "status");
     root.append(status);
-    const loaded = new Map<string, Result["summaries"]>();
-    const problems: string[] = [];
-    const now = Date.now();
-    const until = nextUnlockAt(index, now, ratingWindowMs(index));
-    for (const field of Object.keys(index.data.info.fields)) {
+    const { rows, power, failures } = await tournamentRankings(index, (field) => {
       status.textContent = "Calculating tournament uncertainty · " + field + "…";
-      try {
-        const result = await fit({
-          field,
-          input: problem(index, field, undefined, now),
-          exclude: [],
-          ask: false,
-        });
-        loaded.set(field, result.summaries);
-      } catch (e) {
-        problems.push(field + " · " + message(e));
-      }
-      if (token !== generation || current !== index) return;
-    }
-    rankedIndex = index;
-    rankedUntil = until;
-    totals = loaded;
-    failures = problems;
-    render(index);
-  }
-  function showTournaments(index: Index) {
-    if (rankedIndex !== index || Date.now() >= rankedUntil) {
-      void loadTournaments(index);
-      return;
-    }
-    const power = uncertaintyPower();
-    const rows = rankTournaments(totals, power);
+    });
+    if (token !== generation || current !== index) return;
+    status.hidden = true;
     function start(row: RankedTournament) {
       const folder = index.data.folders.find((f) => f.name === row.tournament)!;
       return startRound(index, row.field, folder.id);
@@ -291,10 +291,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     root.append(heading, formula);
     if (failures.length) {
       for (const failure of failures) root.append(node("p", failure, "notice"));
-      root.append(button("Retry", () => {
-        rankedIndex = undefined;
-        render(index);
-      }));
+      root.append(button("Retry", () => render(index)));
     }
     if (rows.length) root.append(rankedList(index, rows, start));
     else if (!failures.length) {
@@ -355,10 +352,6 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
         });
         return applyFit(index, result, entry);
       });
-      if (rankedIndex === index) {
-        rankedIndex = next;
-        totals.set(field, result!.summaries);
-      }
       roundComplete = !more;
       current = next;
       question = result!.question;
@@ -427,7 +420,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       return;
     }
     if (!active) {
-      if (requiredNid === undefined) showTournaments(index);
+      if (requiredNid === undefined) void showTournaments(index);
       else if (target) showFields(index, target);
       else root.append(node("p", "This card no longer exists."));
       return;

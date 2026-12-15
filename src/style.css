@@ -154,6 +154,15 @@ header {
 #home #contract {
   background: linear-gradient(115deg, var(--action-bg), var(--surface)); color: var(--action-text);
 }
+#competitions { position: relative; }
+#rate-badge {
+  position: absolute; top: .65rem; right: .65rem;
+  min-width: 1.65rem; padding: 0 .45rem; border-radius: 2rem;
+  font-size: .9rem; line-height: 1.65rem; font-weight: 700;
+  font-variant-numeric: tabular-nums; letter-spacing: 0;
+  background: var(--soft); color: var(--muted);
+}
+#rate-badge.above-threshold { background: #c33246; color: white; }
 @media (min-width: 681px) {
   #home { grid-template-columns: repeat(12, minmax(0, 1fr)); width: min(100%, 55rem); }
   #home button { grid-column: span 3; }

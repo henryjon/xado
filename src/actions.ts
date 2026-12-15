@@ -1,7 +1,13 @@
 import type { Index } from "./storage.ts";
 import { indexLibrary } from "./storage.ts";
-import type { Request, Result } from "./competitions.ts";
-import { applyFit, problem } from "./competitions.ts";
+import type { RankedTournament, Request, Result } from "./competitions.ts";
+import {
+  applyFit,
+  problem,
+  rankTournaments,
+  tournamentCache,
+  uncertaintyPower,
+} from "./competitions.ts";
 import { element, node } from "./ui.ts";
 
 export interface Actions {
@@ -24,6 +30,45 @@ export function fit(request: Request): Promise<Result> {
     worker.postMessage(request);
   });
 }
+
+// Recover the joint uncertainty in the worker without writing to the library.
+// Run fields sequentially to bound memory, especially on phones.
+export async function tournamentRankings(
+  index: Index,
+  progress?: (field: string) => void,
+): Promise<{
+  rows: RankedTournament[];
+  power: number;
+  failures: string[];
+}> {
+  const now = Date.now();
+  const { fields, until } = tournamentCache(index, now);
+  const totals = new Map<string, Result["summaries"]>();
+  const failures: string[] = [];
+  for (const field of Object.keys(index.data.info.fields)) {
+    progress?.(field);
+    let task = fields.get(field);
+    try {
+      if (!task) {
+        task = fit({
+          field,
+          input: problem(index, field, undefined, now),
+          exclude: [],
+          ask: false,
+        }).then((result) => result.summaries);
+        fields.set(field, task);
+      }
+      totals.set(field, await task);
+    } catch (e) {
+      if (fields.get(field) === task) fields.delete(field);
+      failures.push(field + " · " + message(e));
+    }
+  }
+  if (Date.now() >= until) return tournamentRankings(index, progress);
+  const power = uncertaintyPower(new Date(now));
+  return { rows: rankTournaments(totals, power), power, failures };
+}
+
 export async function refit(index: Index, fields: string[]) {
   const now = Date.now();
   for (const field of fields) {
@@ -33,7 +78,7 @@ export async function refit(index: Index, fields: string[]) {
       exclude: [],
       ask: false,
     });
-    index = applyFit(index, result);
+    index = applyFit(index, result, undefined, now);
   }
   return index;
 }

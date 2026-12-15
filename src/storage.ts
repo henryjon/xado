@@ -80,6 +80,7 @@ export interface Library extends HistoryData {
     >;
     settings?: Settings;
     ratingsPerRound?: number;
+    rateBadgeThreshold?: number;
     ratingLockoutWindowDays?: number;
     comparisonHalfLifeDays?: number;
     scoreEntropy?: number;
@@ -151,12 +152,23 @@ function validate(data: Library) {
   check(names.length > 0);
   if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
   check(data.info.theme === undefined || data.info.theme === "light" || data.info.theme === "dark");
-  const { ratingsPerRound, ratingLockoutWindowDays, comparisonHalfLifeDays, scoreEntropy } =
-    data.info;
+  const {
+    ratingsPerRound,
+    rateBadgeThreshold,
+    ratingLockoutWindowDays,
+    comparisonHalfLifeDays,
+    scoreEntropy,
+  } = data.info;
   if (
     ratingsPerRound !== undefined && (!Number.isSafeInteger(ratingsPerRound) || ratingsPerRound < 1)
   ) {
     throw new Error("Ratings per round must be a whole number of at least 1.");
+  }
+  if (
+    rateBadgeThreshold !== undefined &&
+    (!Number.isFinite(rateBadgeThreshold) || rateBadgeThreshold < 0)
+  ) {
+    throw new Error("Rate badge threshold must be zero or a positive number.");
   }
   if (
     ratingLockoutWindowDays !== undefined &&

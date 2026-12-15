@@ -2,8 +2,10 @@ import { indexLibrary } from "./storage.ts";
 import type { Index } from "./storage.ts";
 import {
   comparisonHalfLifeDays,
+  rateBadgeThreshold,
   ratingLockoutWindowDays,
   ratingsPerRound,
+  setRateBadgeThreshold,
 } from "./competitions.ts";
 import { baselineEntropy } from "./contract.ts";
 import { home } from "./editor.ts";
@@ -192,6 +194,12 @@ const parameters = {
     read: ratingsPerRound,
     description: "Rate pauses after this many answers. Draws count. Skipped pairs don’t.",
   },
+  rateBadgeThreshold: {
+    title: "Rate badge",
+    label: "Uncertainty threshold",
+    read: rateBadgeThreshold,
+    description: "The badge on Home counts tournaments with uncertainty above this value.",
+  },
   ratingLockoutWindowDays: {
     title: "Rate locked cards",
     label: "Days before unlock",
@@ -249,10 +257,11 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
     if (submit.disabled) return;
     submit.disabled = amount.disabled = true;
     if (refitAll) submit.textContent = "Refitting…";
-    const next = { ...info, [key]: value() };
+    const setting = value();
     try {
       await actions.save(index, () => {
-        const updated = indexLibrary({ ...index.data, info: next });
+        if (key === "rateBadgeThreshold") return setRateBadgeThreshold(index, setting);
+        const updated = indexLibrary({ ...index.data, info: { ...info, [key]: setting } });
         return refitAll ? refit(updated, Object.keys(info.fields)) : updated;
       });
     } catch (e) {
@@ -319,6 +328,7 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
     root.replaceChildren(
       node("h1", "Parameters"),
       parameterPanel(index, actions, "ratingsPerRound"),
+      parameterPanel(index, actions, "rateBadgeThreshold"),
       parameterPanel(index, actions, "ratingLockoutWindowDays"),
       parameterPanel(index, actions, "comparisonHalfLifeDays"),
       parameterPanel(index, actions, "scoreEntropy"),

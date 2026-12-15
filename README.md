@@ -54,6 +54,7 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
 - **Parameters** lets you save each setting separately.
   - **Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
+  - **Rate badge → Uncertainty threshold** defaults to **20**. The badge on Home counts tournaments whose uncertainty is strictly above this value. You can enter zero or a positive decimal. Changing the threshold leaves the rankings and fitted parameters unchanged.
   - **Rate locked cards → Days before unlock** defaults to **7**. Enter a nonnegative number, including a decimal. Use **0** to wait for the lockout to end.
   - **Comparison half-life** defaults to **50 days**. Enter any positive number of days, including a decimal. Tap **Save and refit** to recalculate all fields together. You can do this once with the default value to refresh ratings saved before this setting was added.
   - **Score** starts with a baseline entropy of **4 bits**. Enter any nonnegative number, including a decimal. Lower targets favour higher Priority cards. This setting leaves the draw presets unchanged.
