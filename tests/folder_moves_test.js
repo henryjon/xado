@@ -3,7 +3,6 @@ import { refit } from "../dist/actions.js";
 import { answer, problem } from "../dist/competitions.js";
 import { cardLockouts, prepare } from "../dist/contract.js";
 import { addFolder, editFolder, ensureFolder, planFolderDeletion } from "../dist/editor.js";
-import { recoverFolderNames } from "../dist/folder-names.js";
 import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
 import { qualifiedRule, relativeRule } from "../dist/rules.js";
 import { indexLibrary, loadLocal, openLibrary, readBackup, writeLocal } from "../dist/storage.js";
@@ -108,7 +107,7 @@ Deno.test("moving a branch changes only its parent link, keeps ID references and
   assert.equal(rating(next, "Priority").owner.id, 6);
   assert.equal(startsPriorityTournament(next, 2), false);
   assert.deepEqual(next.folders.get(2).parameters, before.folders.get(2).parameters);
-  assert.equal(recoverFolderNames(next), next);
+  assert.deepEqual(readBackup(JSON.stringify(next.data)).data, next.data);
 
   const back = move(next, 1);
   assert.equal(back.tree.byId.get(5).total, 0);
@@ -168,7 +167,7 @@ Deno.test("new tournament paths survive refitting, backup, offline restart and e
     const phone = await syncOnce(base, original.link, undefined, host.fetch);
     assert.deepEqual(phone.library.data, next.data);
     const restored = readBackup(JSON.stringify(phone.library.data));
-    assert.equal(recoverFolderNames(restored), restored);
+    assert.deepEqual(restored.data, next.data);
     assert.equal(restored.tree.byId.get(2).parent.id, 5);
     assert.equal(restored.tree.byId.get(5).total, 2);
     assert.deepEqual(restored.data.comparisons, base.data.comparisons);

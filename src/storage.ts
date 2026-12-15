@@ -61,6 +61,8 @@ export interface Fit {
 // history belongs to the folder and is never indexed as a selectable card.
 export interface FolderMetadata extends Note {
   states: Fit[];
+  // An explicit title stays literal even if it happens to match a name or path.
+  titleMode?: "name" | "path" | "custom";
 }
 
 export const currentFormat = "xado-cards-v10";
@@ -189,6 +191,7 @@ function validate(data: Library) {
     check(checkParameters(d, names, data.info.root));
     const meta = d.metadata;
     if (meta === undefined) continue;
+    check(meta.titleMode === undefined || ["name", "path", "custom"].includes(meta.titleMode));
     check(!sources.has(meta.id));
     check(
       meta.schedules.length === 1 &&
@@ -294,7 +297,7 @@ export function readLibrary(data: Library): Index {
     check(
       Object.keys(item).every((key) =>
         itemKeys.has(key) ||
-        (key === "states" && index.folderSources.has(item.id))
+        ((key === "states" || key === "titleMode") && index.folderSources.has(item.id))
       ),
     );
     for (const s of item.schedules) check(Object.keys(s).every((key) => scheduleKeys.has(key)));
@@ -335,7 +338,6 @@ export interface Link {
   secret: string;
   revision: number;
   pending: boolean;
-  repairPending?: boolean;
   checked: number;
 }
 

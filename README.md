@@ -97,7 +97,7 @@ Every fit weights each unarchived comparison by `2^(-age in days / half-life in 
 
 The score is total parameter variance divided by `n^power`, where `n` is the number of fitted parameters used by the tournament. The count includes the field's draw parameter, independent baseline and decay parameters, and each shared shape or folder pool once. The exponent starts at 1 on 3 November 2026 and decreases by 0.005 per local calendar day until it reaches zero. Higher scores mean more uncertainty. Opening the list orders the tournaments offline without changing your library.
 
-Each item shows its **Maction** below the title when filled in. Tap either card to answer the field’s question, or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. Assume the hypothetical touch ages displayed for recurring participants. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
+Recurring participants show the hypothetical days since touch above the title. Each item shows its **Maction** below the title when filled in. Tap either card to answer the field’s question, or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
 
 After every answer a local worker refits the full field using its comparison history. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters**. Tap **Continue** for another round. When you started from Home, **End session** returns to the updated tournament list.
 
@@ -180,7 +180,7 @@ Cards and folders keep their IDs. Requirements that reference the moved folder o
 
 The new ancestors determine inherited parameters, requirements and lockouts. A move refits the tournaments using the new hierarchy. Each folder keeps its own settings, so moving it out of a folder that overrides them restores those settings.
 
-Some older folders have a separate descriptive title. The editor labels it **Item title in Rate and tables**. Editing this text leaves the folder path unchanged.
+**New folder** and **Edit folder** both offer **Folder name** and **Title**. The name determines the path you see in Tree and folder pickers. The optional title describes the folder in Rate, tournament tables and folder details. A title you enter stays the same when you rename or move the folder, even if it matches the original name. Clear it to use the folder name again. Older folders that display their path keep that default until you enter a title.
 
 Folder metadata has its own Note ID so inherited scores stay linked to the right history. Backups retain scheduling details and reviews.
 

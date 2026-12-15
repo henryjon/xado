@@ -16,31 +16,31 @@ export function folderName(folder: Folder) {
   return folder.name.split("::").at(-1)!;
 }
 
-// addFolder creates the folder and metadata together, with the same ID.
-// For these folders the name is the only title, including in Rate.
-export function usesFolderName(folder: Folder) {
+// Older libraries stored the generated label itself. Keep that default until
+// the user supplies a title. The folder's ID and template have no bearing on it.
+export function folderTitleMode(index: Index, folder: Folder) {
   const m = folder.metadata;
-  return m?.id === folder.id && m.schedules[0].template === "Xado";
-}
-
-export function hasItemTitle(index: Index, folder: Folder) {
-  const title = folder.metadata?.title;
-  return !usesFolderName(folder) && !!title && title !== folderName(folder) &&
-    title !== folder.name && title !== folderPath(index, folder.name);
+  if (m?.titleMode) return m.titleMode;
+  if (!m?.title || m.title === folderName(folder)) return "name";
+  if (m.title === folder.name || m.title === folderPath(index, folder.name)) return "path";
+  return "custom";
 }
 
 export function tournamentLabel(index: Index, name: string) {
   return folderPath(index, name) || "Overall";
 }
 
-// A folder title can also be its full path.
 export function itemTitle(index: Index, note: Note) {
   const folder = index.folderSources.get(note.id);
   if (!folder) return note.title;
-  if (usesFolderName(folder)) return folderName(folder);
-  return note.title.startsWith(index.data.info.root + "::")
-    ? folderPath(index, note.title)
-    : note.title;
+  switch (folderTitleMode(index, folder)) {
+    case "name":
+      return folderName(folder);
+    case "path":
+      return folderLabel(index, folder);
+    case "custom":
+      return note.title;
+  }
 }
 
 // Keep the editor and every view on the same plain-text representation.

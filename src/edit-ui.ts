@@ -24,14 +24,7 @@ import {
 import type { Actions } from "./actions.ts";
 import { cardLockouts } from "./contract.ts";
 import { itemRecurrence, modeFor } from "./parameters.ts";
-import {
-  folderBranch,
-  folderLabel,
-  folderName,
-  hasItemTitle,
-  itemNotes,
-  usesFolderName,
-} from "./tree.ts";
+import { folderBranch, folderLabel, folderName, folderTitleMode, itemNotes } from "./tree.ts";
 import { element, node, timestamp } from "./ui.ts";
 
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
@@ -124,6 +117,23 @@ function folderPicker(index: Index, selected?: Folder) {
   return select([["inbox", "inbox"], ...options], "inbox");
 }
 
+function folderFields(index: Index, folder?: Folder) {
+  const name = input(folder && folderName(folder));
+  name.required = true;
+  const mode = folder && folderTitleMode(index, folder);
+  const initial = mode === "custom" ? folder?.metadata?.title : "";
+  const title = input(
+    initial,
+    folder && mode === "path" ? folderLabel(index, folder) : "Defaults to folder name",
+  );
+  return {
+    controls: [label("Folder name", name), label("Title", title)],
+    name,
+    title,
+    itemTitle: () => title.value === initial ? undefined : title.value,
+  };
+}
+
 export function edit(
   index: Index,
   actions: Actions,
@@ -135,9 +145,9 @@ export function edit(
   const folder = selected ?? index.folders.get(index.tree.root.id)!;
   if (isFolder && folder.id === index.tree.root.id) return;
   const note = isFolder ? folder.metadata : existing;
-  const title = input(isFolder ? folderName(folder) : note?.title);
-  title.required = true;
-  const itemTitle = isFolder && hasItemTitle(index, folder) ? input(note?.title) : undefined;
+  const folderInputs = isFolder ? folderFields(index, folder) : undefined;
+  const title = folderInputs?.title ?? input(note?.title);
+  title.required = !isFolder;
   if (capture) {
     title.autofocus = true;
     title.enterKeyHint = "done";
@@ -161,23 +171,13 @@ export function edit(
   ];
   if (recurring) metadata.push(recurring.control);
   if (live) metadata.push(live.control);
-  const controls: HTMLElement[] = [label(isFolder ? "Folder name" : "Title", title)];
-  if (isFolder && usesFolderName(folder) && note?.title !== title.value) {
-    controls.push(
-      node(
-        "p",
-        "Previous title “" + note?.title + "” could not be applied. Choose a unique folder name.",
-        "notice",
-      ),
-    );
-  }
+  const controls: HTMLElement[] = folderInputs?.controls ?? [label("Title", title)];
   if (isFolder) {
     controls.push(
       label("Parent folder", destination),
       node("p", "Changing the parent moves this folder and all its contents.", "sub"),
     );
   }
-  if (itemTitle) controls.push(label("Item title in Rate and tables", itemTitle));
   if (capture) {
     controls.push(
       label("Folder", destination),
@@ -212,12 +212,12 @@ export function edit(
             itemRecurrence(index, folder, existing).affectsPriority
         ? ["Priority"]
         : [];
-      if (isFolder) {
+      if (folderInputs) {
         const data = {
           ...values,
-          name: title.value,
+          name: folderInputs.name.value,
           parentId: destinationId,
-          itemTitle: itemTitle?.value,
+          itemTitle: folderInputs.itemTitle(),
         };
         return actions.save(index, () => editFolder(index, folder, data), fields);
       }
@@ -242,14 +242,13 @@ export function edit(
   );
 }
 export function newFolder(index: Index, actions: Actions, parent: Folder) {
-  const name = input();
-  name.required = true;
+  const { name, title, controls } = folderFields(index);
   modal(
     "New folder",
     parent.id === index.tree.root.id
-      ? [label("Name", name)]
-      : [node("p", folderLabel(index, parent)), label("Name", name)],
-    () => actions.save(index, () => addFolder(index, parent, name.value)),
+      ? controls
+      : [node("p", folderLabel(index, parent)), ...controls],
+    () => actions.save(index, () => addFolder(index, parent, name.value, title.value)),
     "Create folder",
   );
 }

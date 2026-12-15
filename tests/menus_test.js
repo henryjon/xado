@@ -3,7 +3,7 @@ import { competitionsView, ratePage, rateShortcut } from "../dist/competitions-u
 import { answer } from "../dist/competitions.js";
 import { renderActivity } from "../dist/activity.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
-import { cardActions, edit, renderCardLockouts } from "../dist/edit-ui.js";
+import { cardActions, edit, newFolder, renderCardLockouts } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsPage } from "../dist/statistics.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
@@ -751,6 +751,47 @@ Deno.test("Baseline entropy defaults to four bits and accepts nonnegative decima
     }
   } finally {
     globalThis.document = previous;
+  }
+});
+
+Deno.test("Rate puts touch age above the folder title used in tables and saved answers", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.folders[1].parameters.branch = "one";
+    data.notes[1].schedules[0].folderId = 1;
+    const base = indexLibrary(data);
+    const title = "Read a book";
+    const index = editFolder(base, base.folders.get(2), {
+      name: "Child",
+      parentId: 1,
+      itemTitle: title,
+      recurring: true,
+      tags: [],
+      notes: "",
+      url: "",
+    });
+    const { root, find, saved } = await startRate(index.data);
+    const card = root.all.find((el) =>
+      el["aria-keyshortcuts"] && el.all.some((c) => c.textContent === title)
+    );
+    assert.deepEqual(card.children.map((el) => el.className), ["sub", "age", "rate-copy"]);
+    assert.match(card.children[0].textContent, /Folder · Child/);
+    assert.equal(card.children[2].children[0].textContent, title);
+    assert.ok(!find("Assume the touch ages shown."));
+    const css = await Deno.readTextFile("dist/style.css");
+    assert.doesNotMatch(css, /\.rate-choice \.age\s*\{[^}]*\border\s*:/);
+    await find("Draw").onclick();
+    const { first, second } = saved[0].data.comparisons[0];
+    assert.ok([first.title, second.title].includes(title));
+    const tables = new Element("section");
+    tournamentTablesPage(tables, saved[0], {});
+    assert.ok(tables.all.some((el) => el.textContent === title));
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
   }
 });
 
@@ -1866,6 +1907,58 @@ Deno.test("Editing Recurring only refits an item that controls its own Priority"
     await change("recursive", true, false);
     await change("recursive", false, true);
     assert.deepEqual(refits, [[], [], ["Priority"]]);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("New folder and Edit folder offer Title regardless of the previous label", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+    let index = indexLibrary(data);
+    const actions = { save: (_, apply) => index = apply() };
+    const field = (name) => dialog.all.find((el) => el.textContent === name).children[0];
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const open = (id) => edit(index, actions, index.folders.get(id), undefined, true);
+    const older = ensureFolder(index, index.folders.get(3));
+    for (
+      const initial of [undefined, "", "Inside", "Child::Inside", "xado::Child::Inside", "Walk"]
+    ) {
+      const copy = structuredClone(older.data);
+      const folder = copy.folders[2];
+      if (initial === undefined) delete folder.metadata;
+      else {
+        delete folder.metadata.titleMode;
+        folder.metadata.title = folder.metadata.fields.Title = initial;
+      }
+      index = indexLibrary(copy);
+      open(3);
+      assert.equal(field("Folder name").value, "Inside");
+      assert.equal(field("Title").required, false);
+      assert.equal(field("Title").value, initial === "Walk" ? initial : "");
+      if (initial?.includes("::")) assert.equal(field("Title").placeholder, "Child::Inside");
+      field("Title").value = "Take a walk";
+      await submit();
+      open(3);
+      assert.equal(field("Title").value, "Take a walk");
+      assert.equal(index.folders.get(3).name, "xado::Child::Inside");
+      field("Title").value = "";
+      await submit();
+      assert.equal(index.folders.get(3).metadata.title, "Inside");
+    }
+    newFolder(index, actions, index.folders.get(2));
+    field("Folder name").value = "Books";
+    field("Title").value = "Read a book";
+    await submit();
+    open(index.data.folders.at(-1).id);
+    assert.equal(field("Folder name").value, "Books");
+    assert.equal(field("Title").value, "Read a book");
   } finally {
     globalThis.document = previous;
   }

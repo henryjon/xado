@@ -1,7 +1,7 @@
 import { mapRuleFolders } from "./rules.ts";
 import type { Historical } from "./rules.ts";
-import type { Fit, Folder, Index, Library } from "./storage.ts";
-import { folderBranch, folderName, folderPath, usesFolderName } from "./tree.ts";
+import type { Fit, Folder, FolderMetadata, Index, Library } from "./storage.ts";
+import { folderBranch, folderName, folderTitleMode } from "./tree.ts";
 
 // The editor supplies one name and the ID of its parent. Qualified paths
 // are derived here for storage, requirement matching and model grouping.
@@ -9,8 +9,6 @@ export interface FolderLocation {
   parentId: number;
   name: string;
 }
-
-export class FolderNameError extends Error {}
 
 function childPath(parent: Folder, name: string) {
   return parent.name + "::" + name;
@@ -24,14 +22,35 @@ export function folderLocation(index: Index, location: FolderLocation, except?: 
   if (
     !name || name.includes("::") || name.startsWith(":") || name.endsWith(":") ||
     name.includes("\n") || name.includes("\r")
-  ) throw new FolderNameError("Provide a folder name without a path separator.");
+  ) throw new Error("Provide a folder name without a path separator.");
   const key = name.toLowerCase();
   if (node.children.some((f) => f.id !== except && f.name.toLowerCase() === key)) {
-    throw new FolderNameError(
+    throw new Error(
       "Choose a unique name. This parent already has a folder with that name.",
     );
   }
   return { parentId: parent.id, name, path: childPath(parent, name) };
+}
+
+// Keep the stored note and any older fitted labels consistent. The path is
+// always an input to this operation and can never be changed by setting a title.
+export function withFolderTitle(
+  folder: Folder,
+  metadata: FolderMetadata,
+  titleMode: NonNullable<FolderMetadata["titleMode"]>,
+  custom = metadata.title,
+): FolderMetadata {
+  const title = titleMode === "custom"
+    ? custom
+    : titleMode === "path"
+    ? folder.name
+    : folderName(folder);
+  const states = metadata.states.map((entry) =>
+    entry.state.title !== undefined && entry.state.title !== title
+      ? { ...entry, state: { ...entry.state, title } }
+      : entry
+  );
+  return { ...metadata, titleMode, title, fields: { ...metadata.fields, Title: title }, states };
 }
 
 // Moving and renaming are one operation. Only the branch root changes parent.
@@ -98,25 +117,14 @@ function updateReferences(
     const updated = moved.get(current.id) ?? current;
     const meta = current.metadata;
     if (!meta) return updated;
-    const title = updated === current ? meta.title : relocatedTitle(index, current, updated);
-    const states = meta.states.map((entry) => {
-      const result = fit(entry);
-      if (title === meta.title || !result.state.title) return result;
-      return { ...result, state: { ...result.state, title } };
-    });
-    if (title === meta.title && states.every((s, i) => s === meta.states[i])) return updated;
-    const fields = title === meta.title ? meta.fields : { ...meta.fields, Title: title };
-    return { ...updated, metadata: { ...meta, title, fields, states } };
+    const states = meta.states.map(fit);
+    if (updated === current && states.every((s, i) => s === meta.states[i])) return current;
+    const metadata = { ...meta, states };
+    if (updated === current) return { ...current, metadata };
+    return {
+      ...updated,
+      metadata: withFolderTitle(updated, metadata, folderTitleMode(index, current)),
+    };
   });
   return { ...data, info, folders, states: data.states.map(fit) };
-}
-
-function relocatedTitle(index: Index, before: Folder, after: Folder) {
-  const title = before.metadata!.title;
-  if (title === folderName(before)) return folderName(after);
-  if (title === before.name) return after.name;
-  if (title === folderPath(index, before.name)) return folderPath(index, after.name);
-  // Preserve independent item titles and any unresolved earlier name edits in descendants.
-  if (usesFolderName(before) && folderName(before) !== folderName(after)) return folderName(after);
-  return title;
 }

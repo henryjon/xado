@@ -443,9 +443,6 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     }
     const matchup = node("div", undefined, "rate-matchup");
     matchup.append(node("h2", config.question || "Which is higher?"));
-    if (q.first.days !== null || q.second.days !== null) {
-      matchup.append(node("p", "Assume the touch ages shown."));
-    }
     const choices = node("div", undefined, "choices rate-choices");
     for (const side of ["first", "second"] as const) {
       const { nid, days } = q[side];

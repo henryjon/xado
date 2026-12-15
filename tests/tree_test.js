@@ -85,6 +85,7 @@ Deno.test("relative and imported paths match the same subtree without changing s
   assert.equal(folderPath(index, "xado::Child::xado::Inside"), "Child::xado::Inside");
   assert.equal(folderPath(index, "xado2::Inside"), "xado2::Inside");
   const metadata = ensureFolder(index, index.folders.get(3)).folders.get(3).metadata;
+  delete metadata.titleMode; // Existing folder with a generated full-path title.
   const copy = indexLibrary({
     ...index.data,
     folders: index.data.folders.map((d) =>

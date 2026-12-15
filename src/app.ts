@@ -22,7 +22,6 @@ import { button, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardActions, edit, historyButtons, newFolder, renderCardLockouts } from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
-import { acceptLibrary } from "./folder-names.ts";
 import { settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { activeLockouts, cardScore } from "./contract.ts";
@@ -716,7 +715,7 @@ function syncStatus() {
       ? "Enter your private key to sync an encrypted copy of these cards across your devices."
       : "Before adding cards, enter the private key from your other device or restore a backup.";
   }
-  if (link.pending || link.repairPending) return "Changes saved here. Waiting to upload.";
+  if (link.pending) return "Changes saved here. Waiting to upload.";
   if (!link.revision) return "Connected. Waiting for cards from your other device.";
   return "Last synced · " + timestamp.format(link.checked);
 }
@@ -753,7 +752,7 @@ function updateControls() {
   manage.setAttribute("aria-label", manage.title);
   element("sync").dataset.state = warning
     ? "warning"
-    : link?.revision && !link.pending && !link.repairPending
+    : link?.revision && !link.pending
     ? "synced"
     : "";
   element("sync-state").textContent = syncStatus();
@@ -878,7 +877,7 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
       local.library === outcome.library;
     // Avoid writing to disk every minute when nothing changed.
     if (unchanged) local.link = outcome.link;
-    else display(await acceptLibrary(db, local, outcome.library, outcome.link));
+    else display(await writeLocal(db, local, outcome.library, outcome.link));
   } catch (error) {
     problem = error instanceof SyncError
       ? error.message
@@ -933,7 +932,7 @@ async function changeLibrary(next: Index | null, unlink = false) {
   updateControls();
   try {
     const link = !unlink && next && local.link ? { ...local.link, pending: true } : null;
-    const saved = await acceptLibrary(db, local, next, link);
+    const saved = await writeLocal(db, local, next, link);
     problem = "";
     conflict = null;
     if (!next) history.replaceState(null, "", location.pathname);
@@ -1024,7 +1023,7 @@ async function main() {
   void startOffline();
   try {
     db = await openLibrary();
-    display(await acceptLibrary(db, await loadLocal(db)));
+    display(await loadLocal(db));
   } catch (error) {
     element("loading").textContent = error instanceof DOMException && error.name === "VersionError"
       ? "This version of xado cannot open the database on this device. Your local data is unchanged."

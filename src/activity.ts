@@ -1,6 +1,6 @@
 import type { Index } from "./storage.ts";
 import type { Comparison, Participant, Touch } from "./history.ts";
-import { folderPath } from "./tree.ts";
+import { folderPath, itemTitle } from "./tree.ts";
 import { element, node, pair, raw, scoreLabel, timestamp } from "./ui.ts";
 
 export function activityPage(route: string) {
@@ -46,9 +46,10 @@ export function prepareActivity(index: Index | null, route: string) {
 type Event = Touch | Comparison;
 
 function eventTitle(index: Index, p: Participant | Touch) {
-  const title = p.title || index.sources.get(p.nid)?.title || "Note " + p.nid;
-  if (index.notes.has(p.nid)) return title;
-  return folderPath(index, title) || "Top level";
+  // Recorded titles are snapshots, including any literal path-like text.
+  if (p.title) return p.title;
+  const source = index.sources.get(p.nid);
+  return source ? itemTitle(index, source) : "Note " + p.nid;
 }
 
 function eventDetails(event: Event, index: Index) {
@@ -145,7 +146,7 @@ function itemTouches(index: Index, nid: number): Touch[] {
     for (const at of new Set(note.touches)) {
       const id = nid + "/" + at;
       if (!index.touches.has(id)) {
-        events.push({ id, nid, at, title: note.title, source: "Library" });
+        events.push({ id, nid, at, title: itemTitle(index, note), source: "Library" });
       }
     }
   }

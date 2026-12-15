@@ -3,9 +3,9 @@ import { indexLibrary } from "./storage.ts";
 import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { modeFor, resolveParameter } from "./parameters.ts";
-import { folderLocation, relocateFolder } from "./folders.ts";
+import { folderLocation, relocateFolder, withFolderTitle } from "./folders.ts";
 import type { FolderLocation } from "./folders.ts";
-import { folderBranch, folderName, hasItemTitle, itemNotes, usesFolderName } from "./tree.ts";
+import { folderBranch, folderName, folderTitleMode, itemNotes } from "./tree.ts";
 import { qualifiedRule } from "./rules.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
@@ -139,30 +139,28 @@ export function editFolder(index: Index, folder: Folder, edit: FolderEdit) {
   const current = index.folders.get(folder.id)!;
   const updated = data.folders.find((f) => f.id === folder.id)!;
   const m = updated.metadata ?? newFolderMetadata(index, updated);
-  const title = usesFolderName(updated)
-    ? folderName(updated)
-    : hasItemTitle(index, current)
-    ? edit.itemTitle?.trim() ?? m.title
-    : m.title;
-  if (!title) throw new Error("Provide an item title.");
-  const metadata = editNote(m, title, {
+  const title = edit.itemTitle?.trim();
+  const mode = title === undefined ? folderTitleMode(index, current) : title ? "custom" : "name";
+  const details = editNote(m, m.title, {
     ...edit,
     recurring: modeFor(current, "Priority") ? edit.recurring : m.recurring,
   });
+  const metadata = withFolderTitle(updated, details, mode, title);
   return indexLibrary({
     ...data,
     folders: data.folders.map((d) => d.id === folder.id ? { ...d, metadata } : d),
   });
 }
-export function addFolder(index: Index, parent: Folder, input: string) {
+export function addFolder(index: Index, parent: Folder, input: string, title = "") {
   const { parentId, name, path } = folderLocation(index, { parentId: parent.id, name: input });
   const id = newId(index);
-  const note = fresh(index, id, id, name);
+  const custom = title.trim();
+  const note = fresh(index, id, id, custom || name);
   const folder: Folder = {
     id,
     parentId,
     name: path,
-    metadata: { ...note, states: [] },
+    metadata: { ...note, states: [], titleMode: custom ? "custom" : "name" },
     parameters: {
       one: Object.fromEntries(
         Object.keys(index.data.info.fields).filter((f) => f !== "Priority").map((f) => [f, false]),
@@ -319,7 +317,7 @@ export function duration(text: string) {
 
 function newFolderMetadata(index: Index, folder: Folder) {
   const note = fresh(index, newId(index), folder.id, folderName(folder));
-  return { ...note, states: [] };
+  return { ...note, states: [], titleMode: "name" as const };
 }
 
 // Create folder metadata on the first edit.
