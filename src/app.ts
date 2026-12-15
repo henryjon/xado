@@ -15,7 +15,16 @@ import { folderParameters, parameterValues } from "./parameters-ui.ts";
 import type { FolderNode } from "./tree.ts";
 import { folderLabel, folderPath, itemNotes, itemTitle, tournamentLabel } from "./tree.ts";
 import { startOffline } from "./offline.ts";
-import { detailFields, element, markTitle, node, pair, raw, timestamp } from "./ui.ts";
+import {
+  cardScoreFormat,
+  detailFields,
+  element,
+  markTitle,
+  node,
+  pair,
+  raw,
+  timestamp,
+} from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, message, refit, switchControl } from "./actions.ts";
@@ -27,7 +36,7 @@ import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { cardScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, ratePage, rateShortcut } from "./competitions-ui.ts";
-import { statisticsPage } from "./statistics.ts";
+import { statisticsView } from "./statistics.ts";
 
 const dialog = document.querySelector("dialog")!;
 const search = element<HTMLInputElement>("search");
@@ -312,7 +321,7 @@ function renderCard(note: Note, index: Index) {
   );
   refreshVisiblePage = () => {
     views.refresh();
-    element("card-score").textContent = String(cardScore(index, note));
+    element("card-score").textContent = cardScoreFormat.format(cardScore(index, note));
   };
   refreshOnUnlock(index, refreshVisiblePage);
 }
@@ -510,7 +519,7 @@ const work = element("workspace");
 const settingsSections = ["#requirements", "#presets", "#parameters", "#appearance"];
 const menus = [
   { route: "#settings", title: "Settings", pages: settingsSections },
-  { route: "#data", title: "Data", pages: ["#tables", "#comparisons", "#touches"] },
+  { route: "#data", title: "Data", pages: ["#tables", "#comparisons"] },
 ];
 const workflows = ["#contract", "#competitions", "#tables", "#statistics", ...settingsSections];
 let view: { route: string; id: string; render: (index: Index) => void } | undefined;
@@ -529,7 +538,7 @@ function showWorkspace(route: string, index: Index) {
       : route === "#tables"
       ? (i: Index) => tournamentTablesPage(root, i, actions)
       : route === "#statistics"
-      ? (i: Index) => statisticsPage(root, i)
+      ? statisticsView(root, actions)
       : (i: Index) => settingsPage(root, i, actions, route);
     view = { route, id: index.data.info.id, render };
   }
@@ -541,6 +550,10 @@ function navigate() {
   clearTimeout(unlockTimer);
   const { library } = local;
   let route = location.hash;
+  if (route === "#touches") {
+    route = "#statistics";
+    history.replaceState(history.state, "", route);
+  }
   // A bookmark or Forward can still point to a deleted folder.
   if (library && route.startsWith("#tree/") && !folderAt(route)) {
     route = trail().findLast((page) => folderAt(page)) ?? "#tree";
@@ -606,7 +619,7 @@ function navigate() {
     }
     if (route === "#statistics") {
       refreshVisiblePage = () => {
-        if (!work.contains(document.activeElement)) showWorkspace(route, library);
+        if (!work.querySelector(".chart-plot:focus")) showWorkspace(route, library);
       };
     }
     if (rate || route === "#contract") {

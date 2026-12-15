@@ -158,14 +158,12 @@ header {
   #home { grid-template-columns: repeat(12, minmax(0, 1fr)); width: min(100%, 55rem); }
   #home button { grid-column: span 3; }
   #home :is(#data, #statistics, #settings) { grid-column: span 4; }
-  .submenu .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, 55rem); }
-  #settings-menu .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .submenu .tiles { width: min(100%, 55rem); }
 }
 @media (min-width: 900px) {
   #settings-menu .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
-  #tables { grid-column: 1/-1; flex-direction: row; min-height: 6rem; }
   #home .paper { min-height: clamp(6.6rem, 17svh, 9.5rem); }
   #home #settings { grid-column: 1 / -1; flex-direction: row; min-height: 3.5rem; padding: .75rem; }
   #settings img { width: 2rem; }
@@ -250,7 +248,7 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
   border-radius: 1rem 1rem 0 0;
   box-shadow: 0 1px var(--line);
 }
-#sort { color: var(--blue); }
+.columns button { color: var(--blue); }
 .row {
   justify-content: space-between;
   width: 100%;
@@ -478,7 +476,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   font: inherit; font-size: .92rem; font-weight: 550; color: var(--blue);
   background: var(--surface); border: 1px solid var(--border); border-radius: .8rem;
 }
-#more-history {
+#more-history, .more-history {
   width: 100%; color: var(--blue); background: var(--action-bg);
   border-radius: 0 0 1rem 1rem; padding: .75rem;
 }
@@ -542,6 +540,16 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   font-variant-numeric: tabular-nums;
 }
 .score-chart.intraday { --accent: var(--green); }
+.touch-history > summary { padding-inline: 1.25rem; }
+.touch-history > summary::before {
+  content: ""; display: inline-block; vertical-align: middle;
+  width: 1.65rem; height: 1.5rem; margin-inline: .25rem .5rem;
+  background: url("./touches.svg") center / contain no-repeat;
+}
+.touch-history .columns { padding-block: .55rem; border-radius: 0; }
+.touch-history .search { min-width: 0; font-size: 1rem; font-weight: 400; color: var(--ink); }
+.touch-history .columns button { flex: none; }
+.touch-history > p { text-align: center; }
 .chart-heading, .chart-readout {
   display: flex;
   justify-content: space-between;

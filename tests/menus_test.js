@@ -5,11 +5,11 @@ import { renderActivity } from "../dist/activity.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { cardActions, cardViews, edit, newFolder } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
-import { statisticsPage } from "../dist/statistics.js";
+import { statisticsView } from "../dist/statistics.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { editCard, editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
 import { folderParameters, parameterValues } from "../dist/parameters-ui.js";
-import { detailFields, markTitle, webLink } from "../dist/ui.js";
+import { cardScoreFormat, detailFields, markTitle, webLink } from "../dist/ui.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
 Deno.test("Home links directly to Tree and Browse with separate folder and card icons", async () => {
@@ -37,7 +37,7 @@ Deno.test("Home links directly to Tree and Browse with separate folder and card 
     /<button id="browse" class="paper">\s*<img src="\.\/cards\.svg"[^>]*>Browse\s*<\/button>/,
   );
   assert.equal(html.match(/id="browse"/g).length, 1);
-  assert.deepEqual(buttons("Data"), ["tables", "comparisons", "touches"]);
+  assert.deepEqual(buttons("Data"), ["tables", "comparisons"]);
   assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters", "appearance"]);
   assert.match(html, /src="\.\/settings\.svg"/);
   assert.equal(html.match(/type="file"/g).length, 1);
@@ -63,6 +63,20 @@ class Element {
   }
 }
 
+Deno.test("card Scores always show three decimal places without exponents", () => {
+  for (
+    const [value, expected] of [
+      [1, "1.000"],
+      [1.23456, "1.235"],
+      [0.002, "0.002"],
+      [1e-10, "0.000"],
+      [Number.MIN_VALUE, "0.000"],
+      [1e21, "1000000000000000000000.000"],
+    ]
+  ) assert.equal(cardScoreFormat.format(value), expected);
+  assert.match(cardScoreFormat.format(Number.MAX_VALUE), /^\d+\.000$/);
+});
+
 Deno.test("Statistics fits only the daily bars and keeps both charts interactive", () => {
   const previous = globalThis.document;
   globalThis.document = {
@@ -73,7 +87,8 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
     const root = new Element("div");
     const now = new Date(2026, 11, 15, 11).getTime();
     const touches = [{ at: now - 36 * 3600000, score: 2 }, { at: now, score: .25 }];
-    statisticsPage(root, { data: { touches } }, now);
+    const render = statisticsView(root, {});
+    render({ data: { touches } }, now);
     const plots = root.all.filter((el) => el.role === "slider");
     assert.equal(plots.length, 2);
     const [daily, cumulative] = plots;
@@ -100,13 +115,93 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
     assert.match(daily["aria-valuetext"], /Score 0\.25$/);
     daily.onkeydown({ key: "ArrowLeft", preventDefault() {} });
     assert.match(daily["aria-valuetext"], /Score 0$/);
-    statisticsPage(root, { data: { touches: [{ at: now }] } }, now);
+    render({ data: { touches: [{ at: now }] } }, now);
     assert.ok(!root.all.some((el) => el.class === "chart-trend"));
     assert.equal(
       root.all.filter((el) => el.textContent === "No scored touches in this period.").length,
       2,
     );
     assert.ok(!root.all.some((el) => /NaN|Infinity/.test(el.d)));
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Statistics keeps the full Touches log collapsed below the intraday plot until opened", () => {
+  const previous = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    createElementNS: (_, tag) => new Element(tag),
+  };
+  try {
+    const root = new Element("div");
+    const render = statisticsView(root, {});
+    const data = fixture();
+    const now = Date.now();
+    for (let n = 0; n < 81; n++) {
+      const at = now - n * 1000;
+      data.touches.push({
+        id: "2/" + at,
+        nid: 2,
+        at,
+        title: "Touch " + n,
+        source: "Xado",
+        score: .123456,
+      });
+    }
+    const index = indexLibrary(data);
+    render(index, now);
+    const history = root.children.at(-1);
+    assert.ok(root.children.at(-2).children.at(-1).className.endsWith("intraday"));
+    assert.equal(history.tag, "details");
+    assert.equal(history.children[0].textContent, "Touches · 82");
+    const rows = () => history.all.filter((e) => e.className === "event");
+    const titles = () =>
+      history.all.filter((e) => e.className === "event-title").map((e) => e.textContent);
+    assert.ok(!history.open);
+    assert.equal(rows().length, 0);
+    history.open = true;
+    history.ontoggle();
+    assert.equal(rows().length, 80);
+    assert.equal(titles()[0], "Touch 0");
+    const more = history.all.find((e) => e.className === "more-history");
+    more.onclick();
+    assert.ok(more.hidden);
+    assert.equal(rows().length, 82);
+    assert.equal(titles().at(-1), "Same");
+    const sort = history.all.find((e) => e.textContent === "Date ↓");
+    sort.onclick();
+    assert.equal(titles()[0], "Same");
+    const search = history.all.find((e) => e.type === "search");
+    search.value = "touch 80";
+    search.oninput();
+    assert.equal(history.children[0].textContent, "Touches · 1 of 82");
+    assert.deepEqual(titles(), ["Touch 80"]);
+    const row = rows()[0];
+    row.open = true;
+    row.ontoggle();
+    assert.ok(row.all.some((el) => el.tag === "dd" && el.children[0] === "0.123456"));
+    render(index, now + 60000);
+    assert.equal(rows()[0], row);
+    assert.ok(history.open && row.open);
+    assert.equal(search.value, "touch 80");
+    assert.equal(sort.textContent, "Date ↑");
+    const changed = indexLibrary({ ...data, touches: data.touches.slice(0, -1) });
+    render(changed, now + 120000);
+    assert.equal(rows().length, 0);
+    assert.ok(history.open && history.all.some((e) => e.textContent === "No matching touches."));
+    search.value = "1";
+    search.oninput();
+    assert.equal(titles()[0], "Same");
+    history.open = false;
+    history.ontoggle();
+    render(indexLibrary({ ...data, touches: [] }), now);
+    assert.ok(!history.open);
+    history.open = true;
+    history.ontoggle();
+    search.value = "";
+    search.oninput();
+    assert.ok(history.all.some((e) => e.textContent === "No touches yet."));
   } finally {
     globalThis.document = previous;
   }

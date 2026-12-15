@@ -1,3 +1,5 @@
+import type { Actions } from "./actions.ts";
+import { touchHistory } from "./activity.ts";
 import type { Touch } from "./history.ts";
 import type { Index } from "./storage.ts";
 import { node } from "./ui.ts";
@@ -202,7 +204,13 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
   return panel;
 }
 
-export function statisticsPage(root: HTMLElement, index: Index, now = Date.now()) {
-  const data = scoreHistory(index.data.touches, now);
-  root.replaceChildren(node("h1", "Statistics"), chart(data, true), chart(data, false));
+export function statisticsView(root: HTMLElement, actions: Actions) {
+  const charts = node("div");
+  const history = touchHistory(actions);
+  root.replaceChildren(node("h1", "Statistics"), charts, history.panel);
+  return (index: Index, now = Date.now()) => {
+    const data = scoreHistory(index.data.touches, now);
+    charts.replaceChildren(chart(data, true), chart(data, false));
+    history.update(index);
+  };
 }

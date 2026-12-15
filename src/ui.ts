@@ -58,6 +58,13 @@ export function detailFields(note: Note, isFolder: boolean) {
   return rows;
 }
 
+// Fixed decimals even for magnitudes where Number.toFixed switches to exponents.
+export const cardScoreFormat = new Intl.NumberFormat("en-GB", {
+  useGrouping: false,
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3,
+});
+
 export function scoreLabel(score: number, label = "Score") {
   const rounded = Number(score.toPrecision(4));
   const text = node(

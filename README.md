@@ -7,8 +7,8 @@ All home screen actions work offline after installation. Changes save on this de
 - **Rate** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
 - **Tree** opens your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order.
-- **Data** opens **Tournament tables**, **Comparisons** and **Touches**.
-- **Statistics** plots daily Score totals and the running total for the last 48 hours.
+- **Data** opens **Tournament tables** and **Comparisons**.
+- **Statistics** plots daily Score totals and the running total for the last 48 hours. Expand **Touches** below the charts for the full touch history.
 - **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
 
 Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
@@ -17,13 +17,13 @@ Tap a card to see its fields, folder, tags, Note ID and fitted continuous parame
 
 Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. A lockout leaves the touch history unchanged.
 
-Every card shows its current **Score**. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
+Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
 **Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Backdate** on the card page uses that same calculation at the time of recording, with the earlier timestamp you requested. Future Priority changes leave recorded Scores intact.
 
 In the second row of buttons, **View lockouts** shows how many active restrictions apply to this card. Tap it to list restrictions on the card and its parent folders with local expiry times. The latest expiry appears first. The card stays locked until all applicable lockouts have ended. To remove one early, open **Contract → Temporary lockouts** and tap **Unlock**. Unlocking a folder removes that restriction for every card in the folder.
 
-Choose **View touches** for that card’s touch times or **View comparisons** for every matchup it took part in, including archived results. **This item** marks its side of each comparison, even if the title has changed. Tap the item name above the history to return. Folders with metadata have the same buttons for their own history. To see history across the whole library, use **Data**.
+Choose **View touches** for that card’s touch times or **View comparisons** for every matchup it took part in, including archived results. **This item** marks its side of each comparison, even if the title has changed. Tap the item name above the history to return. Folders with metadata have the same buttons for their own history. For the whole library, use **Statistics → Touches** or **Data → Comparisons**.
 
 ## Data
 
@@ -31,9 +31,6 @@ Tap **Data** on the home screen. Use **Data** above any of these views to return
 
 - **Tournament tables** shows each entry’s scores and the natural log of its overall sampling probability for each preset. Folder probabilities include all eligible descendants. Choose a tournament or export all tables to one CSV. If you just left Contract, the tables use its temporary filters and sort by the selected preset. **Reset table view** clears those choices. They also clear when the library changes or you restart xado.
 - **Comparisons** shows the result and the touch age used for each participant. **Just touched** means zero days and **Constant** means the question used no touch age. Filter by field or choose **Current model** or **Archived**. Tap a row for the exact values in days, both note IDs, the original timestamp and any earlier rating details.
-- **Touches** lists recorded touches, including those for cards that have since been removed. Tap a row for the note ID, source, exact time and full-precision **Score at touch** when available.
-
-Both histories start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 
 To delete one comparison, open it in **Data → Comparisons** or an item’s **View comparisons** list. Tap **Delete comparison** and confirm. This removes the result from both participants’ histories and syncs the deletion. For a current comparison, xado refits the affected field and saves both changes together. If the fit fails, the comparison stays in place. Archived comparisons have no effect on the model.
 
@@ -43,8 +40,11 @@ Open **Statistics** from Home. Tap or drag on a chart to inspect a value. With a
 
 - **Daily Score** adds the Scores recorded on each of the last 30 local calendar days, including today. Days with no scored touches have a total of zero. The straight line is a least-squares fit to all 30 daily totals, including today’s total so far. The equation uses the first date as day 0. The intercept is the fitted Score on that date and the slope is the estimated change in Score per day.
 - **Cumulative Score** starts 48 hours ago and steps up at each scored touch through the present. The total continues across midnight.
+- **Touches** starts collapsed below **Cumulative Score**. Tap it to see the full history, including unscored touches and touches on deleted cards. Tap a row for the note ID, source, exact time and full-precision **Score at touch** when available.
 
 Both graphs use saved touch times and Scores, including backdated touches and history from deleted cards. Earlier touches without a Score are skipped. The charts work offline.
+
+Both **Touches** and **Comparisons** start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 
 ## Settings
 

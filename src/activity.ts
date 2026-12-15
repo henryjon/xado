@@ -1,5 +1,5 @@
 import type { Index } from "./storage.ts";
-import { bar, button, deleteComparison } from "./actions.ts";
+import { bar, button, deleteComparison, input } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import type { Comparison, Participant, Touch } from "./history.ts";
 import { ageLabel } from "./questions.ts";
@@ -19,16 +19,25 @@ function involves(c: Comparison, nid?: number) {
   return nid === undefined || c.first.nid === nid || c.second.nid === nid;
 }
 
-let observer: IntersectionObserver | undefined;
+// The main history list and Statistics each own their paging button. Keep
+// the observer independent of the current list and its library snapshot.
+const observer = typeof IntersectionObserver === "undefined"
+  ? undefined
+  : new IntersectionObserver((entries, observer) => {
+    for (const { target, isIntersecting } of entries) {
+      const more = target as HTMLButtonElement;
+      if (!more.isConnected || more.hidden) observer.unobserve(more);
+      else if (isIntersecting) more.click();
+    }
+  }, { rootMargin: "500px" });
 
 export function prepareActivity(
   index: Index | null,
   route: string,
   saved?: { field: string; scope: string },
 ) {
-  observer?.disconnect();
-  observer = undefined;
   const more = element<HTMLButtonElement>("more-history");
+  observer?.unobserve(more);
   more.hidden = true;
   more.onclick = null;
   const fields = element<HTMLSelectElement>("history-field");
@@ -235,18 +244,31 @@ export function renderActivity(
   none.textContent = query || field || scope
     ? "No matching events."
     : "No " + page.name.toLowerCase() + " yet.";
-  const rows = element("rows");
+  renderRows(
+    events,
+    (event) => eventRow(event, index, actions, page.nid),
+    element("rows"),
+    element<HTMLButtonElement>("more-history"),
+    initialRows,
+  );
+}
+
+function renderRows(
+  events: Event[],
+  row: (event: Event) => HTMLElement,
+  rows: HTMLElement,
+  more: HTMLButtonElement,
+  initialRows = 0,
+) {
   rows.replaceChildren();
-  const more = element<HTMLButtonElement>("more-history");
   let shown = 0;
-  observer?.disconnect();
-  observer = undefined;
+  observer?.unobserve(more);
   function next() {
     const batch = events.slice(shown, Math.max(shown + 80, initialRows));
-    rows.append(...batch.map((event) => eventRow(event, index, actions, page.nid)));
+    rows.append(...batch.map(row));
     shown += batch.length;
     more.hidden = shown === events.length;
-    if (more.hidden) observer?.disconnect();
+    if (more.hidden) observer?.unobserve(more);
     else {
       more.textContent = "Show more · " + shown.toLocaleString() + " of " +
         events.length.toLocaleString();
@@ -254,10 +276,66 @@ export function renderActivity(
   }
   next();
   more.onclick = next;
-  if (!more.hidden && typeof IntersectionObserver !== "undefined") {
-    observer = new IntersectionObserver((entries) => {
-      if (entries.some((e) => e.isIntersecting) && more.onclick === next) next();
-    }, { rootMargin: "500px" });
-    observer.observe(more);
+  if (!more.hidden) observer?.observe(more);
+}
+
+// Keep the full log independent of the charts' time ranges and refresh timer.
+// Wait until the first expansion to sort and render the library's touches.
+export function touchHistory(actions: Actions) {
+  const panel = node("details", undefined, "paper touch-history");
+  const summary = node("summary", "Touches");
+  const search = input("", "Search titles or note IDs");
+  search.type = "search";
+  search.setAttribute("aria-label", "Search touches by title or note ID");
+  const box = node("label", undefined, "search");
+  box.append(search);
+  const rows = node("div");
+  const more = node("button", "Show more", "more-history");
+  more.type = "button";
+  more.hidden = true;
+  const none = node("p");
+  none.setAttribute("role", "status");
+  const sort = node("button", "Date ↓");
+  sort.type = "button";
+  sort.title = "Change date order";
+  const header = node("div", undefined, "columns");
+  header.append(box, sort);
+  panel.append(summary, header, rows, more, none);
+
+  let descending = true;
+  let index: Index;
+  let rendered = false;
+  function show() {
+    const query = search.value.trim().toLocaleLowerCase();
+    const events = selectEvents(index, "#touches", query, descending, "", "");
+    const matches = query ? events.length.toLocaleString() + " of " : "";
+    summary.textContent = "Touches · " + matches + index.data.touches.length.toLocaleString();
+    none.hidden = events.length > 0;
+    none.textContent = query ? "No matching touches." : "No touches yet.";
+    sort.textContent = descending ? "Date ↓" : "Date ↑";
+    renderRows(events, (event) => eventRow(event, index, actions), rows, more);
+    rendered = true;
   }
+  search.oninput = show;
+  sort.onclick = () => {
+    descending = !descending;
+    show();
+  };
+  panel.ontoggle = () => {
+    if (panel.open && !rendered) show();
+  };
+  function update(next: Index) {
+    if (index === next) return;
+    index = next;
+    summary.textContent = "Touches · " + index.data.touches.length.toLocaleString();
+    if (panel.open) show();
+    else if (rendered) {
+      observer?.unobserve(more);
+      rows.replaceChildren();
+      more.onclick = null;
+      more.hidden = true;
+      rendered = false;
+    }
+  }
+  return { panel, update };
 }
