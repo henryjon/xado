@@ -78,11 +78,9 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
   const { days, recent, start } = data;
   const title = daily ? "Daily Score" : "Cumulative Score";
   const period = daily ? "Last 30 days" : "Last 48 hours";
-  const total = daily ? days.reduce((sum, day) => sum + day.score, 0) : recent.at(-1)?.score ?? 0;
-  const fit = daily && total ? data.trend : undefined;
-  const peak = daily
-    ? Math.max(...days.map((day) => day.score), fit?.intercept ?? 0, fit?.last ?? 0)
-    : total;
+  const maximum = daily ? Math.max(...days.map((day) => day.score)) : recent.at(-1)?.score ?? 0;
+  const fit = daily && maximum ? data.trend : undefined;
+  const peak = Math.max(maximum, fit?.intercept ?? 0, fit?.last ?? 0);
   const unit = 10 ** Math.floor(Math.log10(peak / 4)) || 1;
   const step = ([1, 2, 2.5, 5, 10].find((n) => 4 * n * unit >= peak) ?? 10) * unit;
   const ceiling = Math.min(Number.MAX_VALUE, 4 * step);
@@ -92,8 +90,10 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
   const panel = node("section", undefined, "paper score-chart " + (daily ? "daily" : "intraday"));
   const heading = node("div", undefined, "chart-heading");
   const name = node("div"), sum = node("div");
+  const label = node("span"), value = node("strong");
   name.append(node("h2", title), node("span", period));
-  sum.append(node("strong", valueLabel(total)), node("span", "Total Score"));
+  if (daily) sum.append(value, label);
+  else sum.append(node("strong", valueLabel(maximum)), node("span", "Total Score"));
   heading.append(name, sum);
 
   const plot = node("div", undefined, "chart-plot");
@@ -146,9 +146,6 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
 
   const cursor = svg("line", { y1: 0, y2: 160, class: "chart-cursor" });
   graph.append(cursor);
-  const readout = node("div", undefined, "chart-readout");
-  const label = node("span"), value = node("strong");
-  readout.append(label, value);
   const end = daily ? days.length - 1 : windowMs / 60000;
   plot.tabIndex = 0;
   plot.setAttribute("role", "slider");
@@ -164,7 +161,9 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
     cursor.setAttribute("x1", String(position));
     cursor.setAttribute("x2", String(position));
     bars.forEach((bar, i) => bar.setAttribute("opacity", i === selected ? "1" : ".62"));
-    label.textContent = daily ? dayLabel.format(at) : timeLabel.format(at);
+    label.textContent = daily
+      ? (selected === end ? "Today" : dayLabel.format(at))
+      : timeLabel.format(at);
     value.textContent = valueLabel(score);
     plot.setAttribute("aria-valuenow", String(selected));
     plot.setAttribute("aria-valuetext", label.textContent + ", Score " + value.textContent);
@@ -199,8 +198,12 @@ function chart(data: ReturnType<typeof scoreHistory>, daily: boolean) {
     );
     panel.append(legend);
   }
-  panel.append(readout);
-  if (!total) panel.append(node("p", "No scored touches in this period.", "sub"));
+  if (!daily) {
+    const readout = node("div", undefined, "chart-readout");
+    readout.append(label, value);
+    panel.append(readout);
+  }
+  if (!maximum) panel.append(node("p", "No scored touches in this period.", "sub"));
   return panel;
 }
 

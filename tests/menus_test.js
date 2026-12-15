@@ -93,6 +93,10 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
     const plots = root.all.filter((el) => el.role === "slider");
     assert.equal(plots.length, 2);
     const [daily, cumulative] = plots;
+    const [dayHeading, recentHeading] = root.all.filter((el) => el.className === "chart-heading");
+    const headline = (heading) => heading.children[1].children.map((el) => el.textContent);
+    assert.deepEqual(headline(dayHeading), ["0.25", "Today"]);
+    assert.deepEqual(headline(recentHeading), ["2.25", "Total Score"]);
     assert.equal(daily.all.filter((el) => el.tag === "rect").length, 30);
     const trend = daily.all.find((el) => el.class === "chart-trend");
     assert.equal(trend.tag, "line");
@@ -116,6 +120,18 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
     assert.match(daily["aria-valuetext"], /Score 0\.25$/);
     daily.onkeydown({ key: "ArrowLeft", preventDefault() {} });
     assert.match(daily["aria-valuetext"], /Score 0$/);
+    assert.deepEqual(headline(dayHeading), ["0", "14 Dec"]);
+    daily.all.find((el) => el.tag === "svg").getBoundingClientRect = graph.getBoundingClientRect;
+    daily.onpointerdown({ clientX: 305 });
+    assert.deepEqual(headline(dayHeading), ["2", "13 Dec"]);
+    assert.deepEqual(headline(recentHeading), ["2.25", "Total Score"]);
+    render({ data: { touches: [touches[0]] } }, now);
+    assert.deepEqual(headline(root.all.find((el) => el.className === "chart-heading")), [
+      "0",
+      "Today",
+    ]);
+    assert.ok(root.all.some((el) => el.class === "chart-trend"));
+    assert.ok(!root.all.some((el) => el.textContent === "No scored touches in this period."));
     render({ data: { touches: [{ at: now }] } }, now);
     assert.ok(!root.all.some((el) => el.class === "chart-trend"));
     assert.equal(

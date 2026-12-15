@@ -38,7 +38,7 @@ To delete one comparison, open it in **Data → Comparisons** or an item’s **V
 
 Open **Statistics** from Home. Tap or drag on a chart to inspect a value. With a keyboard, focus a chart and use the arrow keys to move by a day or an hour. **Home** and **End** jump to the beginning and end.
 
-- **Daily Score** adds the Scores recorded on each of the last 30 local calendar days, including today. Days with no scored touches have a total of zero. The straight line is a least-squares fit to all 30 daily totals, including today’s total so far. The equation uses the first date as day 0. The intercept is the fitted Score on that date and the slope is the estimated change in Score per day.
+- **Daily Score** shows today’s score by default. Select any bar to see the score earned on that local calendar day alone. Days with no scored touches show zero. The straight line is a least-squares fit to all 30 daily totals, including today’s total so far. The equation uses the first date as day 0. The intercept is the fitted Score on that date and the slope is the estimated change in Score per day.
 - **Cumulative Score** starts 48 hours ago and steps up at each scored touch through the present. The total continues across midnight.
 - **Touches** starts collapsed below **Cumulative Score**. Tap it to see the full history, including unscored touches and touches on deleted cards. Tap a row for the note ID, source, exact time and full-precision **Score at touch** when available.
 
