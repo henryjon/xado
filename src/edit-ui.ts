@@ -1,6 +1,7 @@
 import type { Folder, Index, Note } from "./storage.ts";
 import {
   addFolder,
+  changeTouch,
   deleteCard,
   duration,
   editCard,
@@ -24,6 +25,7 @@ import {
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardLockouts } from "./contract.ts";
+import type { Touch } from "./history.ts";
 import { itemRecurrence, recurrenceAt } from "./parameters.ts";
 import { recurringSwitch } from "./parameters-ui.ts";
 import type { Lockout } from "./rules.ts";
@@ -290,54 +292,71 @@ function durationInput(prompt: string) {
   return { when, fields };
 }
 
-// Use the offset on the expiry date, which can differ from today's across a
-// daylight saving change.
+// The chosen date can have a different daylight saving offset from today.
 function localMinute(at: number) {
   const offset = new Date(at).getTimezoneOffset() * 60000;
   return new Date(at - offset).toISOString().slice(0, 16);
 }
 
-function lockoutTiming(index: Index, actions: Actions, current?: number) {
-  const { when, fields } = durationInput("Lock for");
+function dateTimeInput(kind: "touch" | "lockout", current?: number) {
   const initial = current === undefined ? "" : localMinute(current);
-  const end = input(initial);
-  end.type = "datetime-local";
-  end.min = localMinute(Date.now());
-  end.required = true;
-  const dateField = label("Until (local time)", end);
+  const date = input(initial);
+  date.type = "datetime-local";
+  if (kind === "touch") date.max = localMinute(Date.now());
+  else date.min = localMinute(Date.now());
+  date.required = true;
+  const field = label(kind === "touch" ? "Touched at (local time)" : "Until (local time)", date);
 
-  const { control, option } = segmentedOptions("lockout-timing");
+  function value() {
+    // Saving an untouched minute must preserve seconds and the exact instant
+    // if this local time occurred twice during a daylight saving change.
+    if (current !== undefined && date.value === initial) return current;
+    const at = new Date(date.value).getTime();
+    if (!Number.isFinite(at) || localMinute(at) !== date.value) {
+      throw new Error("Choose a valid local date and time.");
+    }
+    return at;
+  }
+  return { field, value };
+}
+
+function timingInput(kind: "backdate" | "lockout", current?: number) {
+  const past = kind === "backdate";
+  const { when, fields } = durationInput(past ? "How long ago?" : "Lock for");
+  const date = dateTimeInput(past ? "touch" : "lockout", current);
+  const { control, option } = segmentedOptions(kind + "-timing");
   control.setAttribute("role", "radiogroup");
-  control.setAttribute("aria-label", "Lockout timing");
+  control.setAttribute("aria-label", past ? "Backdate timing" : "Lockout timing");
   const editor = node("div");
-  const byDuration = option("duration", "Duration", current === undefined);
-  const byDate = option("until", "Date & time", current !== undefined);
+  const byDuration = option("duration", past ? "Time ago" : "Duration", current === undefined);
+  const byDate = option(past ? "at" : "until", "Date & time", current !== undefined);
   function showField() {
     // Keep both drafts, but only the selected input participates in form validation.
-    if (byDate.checked) editor.replaceChildren(dateField);
+    if (byDate.checked) editor.replaceChildren(date.field);
     else editor.replaceChildren(...fields);
   }
   byDuration.onchange = byDate.onchange = showField;
   showField();
 
+  function value() {
+    if (byDate.checked) return date.value();
+    const ms = duration(when.value);
+    return past ? Date.now() - ms : Date.now() + ms;
+  }
+  return { fields: [control, editor], value };
+}
+
+function lockoutTiming(index: Index, actions: Actions, current?: number) {
+  const timing = timingInput("lockout", current);
   function save(target: Pick<Lockout, "kind" | "id">) {
-    let until: number;
-    if (byDate.checked) {
-      // Saving an untouched minute must preserve the original seconds.
-      if (current !== undefined && end.value === initial) return;
-      until = new Date(end.value).getTime();
-      if (!Number.isFinite(until) || localMinute(until) !== end.value) {
-        throw new Error("Choose a valid local date and time.");
-      }
-    } else {
-      until = Date.now() + duration(when.value);
-    }
+    const until = timing.value();
+    if (until === current) return;
     return actions.save(index, () => {
       if (until <= Date.now()) throw new Error("Choose a time in the future.");
       return lock(index, { ...target, until });
     });
   }
-  return { fields: [control, editor], save };
+  return { fields: timing.fields, save };
 }
 
 export function touchWithNoteButton(
@@ -370,19 +389,16 @@ export function timingButtons(
   folder: Folder,
 ) {
   const backdate = button("Backdate", () => {
-    const { when, fields } = durationInput("How long ago?");
+    const timing = timingInput("backdate");
     const text = area("", 3);
     modal("Backdate a touch", [
       node("p", note.title),
       node("p", "Backdated touches earn no points.", "sub"),
-      ...fields,
+      ...timing.fields,
       label("Touch note (optional)", text),
     ], () => {
-      const ms = duration(when.value);
-      return actions.save(
-        index,
-        () => touch(index, note.id, Date.now() - ms, undefined, text.value),
-      );
+      const at = timing.value();
+      return actions.save(index, () => touch(index, note.id, at, undefined, text.value));
     }, "Record touch");
   });
   const lockout = button("Lockout", () => {
@@ -413,6 +429,38 @@ export function historyButtons(actions: Actions, note: Note) {
     button("View touches", () => actions.go("#touches/" + note.id)),
     button("View comparisons", () => actions.go("#comparisons/" + note.id)),
   ];
+}
+
+export function touchActions(index: Index, actions: Actions, event: Touch, title: string) {
+  const edit = button("Edit touch", () => {
+    const date = dateTimeInput("touch", event.at);
+    modal("Edit touch", [
+      node("p", title),
+      date.field,
+      node(
+        "p",
+        event.score === undefined
+          ? "This touch will stay unscored."
+          : "The original Score will move with this touch.",
+        "sub",
+      ),
+    ], () => {
+      const at = date.value();
+      if (at === event.at) return;
+      return actions.save(index, () => changeTouch(index, event, { at }));
+    });
+  });
+  const remove = button("Delete touch", () => {
+    const question = "Delete this touch for “" + title + "” from " +
+      new Date(event.at).toLocaleString() + "?";
+    if (
+      !confirm(
+        question + "\n\nThis removes the touch, its note and any points from all synced devices.",
+      )
+    ) return;
+    return actions.save(index, () => changeTouch(index, event, { delete: true }));
+  }, "action danger");
+  return bar(edit, remove);
 }
 
 function editLockout(

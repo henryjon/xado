@@ -9,6 +9,9 @@ import {
 } from "../dist/storage.js";
 import { activityPage, selectEvents } from "../dist/activity.js";
 import { deleteComparison, refit } from "../dist/actions.js";
+import { changeTouch, touch } from "../dist/editor.js";
+import { cardGaps } from "../dist/gaps.js";
+import { scoreHistory } from "../dist/statistics.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { fixture } from "./fixture.js";
@@ -74,6 +77,97 @@ Deno.test("item touches combine exact note timestamps and logged events once, ne
   assert.deepEqual(selectEvents(index, "#touches/2", "", true, "", ""), []);
   assert.equal(selectEvents(index, "#touches", "", true, "", "").length, 4);
   assert.deepEqual(index.data, original);
+});
+
+Deno.test("touch corrections handle times saved on the card, in the log or both", () => {
+  const data = exampleBackup();
+  const [both, logged] = data.touches;
+  const onlyOnCard = { nid: 1, at: 12345 };
+  data.notes[0].touches = [both.at, both.at, onlyOnCard.at];
+  data.notes[0].live = true;
+  const before = structuredClone(data);
+  const index = indexLibrary(data);
+  for (const at of [0, NaN, Date.now() + 86400000, logged.at, onlyOnCard.at]) {
+    assert.throws(() => changeTouch(index, both, { at }));
+  }
+  assert.throws(() => touch(index, 1, onlyOnCard.at), /already/);
+  assert.equal(changeTouch(index, both, { at: both.at }), index);
+  const times = (i) => selectEvents(i, "#touches/1", "", true, "", "").map((t) => t.at);
+  const first = changeTouch(index, onlyOnCard, { at: 1234 });
+  assert.equal(first.data.touches, index.data.touches);
+  assert.deepEqual(times(first), [logged.at, both.at, 1234]);
+  const second = changeTouch(first, logged, { at: 2345 });
+  assert.deepEqual(times(second), [both.at, 2345, 1234]);
+  assert.deepEqual(second.notes.get(1).touches, times(second));
+  assert.ok(!("score" in second.touches.get("1/2345")));
+  const third = changeTouch(second, both, { delete: true });
+  assert.deepEqual(times(third), [2345, 1234]);
+  assert.throws(() => changeTouch(third, both, { delete: true }), /no longer/);
+  const fourth = changeTouch(third, { nid: 1, at: 1234 }, { delete: true });
+  assert.deepEqual(times(fourth), [2345]);
+  assert.equal(fourth.notes.get(1).live, true);
+  assert.equal(fourth.notes.get(2), index.notes.get(2));
+  assert.equal(fourth.data.comparisons, data.comparisons);
+  assert.deepEqual(data, before);
+});
+
+Deno.test("moving and deleting a scored touch updates gaps and charts across restart and sync", async () => {
+  const now = new Date(2025, 6, 12, 12).getTime(), day = 86400000;
+  const data = fixture();
+  data.notes[0].recurring = true;
+  const at = now - 12345, earlier = now - 2 * day;
+  const event = {
+    nid: 1,
+    at,
+    id: "1/" + at,
+    source: "Xado",
+    title: "Original",
+    note: "Keep me",
+    score: 2.5,
+  };
+  data.touches = [event];
+  data.notes[0].touches = [at, earlier];
+  const base = indexLibrary(data);
+  const secret = "1a".repeat(24);
+  using host = await server(secret);
+  const start = { secret, revision: 0, pending: true, checked: 0 };
+  let phone = await syncOnce(base, start, undefined, host.fetch);
+  const previous = globalThis.indexedDB;
+  globalThis.indexedDB = database();
+  try {
+    const db = await openLibrary();
+    let local = await writeLocal(db, await loadLocal(db), base, phone.link);
+    db.close();
+    const roundTrip = async (next) => {
+      const db = await openLibrary();
+      await writeLocal(db, local, next, { ...phone.link, pending: true });
+      db.close();
+      const reopened = await openLibrary();
+      local = await loadLocal(reopened);
+      reopened.close();
+      assert.deepEqual(local.library.data, next.data);
+      await syncOnce(local.library, local.link, undefined, host.fetch);
+      phone = await syncOnce(phone.library, phone.link, undefined, host.fetch);
+      assert.deepEqual(phone.library.data, next.data);
+      return phone.library;
+    };
+    const moved = now - day;
+    const updated = await roundTrip(changeTouch(base, event, { at: moved }));
+    const corrected = updated.touches.get("1/" + moved);
+    assert.deepEqual(corrected, { ...event, id: "1/" + moved, at: moved });
+    assert.ok(!updated.touches.has(event.id));
+    assert.deepEqual(cardGaps(updated, updated.notes.get(1)), { last: moved, avgGap: day });
+    const chart = scoreHistory(updated.data.touches, now);
+    assert.deepEqual(chart.days.slice(-2).map((d) => d.score), [2.5, 0]);
+    assert.deepEqual(chart.recent, [{ touch: corrected, score: 2.5 }]);
+    const deleted = await roundTrip(changeTouch(updated, corrected, { delete: true }));
+    assert.equal(deleted.touches.size, 0);
+    assert.deepEqual(deleted.notes.get(1).touches, [earlier]);
+    assert.deepEqual(cardGaps(deleted, deleted.notes.get(1)), { last: earlier, avgGap: undefined });
+    assert.deepEqual(scoreHistory(deleted.data.touches, now), scoreHistory([], now));
+  } finally {
+    globalThis.indexedDB = previous;
+  }
 });
 
 Deno.test("item comparisons match either side by exact ID, including archived draws", () => {

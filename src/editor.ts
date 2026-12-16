@@ -1,5 +1,6 @@
 import { cardScore } from "./contract.ts";
 import { indexLibrary } from "./storage.ts";
+import { itemTouchTimes } from "./history.ts";
 import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { itemRecurrence, recurrenceAt, resolveParameter } from "./parameters.ts";
@@ -279,6 +280,27 @@ function removeItems(
     }),
   });
 }
+
+function checkTouchTime(index: Index, note: Note, at: number, now: number) {
+  if (!Number.isSafeInteger(at) || at <= 0 || at > now) {
+    throw new Error("Choose a valid touch time in the past.");
+  }
+  if (index.touches.has(note.id + "/" + at) || note.touches.includes(at)) {
+    throw new Error("This touch has already been recorded.");
+  }
+}
+
+// Priority reads the newest time from the card, while Statistics reads the log.
+// Commit both together, including when a timestamp changes the log's primary key.
+function saveTouches(index: Index, note: Note, times: number[], touches: Touch[]) {
+  const changed = { ...note, touches: times.sort((a, b) => b - a) };
+  return indexLibrary({
+    ...index.data,
+    notes: index.data.notes.map((n) => n.id === note.id ? changed : n),
+    touches,
+  });
+}
+
 export function touch(
   index: Index,
   nid: number,
@@ -289,11 +311,9 @@ export function touch(
   const now = Date.now();
   const at = backdatedAt ?? now;
   const note = index.notes.get(nid);
-  if (!note || !Number.isSafeInteger(at) || at <= 0 || at > now) {
-    throw new Error("Choose a valid touch time.");
-  }
+  if (!note) throw new Error("Card no longer exists.");
+  checkTouchTime(index, note, at, now);
   const id = nid + "/" + at;
-  if (index.touches.has(id)) throw new Error("This touch has already been recorded.");
   const event: Touch = { id, nid, at, title: note.title, source: "Xado" };
   if (backdatedAt === undefined) {
     // Score the current library before the touch changes any recurring Priority.
@@ -301,17 +321,39 @@ export function touch(
   }
   const text = touchNote?.trim();
   if (text) event.note = text;
-  const changed = {
-    ...note,
-    live: contractScore === undefined ? false : note.live,
-    touches: [at, ...note.touches].sort((a, b) => b - a),
-  };
-  return indexLibrary({
-    ...index.data,
-    notes: index.data.notes.map((n) => n.id === nid ? changed : n),
-    touches: [...index.data.touches, event],
-  });
+  const changed = contractScore === undefined ? { ...note, live: false } : note;
+  return saveTouches(index, changed, [at, ...note.touches], [...index.data.touches, event]);
 }
+
+export function changeTouch(
+  index: Index,
+  { nid, at }: Pick<Touch, "nid" | "at">,
+  change: { at: number } | { delete: true },
+) {
+  const note = index.notes.get(nid);
+  if (!note) throw new Error("Card no longer exists.");
+  const times = itemTouchTimes(index, nid);
+  const position = times.indexOf(at);
+  if (position === -1) throw new Error("This touch no longer exists.");
+
+  // Some older times exist only on the card. Do not invent log entries for them.
+  const event = index.touches.get(nid + "/" + at);
+  let log = index.data.touches;
+  if ("delete" in change) {
+    times.splice(position, 1);
+    if (event) log = log.filter((t) => t !== event);
+  } else {
+    if (change.at === at) return index;
+    checkTouchTime(index, note, change.at, Date.now());
+    times[position] = change.at;
+    if (event) {
+      const moved = { ...event, at: change.at, id: nid + "/" + change.at };
+      log = log.map((t) => t === event ? moved : t);
+    }
+  }
+  return saveTouches(index, note, times, log);
+}
+
 export function lock(index: Index, entry: Lockout) {
   const info = {
     ...index.data.info,

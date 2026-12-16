@@ -1,6 +1,7 @@
 import type { Index } from "./storage.ts";
 import { bar, button, deleteComparison, input } from "./actions.ts";
 import type { Actions } from "./actions.ts";
+import { touchActions } from "./edit-ui.ts";
 import type { Comparison, Participant, Touch } from "./history.ts";
 import { itemTouchTimes } from "./history.ts";
 import { ageLabel } from "./questions.ts";
@@ -72,7 +73,7 @@ export function eventTitle(index: Index, p: Participant | Touch) {
   return source ? itemTitle(index, source) : "Note " + p.nid;
 }
 
-function eventDetails(event: Event, index: Index, actions: Actions) {
+function eventDetails(event: Event, index: Index, actions: Actions, nid?: number) {
   const fields = node("dl");
   function note(id: number) {
     const source = index.sources.get(id);
@@ -117,7 +118,11 @@ function eventDetails(event: Event, index: Index, actions: Actions) {
   if ("originalRatings" in event && event.originalRatings) {
     panel.append(raw("Original ratings and titles", event.originalRatings));
   }
-  if (!("nid" in event)) {
+  if ("nid" in event) {
+    if (nid === event.nid && index.notes.has(nid)) {
+      panel.append(touchActions(index, actions, event, eventTitle(index, event)));
+    }
+  } else {
     const remove = button("Delete comparison", async () => {
       const names = "“" + eventTitle(index, event.first) + "” and “" +
         eventTitle(index, event.second) + "”";
@@ -178,7 +183,7 @@ function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
   details.append(summary);
   details.ontoggle = () => {
     if (details.open && details.children.length === 1) {
-      details.append(eventDetails(event, index, actions));
+      details.append(eventDetails(event, index, actions, nid));
     }
   };
   return details;

@@ -16,13 +16,17 @@ Tap a card to see its fields, folder, tags, Note ID and fitted continuous parame
 
 **Maction** is an optional text field directly above **Notes**. Use **Edit card** to change it or **Add → More details** to fill it in when creating a card.
 
-Use **Backdate** to record a past touch. Enter how long ago it happened, for example `30m`. Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time on your device’s local clock. A lockout leaves the touch history unchanged.
+Use **Backdate** on a card or in Contract to record a past touch. Choose **Time ago** to enter a duration such as `30m` or `2h`, or **Date & time** to pick a past date and time on your device’s local clock. Both options let you add a note.
+
+Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time on your device’s local clock. A lockout leaves the touch history unchanged.
 
 Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
 Only real-time touches earn points, whether **Live** is on or off. **Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Touch with note** does the same when you tap **Record touch** in the popup. **Backdate** saves the earlier time and optional note with the Score left blank. Future Priority changes leave recorded Scores intact.
 
 Each touch keeps its own note, separate from the card’s **Notes** field. **View touches** and **Statistics → Touches** show the first two lines. Tap the row to read the full note, or search for a word anywhere in it.
+
+On a card, open **View touches** and tap a row. **Edit touch** changes the local date and time, keeping the note and moving any original Score to the corrected time. An unscored touch stays unscored. **Delete touch** asks for confirmation, then removes that touch, its note and any points. Both changes update the card’s gaps and sync to your other devices.
 
 Recurring cards show **Avg gap** and **Gap** below **Last touch**. **Avg gap** is the weighted mean of completed intervals between that card’s touches. Each interval has half the weight of the one six intervals more recent. **Gap** is the time since the last touch minus **Avg gap**. For example, a card usually touched every 3 days that was last touched 5 days ago has a gap of **+2 days**. A negative gap means less time has passed than usual. Both values use the same history as **View touches**, including backdated and unscored touches.
 

@@ -1868,6 +1868,86 @@ Deno.test("comparison lists show both question ages before expansion and confirm
   }
 });
 
+Deno.test("expanding a card touch lets you correct its local time or confirm deletion", async () => {
+  const previous = globalThis.document, confirm = globalThis.confirm;
+  const elements = new Map(), dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  elements.set("edit-dialog", dialog);
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, new Element("div"));
+      return elements.get(id);
+    },
+  };
+  try {
+    const data = fixture();
+    const at = new Date(2025, 6, 3, 10, 30, 42, 456).getTime();
+    data.touches.push({
+      at,
+      id: "1/" + at,
+      nid: 1,
+      title: "Visit",
+      score: 2,
+      note: "Full note",
+      source: "Xado",
+    });
+    data.notes[0].touches.unshift(at);
+    let index = indexLibrary(data);
+    const original = index;
+    const actions = { save: (_, change) => index = change() };
+    const expand = (page) => {
+      renderActivity(index, page, "", true, actions);
+      const row = elements.get("rows").children[0];
+      row.open = true;
+      row.ontoggle();
+      return row;
+    };
+    const click = (name) =>
+      expand("#touches/1").all.find((el) => el.textContent === name).onclick();
+    const date = () => dialog.all.find((el) => el.type === "datetime-local");
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    assert.ok(!expand("#touches").all.some((el) => el.textContent === "Delete touch"));
+    await click("Edit touch");
+    assert.equal(date().value, "2025-07-03T10:30");
+    await submit();
+    assert.equal(index, original);
+    await click("Edit touch");
+    for (const invalid of ["", "2025-02-30T08:30", "2099-01-03T10:00"]) {
+      date().value = invalid;
+      await submit();
+      assert.ok(dialog.open);
+      assert.equal(index, original);
+    }
+    date().value = "2025-01-02T14:40";
+    await submit();
+    assert.ok(!dialog.open);
+    const moved = new Date(2025, 0, 2, 14, 40).getTime();
+    assert.equal(index.notes.get(1).touches[0], moved);
+    assert.equal(index.touches.get("1/" + moved).note, "Full note");
+    assert.equal(index.touches.get("1/" + moved).score, 2);
+    assert.ok(!index.touches.has("1/" + at));
+    const beforeDelete = index;
+    let prompt;
+    globalThis.confirm = (text) => {
+      prompt = text;
+      return false;
+    };
+    await click("Delete touch");
+    assert.match(prompt, /Visit.*points/s);
+    assert.equal(index, beforeDelete);
+    globalThis.confirm = () => true;
+    await click("Delete touch");
+    assert.deepEqual(index.notes.get(1).touches, [86400000]);
+    assert.deepEqual(index.data.touches, [data.touches[0]]);
+  } finally {
+    globalThis.document = previous;
+    globalThis.confirm = confirm;
+  }
+});
+
 Deno.test("Touch history shows Scores above and below one and leaves unscored events blank", () => {
   const previous = globalThis.document;
   const elements = new Map();
@@ -2147,13 +2227,73 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
   }
 });
 
-function selectLockoutMode(dialog, mode) {
-  const options = dialog.all.filter((el) => el.name === "lockout-timing");
-  assert.deepEqual(options.map((el) => el.value), ["duration", "until"]);
+function selectTimingMode(dialog, mode) {
+  const options = dialog.all.filter((el) => el.type === "radio");
+  const backdate = options[0].name === "backdate-timing";
+  assert.deepEqual(options.map((el) => el.value), ["duration", backdate ? "at" : "until"]);
   for (const option of options) option.checked = option.value === mode;
   options.find((el) => el.checked).onchange();
   return dialog.all.find((el) => el.tag === "input" && el.type !== "radio");
 }
+
+Deno.test("Backdate accepts time ago or a specific past local time without points", async () => {
+  const previous = globalThis.document, clock = Date.now;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  let now = new Date(2026, 0, 3, 10, 0, 30).getTime();
+  Date.now = () => now;
+  try {
+    let index = indexLibrary(fixture());
+    const actions = { save: (_, apply) => index = apply() };
+    const open = () =>
+      cardActions(index, actions, index.notes.get(1)).all
+        .find((el) => el.textContent === "Backdate").onclick();
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    await open();
+    assert.ok(dialog.all.some((el) => el.textContent === "Time ago"));
+    assert.ok(dialog.all.some((el) => el.textContent === "Date & time"));
+    assert.ok(dialog.all.some((el) => el.value === "duration" && el.checked));
+    const draft = selectTimingMode(dialog, "duration");
+    draft.value = "bad";
+    dialog.all.find((el) => el.tag === "textarea").value = "Earlier visit";
+    const date = selectTimingMode(dialog, "at");
+    assert.equal(date.type, "datetime-local");
+    assert.equal(date.max, "2026-01-03T10:00");
+    assert.ok(date.required);
+    for (const invalid of ["", "2025-02-30T10:00", "2026-01-03T10:01"]) {
+      date.value = invalid;
+      await submit();
+      assert.ok(dialog.open);
+      assert.ok(dialog.all.some((el) => el.role === "status" && /Choose/.test(el.textContent)));
+      assert.equal(index.touches.size, 1);
+    }
+    date.value = "2025-07-01T10:23";
+    assert.equal(selectTimingMode(dialog, "duration").value, "bad");
+    assert.equal(selectTimingMode(dialog, "at").value, "2025-07-01T10:23");
+    await submit();
+    assert.ok(!dialog.open);
+    const at = new Date(2025, 6, 1, 10, 23).getTime();
+    const event = index.touches.get("1/" + at);
+    assert.equal(event.note, "Earlier visit");
+    assert.ok(!("score" in event));
+    await open();
+    selectTimingMode(dialog, "at").value = "2025-07-01T10:23";
+    await submit();
+    assert.ok(dialog.open);
+    assert.equal(index.touches.size, 2);
+    selectTimingMode(dialog, "duration").value = "2h";
+    now += 60_000;
+    await submit();
+    assert.deepEqual(index.notes.get(1).touches, [now - 7200000, at, 86400000]);
+    assert.ok(!("score" in index.data.touches.at(-1)));
+  } finally {
+    Date.now = clock;
+    globalThis.document = previous;
+  }
+});
 
 Deno.test("a folder lockout accepts a future local time or a duration from save", async () => {
   const previous = globalThis.document, clock = Date.now;
@@ -2178,7 +2318,7 @@ Deno.test("a folder lockout accepts a future local time or a duration from save"
     const duration = dialog.all.find((el) => el.tag === "input" && el.type !== "radio");
     assert.equal(duration.value, "1h");
     duration.value = "bad";
-    const end = selectLockoutMode(dialog, "until");
+    const end = selectTimingMode(dialog, "until");
     assert.equal(end.type, "datetime-local");
     assert.equal(end.min, "2026-01-03T10:00");
     assert.ok(end.required);
@@ -2190,8 +2330,8 @@ Deno.test("a folder lockout accepts a future local time or a duration from save"
       assert.equal(index.data.info.lockouts, undefined);
     }
     end.value = "2026-07-12T08:45";
-    assert.equal(selectLockoutMode(dialog, "duration").value, "bad");
-    assert.equal(selectLockoutMode(dialog, "until").value, "2026-07-12T08:45");
+    assert.equal(selectTimingMode(dialog, "duration").value, "bad");
+    assert.equal(selectTimingMode(dialog, "until").value, "2026-07-12T08:45");
     await submit();
     assert.ok(!dialog.open);
     assert.deepEqual(index.data.info.lockouts, [
@@ -2202,7 +2342,7 @@ Deno.test("a folder lockout accepts a future local time or a duration from save"
     views.refresh();
     await views.lockouts.all.find((el) => el.textContent === "Edit").onclick();
     assert.ok(dialog.all.some((el) => el.value === "until" && el.checked));
-    const period = selectLockoutMode(dialog, "duration");
+    const period = selectTimingMode(dialog, "duration");
     assert.ok(!dialog.all.some((el) => el.type === "datetime-local"));
     period.value = "30m";
     now += 60_000;
@@ -2530,7 +2670,7 @@ Deno.test("Touch with note saves once, keeps card Notes separate and supports ca
 
     const past = await open("Backdate");
     past.value = "Earlier visit";
-    dialog.all.find((el) => el.tag === "input").value = "2h";
+    dialog.all.find((el) => el.tag === "input" && el.type !== "radio").value = "2h";
     await submit();
     const backdated = index.data.touches.at(-1);
     assert.equal(backdated.note, "Earlier visit");
@@ -2625,9 +2765,11 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
     await click(boxes()[0], "Backdate");
     assert.ok(dialog.all.some((el) => el.textContent === "Backdated touches earn no points."));
     assert.ok(!dialog.all.some((el) => el.tag === "select"));
+    selectTimingMode(dialog, "at").value = "2025-07-03T12:15";
     dialog.all.find((el) => el.tag === "textarea").value = "Backdated in Contract";
     await submit();
     assert.equal(index.data.touches.at(-1).title, a);
+    assert.equal(index.data.touches.at(-1).at, new Date(2025, 6, 3, 12, 15).getTime());
     assert.equal(index.data.touches.at(-1).note, "Backdated in Contract");
     assert.ok(!("score" in index.data.touches.at(-1)));
     assert.equal(index.data.info.lockouts, undefined);
@@ -2636,7 +2778,7 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
     await click(boxes()[1], "Lockout");
     assert.equal(dialog.all.find((el) => el.tag === "select").value, "note");
     const year = new Date().getFullYear() + 1;
-    selectLockoutMode(dialog, "until").value = year + "-01-10T09:30";
+    selectTimingMode(dialog, "until").value = year + "-01-10T09:30";
     await submit();
     assert.equal(index.notes.get(index.data.info.lockouts[0].id).title, b);
     assert.equal(index.data.info.lockouts[0].until, new Date(year, 0, 10, 9, 30).getTime());
