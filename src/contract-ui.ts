@@ -317,28 +317,50 @@ export function contractView(root: HTMLElement, actions: Actions) {
     for (const [field, limit] of filters.limits) {
       root.append(node("p", field + " < " + limit.toFixed(4), "sub"));
     }
-    const stats = (d: Distribution) =>
-      d.leaves.length + " eligible · β " + d.beta.toFixed(3) + " · " + d.entropy.toFixed(3) +
-      " bits";
+    const stats = (d: Distribution) => [
+      String(d.leaves.length),
+      d.beta.toFixed(3),
+      d.entropy.toFixed(3),
+    ];
     if (!preset) {
       const pick = panel("Choose a preset");
+      const { wrap, body } = cardTable("Contract presets", "preset-table", [
+        "Preset",
+        "Eligible",
+        "Beta",
+        "Bits",
+        "E[score]",
+      ]);
       const scores = presetScores(s, metrics);
       for (const p of presets) {
         const d = metrics.get(p.label);
-        const score = scores.get(p.label);
+        const row = node("tr"), name = node("td");
         const b = button(p.label, () => {
           selected = p.label;
           refresh();
-        }, "match preset-choice");
+        }, "match");
+        name.append(b);
+        row.append(name);
         if (d) {
-          b.append(
-            score === undefined ? node("small", "Score —", "card-score") : scoreLabel(score),
+          const score = scores.get(p.label);
+          const cell = node("td");
+          cell.append(
+            score === undefined ? node("small", "—", "card-score") : scoreLabel(score, ""),
           );
+          row.append(...stats(d).map((text) => node("td", text)), cell);
+          row.className = "preset-choice";
+          row.onclick = (event) => {
+            if (event.target !== b) b.click();
+          };
+        } else {
+          b.disabled = true;
+          const error = node("td", errors.get(p.label), "notice");
+          error.colSpan = 4;
+          row.append(error);
         }
-        b.append(node("small", d ? stats(d) : errors.get(p.label), "sub"));
-        b.disabled = !d;
-        pick.append(b);
+        body.append(row);
       }
+      pick.append(wrap);
       root.append(pick);
       if (errors.size) {
         root.append(button("Edit Contract presets", () => actions.go("#presets")));
@@ -347,7 +369,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
       const result = offer(s, preset, filters, offered);
       const { items, base, scores } = result;
       offered = items.map((i) => i.note.id);
-      root.append(node("h2", selected), node("p", stats(base), "sub"));
+      const [eligible, beta, bits] = stats(base);
+      root.append(
+        node("h2", selected),
+        node("p", eligible + " eligible · β " + beta + " · " + bits + " bits", "sub"),
+      );
       for (const b of base.bounds) {
         root.append(
           node("div", b.field + " " + b.op + " " + b.title + " · " + b.value.toFixed(4), "sub"),

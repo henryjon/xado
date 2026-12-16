@@ -88,9 +88,9 @@ Settings are part of your library. Changes work offline and sync with linked dev
 
 **Live cards** shows the number of eligible live cards at the top of the preset list. Expand the table to see titles and folder paths. Tap a title to open the card. Locking a card or a parent folder hides it from the list and count while leaving **Live** on. It returns when eligible again. The list disappears when you choose a preset. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
-Choose a preset to draw up to two distinct cards. Each row gives the preset's **Score**, eligible count, beta and achieved entropy. Live cards are already chosen, so xado excludes them before computing probabilities. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the folder hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
+Tap any preset row to draw up to two distinct cards. The table shows the eligible card count, beta, achieved entropy in bits and a highlighted **E[score]** column. Live cards are already chosen, so xado excludes them before computing probabilities. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the folder hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 
-The preset **Score** uses the expected root Priority across the full distribution for the first draw. It updates when you change session requirements or check your location. An empty pool shows **Score —**.
+The preset’s **E[score]** uses the expected root Priority across the full distribution for the first draw. It updates when you change session requirements or check your location. An empty pool shows **—**.
 
 Each choice shows the card’s own **Score**, calculated the same way as on the card page. A card competing directly at the root uses its own Priority. A card under a branch uses the outermost branch’s Priority. The other choice, preset and session filters have no effect on a given card’s Score.
 

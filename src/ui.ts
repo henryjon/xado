@@ -87,11 +87,8 @@ export const homeScoreFormat = scoreFormat(4);
 
 export function scoreLabel(score: number, label = "Score") {
   const rounded = Number(score.toPrecision(4));
-  const text = node(
-    "small",
-    label + " " + (Number.isFinite(rounded) ? rounded : score),
-    "card-score",
-  );
+  const value = String(Number.isFinite(rounded) ? rounded : score);
+  const text = node("small", label ? label + " " + value : value, "card-score");
   text.title = String(score);
   return text;
 }

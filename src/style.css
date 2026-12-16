@@ -715,10 +715,6 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .match small { display: block; margin-top: .25rem; font-weight: 400; }
 .match + .match, .preset-line + .preset-line { border-top: 1px solid var(--line); }
 .match:hover { color: var(--blue); }
-.preset-choice {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; column-gap: .6rem;
-}
-.preset-choice .sub { grid-column: 1 / -1; }
 .requirement-summary, .requirement-edit {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center; gap: .5rem; font-size: .94rem;
@@ -733,7 +729,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-block: 1rem; }
 .contract-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .8rem; }
 .card-score { display: block; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
-.contract-meta .card-score, .preset-choice .card-score {
+.contract-meta .card-score, .preset-table .card-score {
   color: var(--action-text); background: var(--soft); border-radius: .45rem;
   padding: .2rem .5rem; font-size: .9rem; font-weight: 600; white-space: nowrap;
 }
@@ -808,6 +804,15 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .table-view td, .table-view th { padding: .7rem; border-bottom: 1px solid var(--line); }
 .table-view td { white-space: normal; min-width: 5rem; }
 .table-view td:first-child, .table-view td:last-child { min-width: 8rem; }
+.preset-table { width: 100%; }
+.table-view .preset-table :is(th, td) { min-width: 0; padding: .6rem .75rem; }
+.preset-table :is(th, td):not(:first-child, .notice) { text-align: right; white-space: nowrap; }
+.table-view .preset-table td:first-child { padding-block: 0; }
+.preset-table .match { white-space: normal; font-size: 1rem; }
+.preset-table th:last-child { color: var(--action-text); }
+.preset-table .card-score { display: inline-block; width: 100%; max-width: 9ch; min-width: max-content; }
+.preset-choice { cursor: pointer; }
+.preset-choice:hover, .preset-choice:focus-within { background: var(--hover); }
 .live-cards, .recent-touches { width: 100%; table-layout: fixed; }
 .table-view :is(.live-cards, .recent-touches) td { min-width: 0; overflow-wrap: anywhere; }
 .live-cards th:last-child { width: 38%; }
@@ -820,6 +825,9 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .recent-touches th:last-child { width: 13rem; }
 .recent-touches :is(th, td):last-child { text-align: right; }
 @media (max-width: 680px) {
+  .table-view .preset-table :is(th, td) { padding-inline: .3rem; font-size: .79rem; }
+  .preset-table .match { font-size: .88rem; }
+  .preset-table .card-score { font-size: .85rem; padding-inline: .3rem; }
   :is(.live-cards, .recent-touches) :is(th, td) { padding: .6rem .4rem; }
   .recent-touches th:last-child { width: 6.5rem; }
   .choices { grid-template-columns: minmax(0,1fr); gap: .7rem; }
@@ -837,6 +845,15 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .requirement-summary button { grid-area: 1 / 2 / 3; }
   .requirement-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .requirement-edit strong { grid-column: 1 / -1; }
+}
+
+@media (max-width: 430px) {
+  .table-view:has(> .preset-table) { margin-inline: -.55rem; }
+}
+@media (max-width: 375px) {
+  .table-view .preset-table :is(th, td) { padding-inline: .16rem; font-size: .75rem; }
+  .preset-table .match { font-size: .82rem; }
+  .preset-table .card-score { font-size: .8rem; }
 }
 
 @media (max-width: 680px), (max-height: 500px) and (orientation: landscape) {

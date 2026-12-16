@@ -789,12 +789,28 @@ Deno.test("Contract previews each full preset, updates after filtering and handl
     );
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
-    const preview = (name) => find(name).children.find((el) => el.className === "card-score");
+    const table = () => root.all.find((el) => el.className === "preset-table");
+    const row = (name) => table().all.find((el) => el.tag === "tr" && el.all.includes(find(name)));
+    const preview = (name) => row(name).all.find((el) => el.className === "card-score");
     contractView(root, {})(indexLibrary(data));
-    assert.equal(preview("Baseline").textContent, "Score 1");
-    assert.equal(preview("Empty").textContent, "Score —");
+    assert.deepEqual(table().all.filter((el) => el.tag === "th").map((el) => el.textContent), [
+      "Preset",
+      "Eligible",
+      "Beta",
+      "Bits",
+      "E[score]",
+    ]);
+    assert.deepEqual(row("Empty").children.slice(1, 4).map((el) => el.textContent), [
+      "0",
+      "0.000",
+      "0.000",
+    ]);
+    assert.equal(preview("Baseline").textContent, "1");
+    assert.equal(preview("Empty").textContent, "—");
     assert.equal(preview("Broken"), undefined);
+    assert.equal(row("Broken").children[1].colSpan, 4);
     assert.ok(find("Broken").disabled);
+    assert.equal(row("Work").children[1].textContent, "1");
     const restricted = Number(preview("Work").title);
     assert.ok(restricted > 0 && restricted < 1);
     await root.all.find((el) => el["aria-label"] === "Edit session requirements").onclick();
@@ -803,8 +819,11 @@ Deno.test("Contract previews each full preset, updates after filtering and handl
     await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     const full = Number(preview("Work").title);
     assert.ok(full > restricted && full < 1);
+    assert.equal(row("Work").children[1].textContent, "2");
     assert.ok(Number(preview("Empty").title) > 1);
-    await find("Work").onclick();
+    const workButton = find("Work");
+    workButton.click = () => workButton.onclick();
+    row("Work").onclick({ target: preview("Work") });
     const choices = root.all.find((el) => el.className === "choices");
     const scores = choices.all.filter((el) => el.className === "card-score").map((el) =>
       Number(el.title)
@@ -1862,7 +1881,7 @@ Deno.test("Contract lists recent touches in a table, newest first, before and af
     render(indexLibrary(data));
     const check = () => {
       assert.ok(root.all.some((el) => el.textContent === "Touched in the last 48 hours · 3"));
-      const table = root.all.find((el) => el.tag === "table");
+      const table = root.all.find((el) => el.className === "recent-touches");
       const [head, body] = table.children;
       assert.deepEqual(head.all.filter((c) => c.tag === "th").map((c) => c.textContent), [
         "Title",
