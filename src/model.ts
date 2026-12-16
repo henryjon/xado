@@ -18,6 +18,7 @@ export interface Player {
   tournament: string;
   shared: string;
   recurring: boolean;
+  lastTouch?: number;
   initial: number[];
 }
 export interface Answer {
@@ -33,8 +34,12 @@ export interface Problem {
   players: Player[];
   answers: Answer[];
   draw: number;
+  now?: number;
+  ratingPower?: number;
 }
-export type TournamentVariance = { tournament: string; variance: number; parameters: number };
+export const defaultRatingPower = 2;
+export type RatingTarget = { recurring: boolean; lastTouch?: number; cov: number[][] };
+export type TournamentSummary = { tournament: string; entries: RatingTarget[] };
 export type Vector = Float64Array;
 export function dot(a: Vector, b: Vector) {
   let sum = 0;
@@ -118,6 +123,25 @@ function minimize(start: Vector, positive: boolean[], evaluate: (x: Vector, g: V
 }
 export function features(days: number | null, recurring: boolean) {
   return recurring ? [1, ...scales.map((t) => days === null ? 0 : -Math.exp(-days / t))] : [1];
+}
+
+export function touchAgeDays(lastTouch: number | undefined, now: number) {
+  return lastTouch === undefined ? 7 : Math.max(0, now - lastTouch) / 86400000;
+}
+
+export function currentFeatures(entry: RatingTarget, now: number) {
+  return features(entry.recurring ? touchAgeDays(entry.lastTouch, now) : null, entry.recurring);
+}
+
+// Covariance of two linear combinations, including baseline/decay cross terms.
+export function mixed(a: number[], m: number[][], b: number[]) {
+  let value = 0;
+  for (let i = 0; i < a.length; i++) {
+    let row = 0;
+    for (let j = 0; j < b.length; j++) row += m[i][j] * b[j];
+    value += row * a[i];
+  }
+  return value;
 }
 function groups(players: Player[], key: (p: Player) => string) {
   const map = new Map<string, number[]>();
@@ -328,74 +352,24 @@ export function fitModel(input: Problem) {
     const cov = vectors.map((v) => vectors.map((w) => dot(v, w)));
     return { ...p, mean: means[i], vectors, cov, last: latest[i] };
   });
-  // The selector uses the trace in the independent parameter basis.
-  // Card-level covariance alone omits the draw, pool targets and cross terms.
-  const summaries: TournamentVariance[] = [];
-  const drawVariance = dot(drawVector, drawVector);
-  const poolMembers = new Map(pools.map((ids) => [players[ids[0]].folder, ids]));
-  const sharedSize = new Map(shared.map((ids) => [players[ids[0]].shared, ids.length]));
-  function folderVariance(folder: string) {
-    const ids = poolMembers.get(folder)!;
-    // Undo the analytical elimination above. For each timescale add the
-    // conditional variance of the folder mean and the variance of its prediction.
-    // The latter includes covariance with former members of this folder.
-    const precision = 2 * (folderPenalty + poolingPenalty * ids.length);
-    const coefficient = 2 * poolingPenalty / precision;
-    let variance = scales.length / precision;
-    for (let k = 1; k <= scales.length; k++) {
-      const v = new Float64Array(free.length);
-      for (const i of ids) add(v, curves[i].vectors[k] ?? whiten(6 * i + k), coefficient);
-      variance += dot(v, v);
-    }
-    return variance;
-  }
-  for (const { ids, rec } of tournaments) {
+  // Keep the small marginal covariance matrices for the ranking cache.
+  // Time changes the projection of each matrix without requiring another fit.
+  const summaries: TournamentSummary[] = [];
+  for (const { ids } of tournaments) {
     if (ids.length < 2) continue;
-    // One global draw coordinate. For constant-only tournaments the n
-    // centred baselines have n-1 orthonormal coordinates with the same trace.
-    let parameters = 1 + ids.length - rec.length - (rec.length ? 0 : 1);
-    let variance = drawVariance;
-    const folders = new Set<string>(), shapes = new Set<string>();
-    for (const i of ids) {
-      const c = curves[i];
-      if (!c.recurring) {
-        variance += c.cov[0][0];
-        continue;
-      }
-      // Recurring baselines are derived. Only count their weight coordinates.
-      let trace = 0;
-      for (let k = 1; k <= scales.length; k++) trace += c.cov[k][k];
-      if (!c.shared) {
-        parameters += scales.length;
-        variance += trace;
-        folders.add(c.folder);
-        continue;
-      }
-      // Project onto the unit all-ones vector for this member's amplitude.
-      // The orthogonal remainder is one copy of the common shape divided
-      // by group size, including historical members still sharing the shape.
-      let amplitude = 0;
-      for (let k = 1; k <= scales.length; k++) {
-        for (let j = 1; j <= scales.length; j++) amplitude += c.cov[k][j] / scales.length;
-      }
-      variance += amplitude;
-      parameters++;
-      if (!shapes.has(c.shared)) {
-        shapes.add(c.shared);
-        parameters += scales.length - 1;
-        variance += Math.max(0, trace - amplitude) * sharedSize.get(c.shared)!;
-      }
-    }
-    for (const folder of folders) {
-      parameters += scales.length;
-      variance += folderVariance(folder);
-    }
-    if (!Number.isFinite(variance) || variance < 0) throw new Error("Invalid tournament variance.");
-    summaries.push({ tournament: players[ids[0]].tournament, parameters, variance });
+    summaries.push({
+      tournament: players[ids[0]].tournament,
+      entries: ids.map((i) => {
+        const { recurring, lastTouch, cov } = curves[i];
+        return { recurring, lastTouch, cov };
+      }),
+    });
   }
   return {
     curves,
     summaries,
+    now: input.now ?? Date.now(),
+    ratingPower: input.ratingPower ?? defaultRatingPower,
     draw: x[0],
     drawVector,
     loss: fitted.loss / Math.max(1, rows.reduce((sum, r) => sum + r.weight, 0)),

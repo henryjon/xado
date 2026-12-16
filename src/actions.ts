@@ -66,7 +66,7 @@ export async function tournamentRankings(
   }
   if (Date.now() >= until) return tournamentRankings(index, progress);
   const power = uncertaintyPower(new Date(now));
-  return { rows: rankTournaments(totals, power), power, failures };
+  return { rows: rankTournaments(totals, power, now), power, failures };
 }
 
 export async function refit(index: Index, fields: string[]) {

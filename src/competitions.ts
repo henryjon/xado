@@ -1,7 +1,8 @@
 import type { Fit, Index, Note } from "./storage.ts";
 import { indexLibrary } from "./storage.ts";
 import type { Comparison } from "./history.ts";
-import type { Answer, Player, Problem, TournamentVariance } from "./model.ts";
+import type { Answer, Player, Problem, TournamentSummary } from "./model.ts";
+import { currentFeatures, defaultRatingPower, mixed } from "./model.ts";
 import type { Question } from "./questions.ts";
 import { lockoutScopes, nextUnlockAt } from "./contract.ts";
 import { home } from "./editor.ts";
@@ -11,6 +12,10 @@ import type { FolderNode } from "./tree.ts";
 
 export function ratingsPerRound(index: Index) {
   return index.data.info.ratingsPerRound ?? 5;
+}
+
+export function ratingPower(index: Index) {
+  return index.data.info.ratingPower ?? defaultRatingPower;
 }
 
 export function rateBadgeThreshold(index: Index) {
@@ -125,6 +130,7 @@ export function problem(
       tournament,
       shared: r.decayGroup?.name ?? "",
       recurring: time && r.sourceRecurring,
+      lastTouch: r.source?.touches[0],
       initial: players.get(nid)?.initial ?? [],
     });
   }
@@ -167,6 +173,8 @@ export function problem(
     players: [...players.values()].sort((a, b) => a.nid - b.nid),
     answers,
     draw: info.models?.[field]?.draw ?? 0,
+    now,
+    ratingPower: ratingPower(index),
   };
 }
 export function answer(
@@ -205,16 +213,32 @@ export function uncertaintyPower(date = new Date()) {
   return Math.max(0, 1 - .005 * ((today - Date.UTC(2026, 10, 3)) / 86400000));
 }
 
-export type RankedTournament = TournamentVariance & { field: string; score: number };
-export function rankTournaments(fields: Map<string, TournamentVariance[]>, power: number) {
+export type RankedTournament = {
+  field: string;
+  tournament: string;
+  cards: number;
+  variance: number;
+  score: number;
+};
+export function rankTournaments(
+  fields: Map<string, TournamentSummary[]>,
+  power: number,
+  now = Date.now(),
+) {
   const rows: RankedTournament[] = [];
   for (const [field, tournaments] of fields) {
     // Exact ties keep the field order and then the folder name.
     const ordered = [...tournaments].sort((a, b) =>
       a.tournament < b.tournament ? -1 : a.tournament > b.tournament ? 1 : 0
     );
-    for (const t of ordered) {
-      rows.push({ ...t, field, score: t.variance / t.parameters ** power });
+    for (const { tournament, entries } of ordered) {
+      const cards = entries.length;
+      let variance = 0;
+      for (const entry of entries) {
+        const f = currentFeatures(entry, now);
+        variance += Math.max(0, mixed(f, entry.cov, f));
+      }
+      rows.push({ field, tournament, cards, variance, score: variance / cards ** power });
     }
   }
   return rows.sort((a, b) => b.score - a.score);
@@ -225,7 +249,7 @@ export function rankTournaments(fields: Map<string, TournamentVariance[]>, power
 // daily ranking, so refresh at the next Rate cutoff or local midnight too.
 type RankingCache = {
   until: number;
-  fields: Map<string, Promise<TournamentVariance[]>>;
+  fields: Map<string, Promise<TournamentSummary[]>>;
 };
 const rankings = new WeakMap<Index, RankingCache>();
 
@@ -239,16 +263,21 @@ export function tournamentCache(index: Index, now: number) {
   return fresh;
 }
 
-export function setRateBadgeThreshold(index: Index, rateBadgeThreshold: number) {
+// These settings change only the question or the badge, never the fitted model.
+export function setRatePreference(
+  index: Index,
+  key: "ratingPower" | "rateBadgeThreshold",
+  value: number,
+) {
   const { data } = index;
-  const next = indexLibrary({ ...data, info: { ...data.info, rateBadgeThreshold } });
+  const next = indexLibrary({ ...data, info: { ...data.info, [key]: value } });
   const cached = rankings.get(index);
   if (cached) rankings.set(next, cached);
   return next;
 }
 
 export interface Result {
-  summaries: TournamentVariance[];
+  summaries: TournamentSummary[];
   field: string;
   fits: Fit[];
   draw: number;

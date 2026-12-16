@@ -4,8 +4,9 @@ import {
   comparisonHalfLifeDays,
   rateBadgeThreshold,
   ratingLockoutWindowDays,
+  ratingPower,
   ratingsPerRound,
-  setRateBadgeThreshold,
+  setRatePreference,
 } from "./competitions.ts";
 import { baselineEntropy } from "./contract.ts";
 import { home } from "./editor.ts";
@@ -194,6 +195,13 @@ const parameters = {
     read: ratingsPerRound,
     description: "Rate pauses after this many answers. Draws count. Skipped pairs don’t.",
   },
+  ratingPower: {
+    title: "Rate pair selection",
+    label: "Variance reduction power (p)",
+    read: ratingPower,
+    description:
+      "At 1, Rate maximises total variance reduction. Higher values favour larger improvements for individual cards. The default is 2. Tournament rankings stay the same.",
+  },
   rateBadgeThreshold: {
     title: "Rate badge",
     label: "Uncertainty threshold",
@@ -234,7 +242,7 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
   amount.type = "number";
   amount.inputMode = whole ? "numeric" : "decimal";
   amount.required = true;
-  amount.min = whole ? "1" : "0";
+  amount.min = whole || key === "ratingPower" ? "1" : "0";
   amount.step = whole ? "1" : "any";
   const form = node("form", undefined, "tools parameter-form");
   const action = refitAll ? "Save and refit" : "Save";
@@ -260,7 +268,9 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
     const setting = value();
     try {
       await actions.save(index, () => {
-        if (key === "rateBadgeThreshold") return setRateBadgeThreshold(index, setting);
+        if (key === "rateBadgeThreshold" || key === "ratingPower") {
+          return setRatePreference(index, key, setting);
+        }
         const updated = indexLibrary({ ...index.data, info: { ...info, [key]: setting } });
         return refitAll ? refit(updated, Object.keys(info.fields)) : updated;
       });
@@ -328,6 +338,7 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
     root.replaceChildren(
       node("h1", "Parameters"),
       parameterPanel(index, actions, "ratingsPerRound"),
+      parameterPanel(index, actions, "ratingPower"),
       parameterPanel(index, actions, "rateBadgeThreshold"),
       parameterPanel(index, actions, "ratingLockoutWindowDays"),
       parameterPanel(index, actions, "comparisonHalfLifeDays"),

@@ -5,6 +5,7 @@ import type { HistoryData } from "./history.ts";
 import { checkSettings } from "./rules.ts";
 import type { Historical, Lockout, Settings } from "./rules.ts";
 import { buildTree } from "./tree.ts";
+import { touchAgeDays } from "./model.ts";
 
 export interface Schedule {
   folderId: number;
@@ -80,6 +81,7 @@ export interface Library extends HistoryData {
     >;
     settings?: Settings;
     ratingsPerRound?: number;
+    ratingPower?: number;
     rateBadgeThreshold?: number;
     ratingLockoutWindowDays?: number;
     comparisonHalfLifeDays?: number;
@@ -154,6 +156,7 @@ function validate(data: Library) {
   check(data.info.theme === undefined || data.info.theme === "light" || data.info.theme === "dark");
   const {
     ratingsPerRound,
+    ratingPower,
     rateBadgeThreshold,
     ratingLockoutWindowDays,
     comparisonHalfLifeDays,
@@ -163,6 +166,9 @@ function validate(data: Library) {
     ratingsPerRound !== undefined && (!Number.isSafeInteger(ratingsPerRound) || ratingsPerRound < 1)
   ) {
     throw new Error("Ratings per round must be a whole number of at least 1.");
+  }
+  if (ratingPower !== undefined && (!Number.isFinite(ratingPower) || ratingPower < 1)) {
+    throw new Error("Rating power p must be at least 1.");
   }
   if (
     rateBadgeThreshold !== undefined &&
@@ -359,7 +365,7 @@ export function updateParameters(library: Index, id: number, parameters: Paramet
 export function score(fit: Fit, source: Note, now: number): number {
   const state = fit.state;
   if (state.freshness_independent) return state.baseline_mean;
-  const age = source.touches.length ? Math.max(0, now - source.touches[0]) / 86400000 : 7;
+  const age = touchAgeDays(source.touches[0], now);
   return state.baseline_mean - state.decay_weights_mean!.reduce(
     (sum, weight, i) => sum + weight * Math.exp(-age / state.decay_timescales_days![i]),
     0,

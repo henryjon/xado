@@ -29,6 +29,7 @@ const files = [
   "parameters-ui.ts",
   "rules.ts",
   "questions.ts",
+  "variance.ts",
   "model.ts",
   "competitions.ts",
   "fitting.ts",

@@ -90,6 +90,10 @@ function outcomes(p: number[], lower: boolean) {
     return label + " " + (100 * v).toFixed(1) + "%";
   }).join(" · ");
 }
+function pairScore(q: Question) {
+  if (!Number.isFinite(q.gain)) return "> 10³⁰⁸";
+  return q.gain > 0 && q.gain < .0001 ? "< 0.0001" : q.gain.toFixed(4);
+}
 function changes(index: Index, after: Question, before: Question, lower: boolean, choice: string) {
   const score = (s: Question["first"]) =>
     s.mu.toFixed(3) + " ± " + Math.sqrt(s.variance).toFixed(3);
@@ -119,7 +123,7 @@ function changes(index: Index, after: Question, before: Question, lower: boolean
     lines.push(name + " · " + interval(before, j) + " → " + interval(after, j));
   }
   lines.push(
-    "Remaining information · " + before.gain.toFixed(4) + " → " + after.gain.toFixed(4) + " nats",
+    "Pair score · " + pairScore(before) + " → " + pairScore(after),
   );
   return lines.join("\n");
 }
@@ -130,7 +134,7 @@ function rankedList(
 ) {
   const list = node("div", undefined, "paper uncertainty-list");
   const header = node("div", undefined, "uncertainty-row uncertainty-head");
-  for (const title of ["Field", "Tournament", "Uncertainty", "Parameters"]) {
+  for (const title of ["Field", "Tournament", "Uncertainty", "Cards"]) {
     header.append(node("span", title));
   }
   list.append(header);
@@ -141,13 +145,13 @@ function rankedList(
     choice.setAttribute(
       "aria-label",
       "Start " + row.field + " in " + name + ", uncertainty " + score + ", " +
-        row.parameters + " parameters",
+        row.cards + " cards",
     );
     choice.append(
       node("span", row.field),
       node("span", name),
       node("span", score),
-      node("span", String(row.parameters)),
+      node("span", String(row.cards)),
     );
     list.append(choice);
   }
@@ -283,10 +287,10 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     if (rows.length) {
       heading.append(button("Start highest", () => start(rows[0]), "action primary"));
     }
-    const formula = node("p", "Total parameter variance / n", "sub");
+    const formula = node("p", "Total current rating variance / n", "sub");
     formula.append(
       node("sup", power.toFixed(3)),
-      " · n is the parameter count. Higher means less certain.",
+      " · n counts eligible cards. A competing folder counts as one card.",
     );
     root.append(heading, formula);
     if (failures.length) {
@@ -500,7 +504,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     skip.className = "tools rate-skip";
     root.append(matchup, skip);
     const diagnostics = details(
-      "Prediction · " + q.gain.toFixed(4) + " nats",
+      "Prediction · Pair score " + pairScore(q),
       node("p", "Fit only · " + outcomes(q.fitted, lower)),
       node("p", "With uncertainty · " + outcomes(q.probabilities, lower)),
       node("p", "Draw logit · " + q.draw.toFixed(4)),

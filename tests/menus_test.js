@@ -973,6 +973,42 @@ Deno.test("Parameters saves a positive round length without changing other setti
   }
 });
 
+Deno.test("Rate pair selection defaults to p=2 and accepts fractional powers from 1", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    let index = indexLibrary(fixture());
+    const root = new Element("section");
+    const show = () =>
+      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters");
+    const input = () => root.all.find((el) => el.name === "ratingPower");
+    const set = async (value) => {
+      input().value = value;
+      input().oninput();
+      const form = root.all.find((el) => el.tag === "form" && el.all.includes(input()));
+      await form.onsubmit({ preventDefault() {} });
+    };
+    show();
+    assert.equal(input().value, "2");
+    assert.equal(input().min, "1");
+    assert.equal(input().step, "any");
+    for (const value of ["", "0.9", "Infinity"]) {
+      await set(value);
+      assert.equal(index.data.info.ratingPower, undefined);
+      assert.ok(root.all.some((el) => el.role === "alert" && /power p/.test(el.textContent)));
+    }
+    for (const value of ["1", "1.5", "3"]) {
+      await set(value);
+      show();
+      assert.equal(input().value, value);
+      assert.equal(index.data.info.ratingPower, Number(value));
+      assert.equal(index.data.info.models, undefined);
+    }
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Home and Rate share uncertainty calculations and a threshold edit only recounts", async () => {
   const previous = globalThis.document, worker = globalThis.Worker;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -984,8 +1020,7 @@ Deno.test("Home and Rate share uncertainty calculations and a threshold edit onl
       const scores = field === "Priority" ? [20, 20.5, 25] : [19];
       const summaries = scores.map((variance, i) => ({
         tournament: i ? "xado::Group" + i : "xado",
-        variance,
-        parameters: 1,
+        entries: [{ recurring: false, cov: [[variance]] }],
       }));
       queueMicrotask(() => this.onmessage({ data: { result: { summaries } } }));
     }
@@ -1006,6 +1041,7 @@ Deno.test("Home and Rate share uncertainty calculations and a threshold edit onl
     assert.equal(badge.hidden, false);
     assert.match(tile["aria-label"], /2 tournaments.*20/);
     assert.equal(root.all.filter((el) => el.className === "uncertainty-row").length, 4);
+    assert.ok(root.all.some((el) => el.textContent === "Cards"));
     const show = () =>
       settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters");
     const amount = () => root.all.find((el) => el.name === "rateBadgeThreshold");
@@ -1054,7 +1090,8 @@ Deno.test("Rate badge retries a failed field and refreshes the rankings on a new
     terminate() {}
     postMessage() {
       attempts++;
-      const summaries = [{ tournament: "xado", variance: 20 * 2 ** .7875, parameters: 2 }];
+      const entries = Array(2).fill({ recurring: false, cov: [[10 * 2 ** .7875]] });
+      const summaries = [{ tournament: "xado", entries }];
       const data = attempts === 1 ? { error: "Fit failed" } : { result: { summaries } };
       queueMicrotask(() => this.onmessage({ data }));
     }

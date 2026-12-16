@@ -930,5 +930,5 @@ button.uncertainty-row:last-child { border-radius: 0 0 1rem 1rem; }
   .uncertainty-row > span:nth-child(2) { grid-area: 2 / 1; }
   button.uncertainty-row::after { grid-area: 1 / 3 / 3 / 4; }
   button.uncertainty-row > span:nth-child(even) { font-size: .86rem; }
-  button.uncertainty-row > span:nth-child(4)::after { content: " parameters"; }
+  button.uncertainty-row > span:nth-child(4)::after { content: " cards"; }
 }

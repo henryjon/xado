@@ -387,7 +387,7 @@ Deno.test("flat siblings have independent decay groups in the same Priority tour
   ]);
   const result = runFit({ field: "Priority", input, ask: false, exclude: [] });
   assert.equal(result.summaries.length, 1);
-  assert.equal(result.summaries[0].parameters, 1 + 1 + 4 + 2 * 4);
+  assert.equal(result.summaries[0].entries.length, 5);
   const saved = applyFit(index, result);
   assert.equal(saved.fits.get("Priority/2").state.shared_freshness_tournament, "xado::Child");
   assert.equal(saved.fits.get("Priority/3").state.shared_freshness_tournament, "xado::Other");

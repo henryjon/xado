@@ -18,16 +18,22 @@ Deno.test("the exponent follows local calendar days and stops at zero", () => {
   close(uncertaintyPower(new Date(2026, 11, 12, 0, 0)), .805);
   close(uncertaintyPower(new Date(2026, 11, 12, 23, 59)), .805);
   close(uncertaintyPower(new Date(2026, 11, 13)), .8);
+  close(uncertaintyPower(new Date(2026, 11, 16)), .785);
   close(uncertaintyPower(new Date(2027, 6, 3)), 0);
 });
 
-Deno.test("rank tournaments from all fields by descending normalized parameter variance", () => {
+function ranked(result, now = 0) {
+  return rankTournaments(new Map([["Priority", result.summaries]]), .785, now);
+}
+
+Deno.test("rank all fields by total current rating variance normalized by entry count", () => {
+  const entries = (n, v) => Array(n).fill({ recurring: false, cov: [[v]] });
   const fields = new Map([
     ["Priority", [
-      { tournament: "A", variance: 50, parameters: 10 },
-      { tournament: "B", variance: 20, parameters: 2 },
+      { tournament: "A", entries: entries(10, 5) },
+      { tournament: "B", entries: entries(2, 10) },
     ]],
-    ["Mint", [{ tournament: "A", variance: 30, parameters: 4 }]],
+    ["Mint", [{ tournament: "A", entries: entries(4, 7.5) }]],
   ]);
   const rows = rankTournaments(fields, .805);
   assert.deepEqual(rows.map((t) => [t.field, t.tournament]), [["Priority", "B"], ["Mint", "A"], [
@@ -38,39 +44,56 @@ Deno.test("rank tournaments from all fields by descending normalized parameter v
   assert.equal(rankTournaments(fields, 0)[0].variance, 50);
 });
 
-Deno.test("constant tournaments count the draw plus independent contrasts and omit singletons", () => {
-  const { summaries } = model(
+Deno.test("count centred ratings once and omit the draw, singletons and past participants", () => {
+  const rows = ranked(model(
     player(1, "A"),
     player(2, "A"),
     player(3, "A"),
     player(4, "B"),
     player(5, ""),
-  );
-  assert.equal(summaries.length, 1);
-  assert.equal(summaries[0].tournament, "A");
-  assert.equal(summaries[0].parameters, 3);
-  // With no observations each independent coordinate has variance 1 / .02.
-  close(summaries[0].variance, 150);
+  ));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].tournament, "A");
+  assert.equal(rows[0].cards, 3);
+  // Three centred baselines have two independent directions of variance 1 / .02.
+  close(rows[0].variance, 100);
+  close(rows[0].score, 100 / 3 ** .785);
 });
 
-Deno.test("ordinary decay includes folder pooling variance once and omits derived baselines", () => {
-  const fit = model(player(1, "A", true), player(2, "A"));
-  const [summary] = fit.summaries;
-  // One draw, one free constant baseline, five weights and five pool targets.
-  // The joint precision for each weight and its target is [[.22,-.2],[-.2,.22]].
-  assert.equal(summary.parameters, 12);
-  close(summary.variance, 50 + 25 + 10 * .22 / (.22 ** 2 - .2 ** 2));
-  const pooled = model(player(1, "A", true), player(2, "A", true), player(3, "", true));
-  assert.equal(pooled.summaries[0].parameters, 16);
+Deno.test("a cached tournament follows current touch age and includes baseline/decay covariance", () => {
+  const day = 86400000;
+  // Baseline and one-day weight have the same uncertainty, perfectly correlated.
+  const v = [1, 0, 1, 0, 0, 0];
+  const cov = v.map((x) => v.map((y) => x * y));
+  const entries = [
+    { recurring: true, cov, lastTouch: day },
+    { recurring: true, cov },
+    { recurring: false, cov: [[3]], lastTouch: day },
+  ];
+  const result = { summaries: [{ tournament: "A", entries }] };
+  const expected = 3 + (1 - Math.exp(-7)) ** 2;
+  close(ranked(result, day)[0].variance, expected);
+  close(ranked(result, 2 * day)[0].variance, expected + (1 - Math.exp(-1)) ** 2);
 });
 
-Deno.test("shared decay counts one amplitude per member and four shape coordinates once", () => {
-  const [summary] =
-    model(player(1, "A", true, "A"), player(2, "A", true, "A"), player(3, "", true, "A")).summaries;
-  assert.equal(summary.parameters, 7);
-  // Draw and four orthogonal shape directions, then the two amplitude
-  // directions. The amplitude contrast also affects the centred baselines.
-  close(summary.variance, 50 + 4 * 50 + 50 + 1 / .12);
+Deno.test("pooling and shared decay each yield one current rating per active participant", () => {
+  for (const shared of ["", "A"]) {
+    const fit = model(
+      player(1, "A", true, shared),
+      player(2, "A", true, shared),
+      player(3, "", true, shared),
+    );
+    const [row] = ranked(fit);
+    assert.equal(row.cards, 2);
+    const f = [1, ...[1 / 24, 1, 7, 30, 365].map((t) => -Math.exp(-7 / t))];
+    const expected = fit.curves.slice(0, 2).reduce((sum, c) => {
+      const projection = c.vectors[0].map((_, j) =>
+        f.reduce((s, x, k) => s + x * c.vectors[k][j], 0)
+      );
+      return sum + projection.reduce((s, x) => s + x * x, 0);
+    }, 0);
+    close(row.variance, expected);
+  }
 });
 
 Deno.test("two half-weight observations equal one full observation for fitting and uncertainty", () => {
@@ -97,8 +120,8 @@ Deno.test("two half-weight observations equal one full observation for fitting a
     close(full.draw, halves.draw);
     close(full.curves[0].mean[0], halves.curves[0].mean[0]);
     close(full.curves[0].cov[0][0], halves.curves[0].cov[0][0]);
-    close(full.summaries[0].variance, halves.summaries[0].variance);
-    assert.ok(old.summaries[0].variance > full.summaries[0].variance);
+    close(ranked(full)[0].variance, ranked(halves)[0].variance);
+    assert.ok(ranked(old)[0].variance > ranked(full)[0].variance);
     assert.equal(halves.count, 2);
   }
 });
@@ -137,8 +160,8 @@ Deno.test("selection, skip, answer and exhaustion stay in one tournament while t
   assert.equal(after.summaries.length, 2);
   assert.equal(after.question.tournament, "B");
   assert.ok(
-    after.summaries.find((t) => t.tournament === "B").variance <
-      before.summaries.find((t) => t.tournament === "B").variance,
+    ranked(after).find((t) => t.tournament === "B").variance <
+      ranked(before).find((t) => t.tournament === "B").variance,
   );
   const exhausted = await fit({
     ...request,
