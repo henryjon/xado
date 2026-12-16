@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "../dist/competitions-ui.js";
 import { answer } from "../dist/competitions.js";
 import { renderActivity } from "../dist/activity.js";
+import { cardScore } from "../dist/contract.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
 import { cardActions, cardViews, edit, newFolder } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
@@ -46,7 +47,7 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
     /<button id="browse" class="paper">\s*<img src="\.\/cards\.svg"[^>]*>Browse\s*<\/button>/,
   );
   assert.equal(html.match(/id="browse"/g).length, 1);
-  assert.match(html, /Today’s score <strong id="today-score">/);
+  assert.match(html, /Today’s score <strong id="today-score">0\.0000</);
   assert.ok(!html.includes('id="back"'));
   assert.match(html, /<button id="competitions"[^>]*>\s*<img [^>]+>Rate\s*<span id="rate-badge"/);
   assert.deepEqual(buttons("Data"), ["tables", "comparisons"]);
@@ -1942,6 +1943,7 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
       assert.ok(find("Touch saved"));
       const touched = saved.data.touches.at(-1);
       assert.equal(touched.score, value);
+      assert.equal(touched.score, cardScore(index, index.notes.get(touched.nid), touched.at));
       assert.notEqual(value, rounded);
       assert.equal(find("Score at touch " + rounded).title, String(value));
       assert.equal(saved.notes.get(touched.nid).live, false);
@@ -1958,7 +1960,7 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
   }
 });
 
-Deno.test("Touch with note chooses the right Contract item and keeps its draw Score", async () => {
+Deno.test("Touch with note records the selected Contract item’s own Score", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   const dialog = new Element("dialog");
   dialog.showModal = () => dialog.open = true;
@@ -1996,6 +1998,45 @@ Deno.test("Touch with note chooses the right Contract item and keeps its draw Sc
       assert.ok(find("Choose A") && find("Choose B"));
     }
   } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Contract recomputes a recurring item's score when confirming a delayed touch", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo, clock = Date.now;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.info.scoreEntropy = .7;
+    data.notes[0].recurring = true;
+    data.notes[0].title = "First";
+    data.states[0].state.baseline_mean = .5;
+    const index = indexLibrary(data);
+    let now = data.notes[0].touches[0] + 1;
+    Date.now = () => now;
+    let saved;
+    const root = new Element("section");
+    const find = (el, text) => el.all.find((e) => e.textContent === text);
+    contractView(root, { save: (_, apply) => saved = apply() })(index);
+    await find(root, "Strong priority").onclick();
+    const boxes = root.all.find((el) => el.className === "choices").children;
+    const first = boxes.find((box) => find(box, "First"));
+    const preview = Number(first.all.find((el) => el.className === "card-score").title);
+    assert.equal(preview, cardScore(index, index.notes.get(1), now));
+    assert.ok(preview < 1);
+    await find(first, "Touch with note").onclick();
+    now += 86400000;
+    const expected = cardScore(index, index.notes.get(1), now);
+    assert.ok(expected > 1);
+    await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    assert.equal(saved.data.touches.at(-1).score, expected);
+    assert.equal(root.all.find((el) => el.className === "card-score").title, String(expected));
+  } finally {
+    Date.now = clock;
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
   }

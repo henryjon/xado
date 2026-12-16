@@ -358,9 +358,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
         const { folder, note, needs } = item;
         const box = panel();
         const letter = k === 0 ? "A" : "B";
-        const score = scores[k];
         const meta = node("div", undefined, "contract-meta");
-        meta.append(node("span", folderLabel(index, folder), "sub"), scoreLabel(score));
+        meta.append(node("span", folderLabel(index, folder), "sub"), scoreLabel(scores[k]));
         box.append(
           meta,
           markTitle(node("h2", note.title || "Untitled"), index, note),
@@ -380,7 +379,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
               index,
               () =>
                 action === "touch"
-                  ? touch(index, note.id, undefined, score, text)
+                  ? touch(index, note.id, undefined, text)
                   : setLive(index, note.id, true),
             );
             completed = {
@@ -388,7 +387,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
               title: note.title,
               url,
               copied: await copying,
-              score: action === "touch" ? score : undefined,
+              score: action === "touch" ? next.data.touches.at(-1)!.score : undefined,
             };
             render(current === index ? next : current);
             scrollTo(0, 0);

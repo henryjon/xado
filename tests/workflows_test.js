@@ -193,9 +193,6 @@ Deno.test("manual touches score a Live card against the other cards before clear
   assert.ok(!("score" in touched.notes.get(1)));
   const after = cardScore(touched, touched.notes.get(1));
   assert.ok(after < 1);
-  const contract = touch(index, 1, undefined, 1.2);
-  assert.equal(contract.data.touches.at(-1).score, 1.2);
-  assert.equal(contract.notes.get(1).live, true);
 });
 
 Deno.test("backdating updates history without changing daily or cumulative scores", () => {
@@ -203,15 +200,13 @@ Deno.test("backdating updates history without changing daily or cumulative score
   const now = Date.now();
   const before = scoreHistory(index.data.touches, now);
   assert.ok(before.recent.at(-1).score > 0);
-  for (const drawScore of [undefined, 1.2]) {
-    const at = now - 86400000;
-    const updated = touch(index, 1, at, drawScore, "Yesterday");
-    const entry = updated.touches.get("1/" + at);
-    assert.equal(entry.note, "Yesterday");
-    assert.ok(!("score" in entry));
-    assert.ok(updated.notes.get(1).touches.includes(at));
-    assert.deepEqual(scoreHistory(updated.data.touches, now), before);
-  }
+  const at = now - 86400000;
+  const updated = touch(index, 1, at, "Yesterday");
+  const entry = updated.touches.get("1/" + at);
+  assert.equal(entry.note, "Yesterday");
+  assert.ok(!("score" in entry));
+  assert.ok(updated.notes.get(1).touches.includes(at));
+  assert.deepEqual(scoreHistory(updated.data.touches, now), before);
 });
 
 Deno.test("matching respects folder boundaries and availability keeps explicit vetoes", () => {
@@ -311,7 +306,7 @@ Deno.test("a saved nested Branch cannot split a Uniform draw into unequal groups
   assert.deepEqual(draw().tables.map((t) => t.folder.id), [1, nested]);
 });
 
-Deno.test("Score uses the baseline beta, keeps both draws intact and conditions on the other choice", () => {
+Deno.test("preset previews use expected Priority and offers use individual card scores", () => {
   const index = configured();
   assert.equal(baselineEntropy(index), 4);
   // With priorities 3 and 0, the baseline odds are 3:1. The actual draw is uniform.
@@ -332,9 +327,33 @@ Deno.test("Score uses the baseline beta, keeps both draws intact and conditions 
   close(draw.scores[1], Math.exp(baseline.beta * -reference));
   assert.ok(draw.scores[0] > 1 && draw.scores[1] < 1);
   assert.deepEqual(offer(s, uniform, filters(), [2, 1]).scores, [...draw.scores].reverse());
-  // With only one eligible card the expectation already excludes its competitor.
+  // Filtering the other card away leaves the remaining item’s score unchanged.
   const onlySecond = offer(s, { ...preset, unavailable: ["Tools"] }, filters());
   assert.deepEqual(onlySecond.scores, [draw.scores[1]]);
+});
+
+Deno.test("with three distinct priorities, a choice scores exactly as Touch now", () => {
+  const data = configured().data;
+  data.info.scoreEntropy = .8;
+  data.notes.push({ ...data.notes[1], id: 3 });
+  data.info.count = 3;
+  data.states.push({
+    id: "Priority/3",
+    nid: 3,
+    field: "Priority",
+    state: { baseline_mean: 1.5, freshness_independent: true, last_rated: null },
+  });
+  const index = indexLibrary(data);
+  const s = prepare(index);
+  const cards = [1, 2, 3].map((id) => cardScore(index, index.notes.get(id), s.now));
+  assert.ok(cards[0] > cards[2] && cards[2] > cards[1]);
+  for (const ids of [[1, 2], [3, 1], [2, 3]]) {
+    const draw = offer(s, preset, filters(), ids);
+    assert.deepEqual(draw.scores, ids.map((id) => cards[id - 1]));
+    for (const [k, id] of ids.entries()) {
+      assert.equal(touch(index, id).data.touches.at(-1).score, draw.scores[k]);
+    }
+  }
 });
 
 Deno.test("manual touches use the outermost branch Priority even if one of its cards is locked", () => {
@@ -372,7 +391,7 @@ Deno.test("manual touches use the outermost branch Priority even if one of its c
   assert.ok(cardScore(locked, locked.notes.get(1)) > 1);
 });
 
-Deno.test("the recursive draw uses only root Priority and removes just the rejected leaf", () => {
+Deno.test("recursive siblings share their root score regardless of the other choice or preset", () => {
   let index = editCard(configured(), undefined, edit);
   const direct = index.data.notes.at(-1).id;
   index = ensureFolder(index, index.folders.get(2));
@@ -400,12 +419,12 @@ Deno.test("the recursive draw uses only root Priority and removes just the rejec
   const p = (id) => Math.exp(draw.base.leaves.find((e) => e.item.note.id === id).log);
   const preview = presetScores(s, new Map([["Recursive", draw.base]])).get("Recursive");
   close(preview, Math.exp(baseline.beta * (2 * (p(1) + p(2)) - reference)));
-  // In each case the sibling keeps its weight, as does the unoffered direct card.
-  for (const [k, id] of [1, 2].entries()) {
-    const actual = 2 * p(id) / (p(id) + p(direct));
-    close(draw.scores[k], Math.exp(baseline.beta * (actual - reference)));
-  }
-  assert.ok(draw.scores[0] > draw.scores[1]);
+  const expected = Math.exp(baseline.beta * (2 - reference));
+  for (const score of draw.scores) close(score, expected);
+  assert.ok(preview < expected);
+  const other = offer(s, preset, filters(), [direct, 1]);
+  close(other.scores[1], expected);
+  close(other.scores[0], Math.exp(-baseline.beta * reference));
   // A filter on the branch removes the whole subtree from the actual draw only.
   const session = filters();
   session.limits.set("Priority", 1);
@@ -464,7 +483,7 @@ Deno.test("a touch saves the unrounded Score from before the recurring Priority 
   const index = indexLibrary(data);
   const before = offer(prepare(index), preset, filters(), [1, 2]).scores[0];
   assert.ok(before > 1);
-  const touched = touch(index, 1, undefined, before);
+  const touched = touch(index, 1);
   assert.ok(offer(prepare(touched), preset, filters(), [1, 2]).scores[0] < 1);
   assert.equal(touched.data.touches.at(-1).score, before);
   assert.equal(touched.data.touches[0].score, undefined);
@@ -713,10 +732,10 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
   const savedScore = draw.scores[0];
   assert.ok(savedScore > 1);
   const touchNote = "Completed first round\nNext step → review";
-  next = touch(next, 1, undefined, savedScore, touchNote);
+  next = touch(next, 1, undefined, touchNote);
   const at = next.data.touches.at(-1).at;
   const earlier = at - 3600000;
-  next = touch(next, 1, earlier, undefined, "Earlier visit");
+  next = touch(next, 1, earlier, "Earlier visit");
   next = lock(next, { kind: "note", id: 2, until: Date.now() + 60000 });
   next = deleteCard(next, 1);
   assert.equal(next.notes.has(1), false);

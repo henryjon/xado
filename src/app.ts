@@ -721,7 +721,7 @@ function navigate() {
       };
       refreshOnUnlock(library, refreshVisiblePage, ratingWindowMs(library));
     } else {
-      element("today-score").textContent = "0";
+      element("today-score").textContent = todayScoreLabel([]);
       void updateRateBadge(null);
     }
     scrollTo(0, 0);

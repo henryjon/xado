@@ -14,7 +14,6 @@ export type Item = {
   needs: string[];
 };
 type Entry = { item: Item; child?: Table; log: number };
-type Leaf = Entry & { root: Item };
 export type Table = { folder: Folder; entries: Entry[] };
 export interface Session {
   overrides: Context;
@@ -221,7 +220,7 @@ function priorityDistribution(
   excluded?: ReadonlySet<number>,
 ) {
   const { index, items, folders, lockedFolders, lockedCards } = s;
-  const tables: Table[] = [], leaves: Leaf[] = [], live: Item[] = [];
+  const tables: Table[] = [], leaves: Entry[] = [], live: Item[] = [];
   function walk(node: typeof index.tree.root, parent?: Table) {
     if (lockedFolders.has(node.id)) return;
     const folder = index.folders.get(node.id)!;
@@ -232,7 +231,6 @@ function priorityDistribution(
     const group = !!parent && !!folderItem && !!modeFor(index, folder, "Priority");
     const t: Table = !parent || group ? { folder, entries: [] } : parent;
     if (t !== parent) tables.push(t);
-    const root = s.rootBranches.get(node.id);
     for (const note of node.cards) {
       if (lockedCards.has(note.id) || excluded?.has(note.id)) continue;
       const item = items.get(note.id)!;
@@ -243,7 +241,7 @@ function priorityDistribution(
         live.push(item);
         continue;
       }
-      const entry = { item, root: root ?? item, log: 0 };
+      const entry = { item, log: 0 };
       t.entries.push(entry);
       leaves.push(entry);
     }
@@ -256,64 +254,47 @@ function priorityDistribution(
 }
 export type Distribution = ReturnType<typeof distribution>;
 
-// Use each card's joint probability but only its root participant's Priority.
-// Shift the logs after dropping the other choice. This also handles a rejected
-// card so dominant that subtracting its probability from 1 would give zero.
-function expectedRootPriority(leaves: Leaf[], rejected?: number) {
-  let max = -Infinity, center = 0;
-  for (const { item, root, log } of leaves) {
-    if (item.note.id !== rejected && log > max) {
-      max = log;
-      center = root.values.Priority ?? 0;
-    }
-  }
-  let total = 0, offset = 0;
-  for (const { item, root, log } of leaves) {
-    if (item.note.id === rejected) continue;
-    const weight = Math.exp(log - max);
-    total += weight;
-    offset += weight * ((root.values.Priority ?? 0) - center);
-  }
-  return center + offset / total;
+// A root entry already carries the combined probability of all its descendants.
+function expectedRootPriority(root: Table) {
+  return root.entries.reduce(
+    (sum, { item, log }) => sum + Math.exp(log) * (item.values.Priority ?? 0),
+    0,
+  );
 }
 
 function scoreAgainstBaseline(s: Selection) {
   const baseline = priorityDistribution(s, baselineEntropy(s.index));
   // An empty baseline has zero beta, giving a neutral Score.
-  const reference = baseline.leaves.length ? expectedRootPriority(baseline.leaves) : 0;
-  return (expected: number) => {
-    const value = Math.exp(baseline.beta * (expected - reference));
+  const reference = baseline.leaves.length ? expectedRootPriority(baseline.tables[0]) : 0;
+  return (priority: number) => {
+    const value = Math.exp(baseline.beta * (priority - reference));
     // Keep extreme results representable in a JSON backup.
     return Math.max(Number.MIN_VALUE, Math.min(Number.MAX_VALUE, value));
   };
 }
 
-export function cardScore(index: Index, note: Note, now = Date.now()) {
-  const s = prepare(index, now);
-  const card = s.items.get(note.id)!;
-  const root = s.rootBranches.get(card.folder.id) ?? card;
-  return scoreAgainstBaseline(s)(root.values.Priority ?? 0);
+// A card's score depends only on its root entry and the unrestricted baseline.
+// Both choices share the same baseline calculation.
+function itemScorer(s: Selection) {
+  const evaluateScore = scoreAgainstBaseline(s);
+  return (item: Item) => {
+    const root = s.rootBranches.get(item.folder.id) ?? item;
+    return evaluateScore(root.values.Priority ?? 0);
+  };
 }
 
-// All presets share one baseline at the same instant. Before the draw there
-// is no rejected alternative, and an empty pool has no expected Priority.
+export function cardScore(index: Index, note: Note, now = Date.now()) {
+  const s = prepare(index, now);
+  return itemScorer(s)(s.items.get(note.id)!);
+}
+
 export function presetScores(s: Selection, distributions: ReadonlyMap<string, Distribution>) {
   const evaluateScore = scoreAgainstBaseline(s);
   const scores = new Map<string, number>();
-  for (const [label, { leaves }] of distributions) {
-    if (leaves.length) scores.set(label, evaluateScore(expectedRootPriority(leaves)));
+  for (const [label, { leaves, tables }] of distributions) {
+    if (leaves.length) scores.set(label, evaluateScore(expectedRootPriority(tables[0])));
   }
   return scores;
-}
-
-function choiceScores(s: Selection, actual: Distribution, items: Item[]) {
-  if (!items.length) return [];
-  const evaluateScore = scoreAgainstBaseline(s);
-  return items.map((_, k) => {
-    // Condition the full filtered draw, keeping its fitted beta fixed.
-    const expected = expectedRootPriority(actual.leaves, items[1 - k]?.note.id);
-    return evaluateScore(expected);
-  });
 }
 
 export function offer(
@@ -341,5 +322,5 @@ export function offer(
   const spare = [...chosen].filter((n) => !keep.includes(n));
   const ordered = keep.slice(0, 2).map((n) => chosen.has(n) ? n : spare.shift()).concat(spare);
   const items = ordered.flatMap((nid) => nid === undefined ? [] : [s.items.get(nid)!]);
-  return { base, betas, items, scores: choiceScores(s, base, items) };
+  return { base, betas, items, scores: items.length ? items.map(itemScorer(s)) : [] };
 }

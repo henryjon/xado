@@ -227,7 +227,7 @@ const parameters = {
     label: "Baseline entropy in bits",
     read: baselineEntropy,
     description:
-      "The baseline averages root Priority by draw probability, excluding Live and locked cards. Card pages use the card’s current root Priority. Contract uses the expected root Priority after your choice. A Score of 1 matches the baseline.",
+      "The baseline averages root Priority by draw probability, excluding Live and locked cards. Preset previews use expected root Priority. Touches use the chosen card’s current root Priority. A Score of 1 matches the baseline.",
   },
 };
 

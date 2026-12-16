@@ -35,13 +35,21 @@ Deno.test("Home matches today's Statistics total and resets at local midnight", 
       { at: tomorrow - 1, score: 1.5 },
       { at: tomorrow + 1, score: 20 },
     ];
-    assert.equal(todayScoreLabel(log, start), "1.25");
-    assert.equal(todayScoreLabel(log, tomorrow - 1), "2.75");
-    assert.equal(todayScoreLabel(log, tomorrow), "0");
+    assert.equal(todayScoreLabel(log, start), "1.2500");
+    assert.equal(todayScoreLabel(log, tomorrow - 1), "2.7500");
+    assert.equal(todayScoreLabel(log, tomorrow), "0.0000");
     for (const now of [start, tomorrow - 1, tomorrow, tomorrow + 1]) {
       assert.equal(Number(todayScoreLabel(log, now)), scoreHistory(log, now).days.at(-1).score);
     }
   }
+});
+
+Deno.test("Home rounds the total once to exactly four decimal places", () => {
+  const at = Date.now();
+  assert.equal(todayScoreLabel([], at), "0.0000");
+  assert.equal(todayScoreLabel([{ at, score: 12.12344 }, { at, score: .00004 }], at), "12.1235");
+  assert.equal(todayScoreLabel([{ at, score: 1e-8 }], at), "0.0000");
+  assert.match(todayScoreLabel([{ at, score: Number.MAX_VALUE }], at), /^\d+\.0000$/);
 });
 
 Deno.test("daily fit estimates an intercept and slope per calendar day from all 30 totals", () => {

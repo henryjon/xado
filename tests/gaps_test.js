@@ -112,7 +112,7 @@ Deno.test("Gap uses the card's combined history once, including backdates and un
   checkStats(gapsAt(history, 5 * day), 0, [0, 2, 2]);
   checkStats(gapsAt(history, 7 * day), 2, [4, 2, 2]);
   checkStats(gapsAt(history, 10 * day), 5, [10, 2, 2]);
-  const next = touch(index, 1, 4 * day, 1);
+  const next = touch(index, 1, 4 * day);
   const revised = cardStats(next, 7 * day);
   assert.equal(revised.last, history.last);
   checkStats(revised, 2, [4, 1, 1, 2]);

@@ -306,7 +306,6 @@ export function touch(
   index: Index,
   nid: number,
   backdatedAt?: number,
-  contractScore?: number,
   touchNote?: string,
 ) {
   const now = Date.now();
@@ -318,12 +317,14 @@ export function touch(
   const event: Touch = { id, nid, at, title: note.title, source: "Xado" };
   if (backdatedAt === undefined) {
     // Score the current library before the touch changes any recurring Priority.
-    event.score = contractScore ?? cardScore(index, note, now);
+    event.score = cardScore(index, note, now);
   }
   const text = touchNote?.trim();
   if (text) event.note = text;
-  const changed = contractScore === undefined ? { ...note, live: false } : note;
-  return saveTouches(index, changed, [at, ...note.touches], [...index.data.touches, event]);
+  return saveTouches(index, { ...note, live: false }, [at, ...note.touches], [
+    ...index.data.touches,
+    event,
+  ]);
 }
 
 export function changeTouch(

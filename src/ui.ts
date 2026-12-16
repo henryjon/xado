@@ -75,11 +75,15 @@ export function detailFields(note: Note, isFolder: boolean) {
 }
 
 // Fixed decimals even for magnitudes where Number.toFixed switches to exponents.
-export const cardScoreFormat = new Intl.NumberFormat("en-GB", {
-  useGrouping: false,
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 3,
-});
+function scoreFormat(digits: number) {
+  return new Intl.NumberFormat("en-GB", {
+    useGrouping: false,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+}
+export const cardScoreFormat = scoreFormat(3);
+export const homeScoreFormat = scoreFormat(4);
 
 export function scoreLabel(score: number, label = "Score") {
   const rounded = Number(score.toPrecision(4));

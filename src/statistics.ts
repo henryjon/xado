@@ -2,7 +2,7 @@ import type { Actions } from "./actions.ts";
 import { eventTitle, touchHistory } from "./activity.ts";
 import type { Touch } from "./history.ts";
 import type { Index } from "./storage.ts";
-import { node } from "./ui.ts";
+import { homeScoreFormat, node } from "./ui.ts";
 
 const hour = 3600000;
 const windowMs = 48 * hour;
@@ -55,7 +55,7 @@ function dailyTotals(touches: Touch[], now: number, count: number, recent?: Scor
 }
 
 export function todayScoreLabel(touches: Touch[], now = Date.now()) {
-  return valueLabel(dailyTotals(touches, now, 1)[0].score);
+  return homeScoreFormat.format(dailyTotals(touches, now, 1)[0].score);
 }
 
 export function scoreHistory(touches: Touch[], now: number) {

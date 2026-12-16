@@ -398,7 +398,7 @@ export function timingButtons(
       label("Touch note (optional)", text),
     ], () => {
       const at = timing.value();
-      return actions.save(index, () => touch(index, note.id, at, undefined, text.value));
+      return actions.save(index, () => touch(index, note.id, at, text.value));
     }, "Record touch");
   });
   const lockout = button("Lockout", () => {
@@ -532,7 +532,7 @@ export function cardViews(index: Index, actions: Actions, note: Note) {
 export function cardActions(index: Index, actions: Actions, note: Note) {
   const folder = home(index, note);
   const record = (text?: string) =>
-    actions.save(index, () => touch(index, note.id, undefined, undefined, text));
+    actions.save(index, () => touch(index, note.id, undefined, text));
   return bar(
     button("Edit card", () => edit(index, actions, folder, note), "action primary"),
     button("Touch now", () => record()),
