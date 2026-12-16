@@ -445,8 +445,14 @@ dd, .sub, summary { overflow-wrap: anywhere; }
 dd { white-space: pre-wrap; }
 .web-link { color: var(--blue); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }
 .tag { display: inline-block; max-width: 100%; background: var(--action-bg); color: var(--action-text); padding: .14rem .45rem; border-radius: .42rem; font-size: .86rem; margin: 0 .25rem .2rem 0; }
-.rating { grid-template-columns: 1fr auto; }
-.rating strong { font-variant-numeric: tabular-nums; color: var(--action-text); }
+.ratings-heading, .rating-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .45rem; }
+.ratings-heading { justify-content: space-between; }
+.rating { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; }
+.rating-value { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.rating-value strong { color: var(--action-text); }
+.rating-value small, .ratings-heading small {
+  color: var(--muted); font-weight: 400; font-size: .78rem; letter-spacing: normal; white-space: nowrap;
+}
 .rating .sub, .rating details { grid-column: 1/-1; }
 summary { color: var(--blue); font-size: .9rem; padding: .55rem 0; cursor: pointer; }
 pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: .85rem; border-radius: .6rem; background: var(--page); font: .83rem/1.5 ui-monospace, monospace; }

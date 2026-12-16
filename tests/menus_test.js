@@ -8,7 +8,8 @@ import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsView } from "../dist/statistics.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { editCard, editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
-import { folderParameters, parameterValues } from "../dist/parameters-ui.js";
+import { folderParameters, parameterValues, ratingReadout } from "../dist/parameters-ui.js";
+import { labels } from "../dist/model.js";
 import {
   cardScoreFormat,
   detailFields,
@@ -73,6 +74,75 @@ class Element {
     return [this, ...this.children.flatMap((c) => c.all ?? [])];
   }
 }
+
+Deno.test("card shows ± two SD at the source's touch age and updates both values together", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    const day = 86400000;
+    const state = data.states[0].state;
+    // Baseline and the first weight share exactly the same random component.
+    // The fixture uses a one-day timescale, different from the fitter's default.
+    const loadings = [1, 1, 0, 0, 0, 0];
+    state.covariance_by_parameter = Object.fromEntries(labels.map((label, i) => [
+      label,
+      Object.fromEntries(labels.map((key, j) => [key, loadings[i] * loadings[j]])),
+    ]));
+    data.notes[0].recurring = true;
+    const index = indexLibrary(data);
+    const [value] = parameterValues(index, index.folders.get(2), index.notes.get(1), day);
+    const readout = ratingReadout(value);
+    const [number, uncertainty] = readout.el.children;
+    assert.equal(number.tag, "strong");
+    assert.equal(uncertainty.tag, "small");
+    assert.equal(number.textContent, "2.0000");
+    assert.equal(uncertainty.textContent, "± 0.00");
+    readout.refresh(2 * day);
+    assert.equal(number.textContent, "2.6321");
+    assert.equal(uncertainty.textContent, "± 1.26");
+    assert.match(uncertainty.title, /1 SD = 0.6321/);
+    assert.match(uncertainty["aria-label"], /two standard deviations/);
+
+    // A child inherits both estimates from the folder, even when it has a
+    // previous direct fit and its own, more recent touch.
+    data.folders[1].parameters.branch = "one";
+    data.folders[1].metadata = {
+      ...structuredClone(data.notes[0]),
+      id: 8,
+      touches: [],
+      states: [{ nid: 8, field: "Priority", id: "Priority/8", state }],
+    };
+    const shared = indexLibrary(data);
+    const [inherited] = parameterValues(shared, shared.folders.get(2), shared.notes.get(1), day);
+    assert.equal(inherited.display, "2.9991");
+    assert.equal(ratingReadout(inherited).el.children[1].textContent, "± 2.00");
+    assert.equal(inherited.origin, "Inherited from Child");
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("constant ratings use baseline SD and unavailable uncertainty is never shown as zero", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const index = indexLibrary(fixture());
+    const card = (id) => {
+      const [value] = parameterValues(index, index.folders.get(2), index.notes.get(id));
+      return ratingReadout(value).el.children.map((el) => el.textContent);
+    };
+    const state = index.fits.get("Priority/1").state;
+    assert.deepEqual(card(1), ["3.0000"]);
+    assert.deepEqual(card(2), ["Unrated"]);
+    state.covariance_by_parameter = { baseline: { baseline: .04 } };
+    assert.deepEqual(card(1), ["3.0000", "± 0.40"]);
+    index.notes.get(1).recurring = true;
+    assert.equal(card(1).length, 1);
+  } finally {
+    globalThis.document = previous;
+  }
+});
 
 Deno.test("card breadcrumbs follow Tree to the containing folder, including original placements", () => {
   const previous = globalThis.document;

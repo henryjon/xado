@@ -4,7 +4,12 @@ import { normalizeKey, openSyncedLibrary, SyncError, syncOnce } from "./sync.ts"
 import type { Choice, Conflict } from "./sync.ts";
 import { gapOwner, itemRecurrence, modeFor, startsPriorityTournament } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
-import { folderParameters, parameterValues, recurringSwitch } from "./parameters-ui.ts";
+import {
+  folderParameters,
+  parameterValues,
+  ratingReadout,
+  recurringSwitch,
+} from "./parameters-ui.ts";
 import type { FolderNode } from "./tree.ts";
 import {
   cardFolder,
@@ -29,7 +34,7 @@ import {
 } from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
-import { button, message, refit, switchControl } from "./actions.ts";
+import { button, details, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardActions, cardViews, edit, historyButtons, newFolder } from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
@@ -328,18 +333,30 @@ function metadataSections(
   }
   overview.append(fields);
 
+  const refreshRatings: ((now: number) => void)[] = [];
   const refresh = () => {
     score.textContent = cardScoreFormat.format(cardScore(index, note));
     refreshGaps?.();
+    const now = Date.now();
+    for (const update of refreshRatings) update(now);
   };
   const blocks = [overview];
   const visible = folderValues ?? parameterValues(index, home, note);
   if (!visible.length) return { blocks, refresh };
   const ratings = section("Continuous parameters");
-  for (const { field, rating, current, display, origin } of visible) {
+  if (visible.some((v) => v.sigma !== null)) {
+    const legend = node("small", "± 2 SD");
+    legend.title = "Plus or minus two standard deviations";
+    const heading = ratings.querySelector("h2")!;
+    heading.className = "ratings-heading";
+    heading.append(legend);
+  }
+  for (const value of visible) {
+    const { field, rating, origin } = value;
     const { source, fit, owner, tournament } = rating;
     const entry = node("div", undefined, "rating");
-    entry.append(node("span", field), node("strong", display));
+    const readout = ratingReadout(value);
+    entry.append(node("span", field), readout.el);
     if (source || owner) entry.append(node("div", origin, "sub"));
     if (field === "Priority" && tournament !== undefined) {
       const name = tournamentLabel(index, index.folders.get(tournament)!.name);
@@ -365,16 +382,27 @@ function metadataSections(
           ),
         );
       }
-      entry.append(
-        raw(fit === index.fits.get(fit.id) ? "Fitted parameters" : "Effective parameters", {
-          sourceNoteId: source.id,
-          current,
-          atExport: source.ratings[field].source === source.id
-            ? source.ratings[field].atExport
-            : undefined,
-          ...fitDetails(index, fit),
-        }),
-      );
+      const label = fit === index.fits.get(fit.id) ? "Fitted parameters" : "Effective parameters";
+      const fitted = {
+        sourceNoteId: source.id,
+        atExport: source.ratings[field].source === source.id
+          ? source.ratings[field].atExport
+          : undefined,
+        ...fitDetails(index, fit),
+      };
+      const data = node("pre");
+      const update = ({ current, sigma }: ReturnType<typeof readout.refresh>) => {
+        data.textContent = JSON.stringify(
+          { current, standardDeviation: sigma, ...fitted },
+          null,
+          2,
+        );
+      };
+      update(value);
+      entry.append(details(label, data));
+      if (!fit.state.freshness_independent) {
+        refreshRatings.push((now) => update(readout.refresh(now)));
+      }
     }
     const own = index.fits.get(field + "/" + note.id);
     if (own && own !== fit) entry.append(raw("Previous direct fit", fitDetails(index, own)));

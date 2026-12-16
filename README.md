@@ -136,6 +136,8 @@ For each candidate question, Rate estimates the **expected reduction in each cur
 
 ## Card and folder editing
 
+Under **Continuous parameters**, each fitted value shows a smaller **± 2 SD** when the fit includes uncertainty data. For example, `3.2000 ± 0.40` means the estimated standard deviation is 0.20. Both numbers use the current touch age for recurring Priority, including the folder’s own touch age for an inherited rating.
+
 Use **New card** in **Tree** or **Browse**. Choose **No folder** to put a card at the top level of Tree. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live or destination folder. **Touch now** logs a touch directly.
 
 An amber dot beside a title marks a **Live** card. A card can show both the dot and the green **∞** for **Recurring**. The **Live** switch syncs with the library. In a requirement, enter `live` under **Any tag** to match cards with the switch on.

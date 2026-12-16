@@ -1,7 +1,8 @@
 import { segmentedOptions, switchControl } from "./actions.ts";
 import { gapOwner, resolveParameter } from "./parameters.ts";
 import type { Parameters, recurrenceAt } from "./parameters.ts";
-import { score } from "./storage.ts";
+import { estimate } from "./storage.ts";
+import { touchAgeDays } from "./model.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import { folderLabel } from "./tree.ts";
 import { node, pair } from "./ui.ts";
@@ -31,20 +32,50 @@ export function recurringSwitch(
   return { control: group, el };
 }
 
+function reading({ fit, source, owner }: ReturnType<typeof resolveParameter>, now: number) {
+  if (!fit || !source) {
+    return { current: null, display: source || owner ? "Unrated" : "N/A", sigma: null };
+  }
+  const { mean, sigma } = estimate(fit, touchAgeDays(source.touches[0], now));
+  return { current: mean, display: mean.toFixed(4), sigma };
+}
+
 // A shared score is visible even if the child's own switch is off or the
 // folder has never been edited. Use the same fit and touch age as a card.
-export function parameterValues(index: Index, folder: Folder, card?: Note) {
-  const now = Date.now();
+export function parameterValues(index: Index, folder: Folder, card?: Note, now = Date.now()) {
   const fields = Object.keys((card ?? folder.metadata)?.ratings ?? index.data.info.fields);
   return fields.flatMap((field) => {
     const rating = resolveParameter(index, folder, field, card);
     if (!card && !rating.owner) return [];
-    const { source, fit, owner } = rating;
-    const current = source && fit ? score(fit, source, now) : null;
-    const display = current === null ? (source || owner ? "Unrated" : "N/A") : current.toFixed(4);
-    const origin = rating.inherited ? "Inherited from " + folderLabel(index, owner!) : "Direct";
-    return [{ field, rating, current, display, origin }];
+    const origin = rating.inherited
+      ? "Inherited from " + folderLabel(index, rating.owner!)
+      : "Direct";
+    return [{ field, rating, ...reading(rating, now), origin }];
   });
+}
+
+export function ratingReadout(value: ReturnType<typeof parameterValues>[number]) {
+  const el = node("span", undefined, "rating-value");
+  const mean = node("strong");
+  const margin = node("small");
+  el.append(mean);
+  if (value.sigma !== null) el.append(margin);
+  function show({ display, sigma }: ReturnType<typeof reading>) {
+    mean.textContent = display;
+    if (sigma === null) return;
+    const width = 2 * sigma;
+    const amount = width > 0 && width < .005 ? "<0.01" : width.toFixed(2);
+    margin.textContent = "± " + amount;
+    margin.title = "Two standard deviations (1 SD = " + sigma.toFixed(4) + ")";
+    margin.setAttribute("aria-label", "Plus or minus " + amount + ", two standard deviations");
+  }
+  show(value);
+  function refresh(now: number) {
+    const next = reading(value.rating, now);
+    show(next);
+    return next;
+  }
+  return { el, refresh };
 }
 
 export function folderParameters(

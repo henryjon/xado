@@ -1,8 +1,8 @@
-import type { Fit, Index, Note } from "./storage.ts";
+import type { Index, Note } from "./storage.ts";
+import { estimate } from "./storage.ts";
 import { modeFor } from "./parameters.ts";
 import { problem } from "./competitions.ts";
 import type { Distribution, Item } from "./contract.ts";
-import { features, labels } from "./model.ts";
 import { bar, button, label, select } from "./actions.ts";
 import { markTitle, node } from "./ui.ts";
 import { itemTitle, tournamentLabel } from "./tree.ts";
@@ -109,21 +109,6 @@ export function samplingTables(
     );
   }
   return tables(index, ["Title", ...fields, ...columns.map((c) => "ln P · " + c)], groups);
-}
-export function estimate(fit: Fit, days: number | null) {
-  const s = fit.state;
-  const v = features(days, !s.freshness_independent);
-  const values = [s.baseline_mean, ...s.decay_weights_mean ?? []];
-  const cov = s.covariance_by_parameter;
-  const mean = v.reduce((sum, f, i) => sum + values[i] * f, 0);
-  const variance = cov
-    ? v.reduce(
-      (sum, f, i) =>
-        sum + f * v.reduce((total, g, j) => total + g * (cov[labels[i]]?.[labels[j]] ?? 0), 0),
-      0,
-    )
-    : null;
-  return { mean, sigma: variance === null ? null : Math.sqrt(Math.max(0, variance)) };
 }
 export function modelTables(index: Index, field: string) {
   const groups: Groups = new Map();

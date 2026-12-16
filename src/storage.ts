@@ -5,7 +5,7 @@ import type { HistoryData } from "./history.ts";
 import { checkSettings } from "./rules.ts";
 import type { Historical, Lockout, Settings } from "./rules.ts";
 import { buildTree } from "./tree.ts";
-import { touchAgeDays } from "./model.ts";
+import { features, labels, mixed, touchAgeDays } from "./model.ts";
 
 export interface Schedule {
   folderId: number;
@@ -363,13 +363,31 @@ export function updateParameters(library: Index, id: number, parameters: Paramet
 
 // Inherited scores use the source's touches. Untouched items use a seven-day estimate.
 export function score(fit: Fit, source: Note, now: number): number {
-  const state = fit.state;
+  return meanAtAge(fit.state, touchAgeDays(source.touches[0], now));
+}
+
+function meanAtAge(state: Fit["state"], age: number) {
   if (state.freshness_independent) return state.baseline_mean;
-  const age = touchAgeDays(source.touches[0], now);
   return state.baseline_mean - state.decay_weights_mean!.reduce(
     (sum, weight, i) => sum + weight * Math.exp(-age / state.decay_timescales_days![i]),
     0,
   );
+}
+
+// Evaluate a saved fit at one touch age. Project the whole covariance matrix
+// onto that rating, including correlations between the baseline and weights.
+// Contract only needs the mean and can skip this work for the full library.
+export function estimate(fit: Fit, days: number) {
+  const state = fit.state;
+  const mean = meanAtAge(state, days);
+  const cov = state.covariance_by_parameter;
+  if (!cov) return { mean, sigma: null };
+  const f = features(days, !state.freshness_independent, state.decay_timescales_days);
+  const keys = labels.slice(0, f.length);
+  const matrix = keys.map((row) => keys.map((col) => cov[row]?.[col]));
+  if (!matrix.every((row) => row.every(Number.isFinite))) return { mean, sigma: null };
+  const variance = mixed(f, matrix, f);
+  return { mean, sigma: Math.sqrt(Math.max(0, variance)) };
 }
 
 export interface Link {

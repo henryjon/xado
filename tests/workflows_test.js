@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  estimate,
   indexLibrary,
   loadLocal,
   openLibrary,
@@ -39,7 +40,6 @@ import {
 import { fit } from "../dist/actions.js";
 import { fitModel } from "../dist/model.js";
 import { runFit } from "../dist/fitting.js";
-import { estimate } from "../dist/tables.js";
 import { scoreHistory } from "../dist/statistics.js";
 import { syncOnce } from "../dist/sync.js";
 import { server } from "./server.js";

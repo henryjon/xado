@@ -121,8 +121,8 @@ function minimize(start: Vector, positive: boolean[], evaluate: (x: Vector, g: V
   }
   return { x, g, loss, residual, iter: 2000 };
 }
-export function features(days: number | null, recurring: boolean) {
-  return recurring ? [1, ...scales.map((t) => days === null ? 0 : -Math.exp(-days / t))] : [1];
+export function features(days: number | null, recurring: boolean, timescales = scales) {
+  return recurring ? [1, ...timescales.map((t) => days === null ? 0 : -Math.exp(-days / t))] : [1];
 }
 
 export function touchAgeDays(lastTouch: number | undefined, now: number) {
