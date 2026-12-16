@@ -40,7 +40,7 @@ function checkStats(stats, elapsed, intervals) {
   const variance = intervals.reduce((sum, x, i) => sum + weights[i] * (x - mean) ** 2, 0) / total;
   assert.ok(Math.abs(stats.avgGap / day - mean) < 1e-12);
   assert.ok(Math.abs(stats.stdGap / day - Math.sqrt(variance)) < 1e-12);
-  assert.ok(Math.abs(stats.gap / day - (elapsed - mean)) < 1e-12);
+  assert.equal(stats.gap, elapsed * day);
   assert.ok(Math.abs(stats.zScore - (elapsed - mean) / Math.sqrt(variance)) < 1e-12);
 }
 
@@ -79,7 +79,7 @@ Deno.test("one touch sets the average and two can give a z-score, including righ
     last: now - 3 * day,
     avgGap: 6 * day,
     stdGap: undefined,
-    gap: -3 * day,
+    gap: 3 * day,
     zScore: undefined,
   });
   checkStats(cardStats(libraryWithIntervals([5])), 3, [6, 5]);
@@ -165,8 +165,8 @@ Deno.test("Gaps ranks recurring cards by signed z-score and keeps missing values
   const order = () => entries.map(({ note }) => note.id);
   assert.deepEqual(order(), [1, 2, 7, 3, 5, 6, 8]);
   assert.equal(gapCountLabel(entries), "4 of 7 ranked");
-  const [first, second] = entries.map((e) => e.stats);
-  assert.ok(first.gap < second.gap && first.zScore > second.zScore);
+  const [first, , third] = entries.map((e) => e.stats);
+  assert.ok(first.gap < third.gap && first.zScore > third.zScore);
   assert.ok(entries[3].stats.zScore < 0);
   assert.ok(entries.slice(4).every((e) => e.stats.zScore === undefined));
   refreshGapRanking(entries, false, now);
@@ -284,12 +284,13 @@ Deno.test("One gap updates on backdating, time corrections and deletion, even fo
   assert.deepEqual(rank(deleted), rank(base));
 });
 
-Deno.test("gap labels distinguish the average, positive, negative, zero and missing values", () => {
-  assert.equal(gapLabel(day, false), "1 day");
-  assert.equal(gapLabel(2.5 * day), "+2.5 days");
-  assert.equal(gapLabel(-day / 12), "−2 hours");
-  assert.equal(gapLabel(30 * 60000), "+30 min");
-  assert.equal(gapLabel(-30000), "−30 sec");
+Deno.test("gap labels show elapsed durations without a sign", () => {
+  assert.equal(gapLabel(cardStats(libraryWithIntervals([])).gap), "3 days");
+  assert.equal(gapLabel(day), "1 day");
+  assert.equal(gapLabel(2.5 * day), "2.5 days");
+  assert.equal(gapLabel(day / 12), "2 hours");
+  assert.equal(gapLabel(30 * 60000), "30 min");
+  assert.equal(gapLabel(30000), "30 sec");
   assert.equal(gapLabel(0), "0 min");
   assert.equal(gapLabel(undefined), "—");
 });

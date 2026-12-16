@@ -158,6 +158,7 @@ Deno.test("moving and deleting a scored touch updates gaps and charts across res
     assert.ok(!updated.touches.has(event.id));
     const stats = gapsAt(cardGapHistory(updated, updated.notes.get(1)), now);
     assert.equal(stats.last, moved);
+    assert.equal(stats.gap, day);
     assert.ok(stats.avgGap > day && stats.avgGap < 2 * day);
     assert.ok(stats.stdGap > 0 && stats.zScore < 0);
     const chart = scoreHistory(updated.data.touches, now, "2d");
@@ -170,7 +171,7 @@ Deno.test("moving and deleting a scored touch updates gaps and charts across res
       last: earlier,
       avgGap: 4 * day,
       stdGap: undefined,
-      gap: -2 * day,
+      gap: 2 * day,
       zScore: undefined,
     });
     assert.deepEqual(scoreHistory(deleted.data.touches, now), scoreHistory([], now));

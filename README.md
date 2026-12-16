@@ -32,8 +32,8 @@ Recurring cards show four statistics below **Last touch**. They use the same his
 
 - **Avg gap** is the weighted mean of the current estimate and all completed intervals. Each interval has half the weight of the one six intervals more recent.
 - **Gap std dev** measures how much those intervals vary. It is the square root of the weighted mean of their squared differences from **Avg gap**, using the same weights.
-- **Gap** is the actual time since the last touch minus **Avg gap**. In the example above, xado subtracts the average from 3 days.
-- **Z-score** is **Gap** divided by **Gap std dev**. A negative value means less time has passed than the estimated average.
+- **Gap** is the time since the last touch. In the example above, it shows **3 days**.
+- **Z-score** is (**Gap** − **Avg gap**) divided by **Gap std dev**. A negative value means less time has passed than the estimated average.
 
 The **Gaps** list converts each z-score to a standard normal percentile. A gap at the average shows **50.0%**, and one standard deviation above it shows **84.1%**. The list sorts by the unrounded z-score, which is still available in the item’s details.
 

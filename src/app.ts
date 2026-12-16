@@ -277,9 +277,9 @@ function gapFields(fields: HTMLElement, history: GapHistory) {
   );
   return () => {
     const stats = gapsAt(history, Date.now());
-    average.textContent = gapLabel(stats.avgGap, false);
-    deviation.textContent = gapLabel(stats.stdGap, false);
-    gap.textContent = stats.last === undefined ? "Needs a touch" : gapLabel(stats.gap);
+    average.textContent = gapLabel(stats.avgGap);
+    deviation.textContent = gapLabel(stats.stdGap);
+    gap.textContent = stats.gap === undefined ? "Needs a touch" : gapLabel(stats.gap);
     zScore.textContent = zScoreLabel(stats.zScore);
   };
 }

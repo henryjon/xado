@@ -46,14 +46,14 @@ export function gapsAt(history: GapHistory, now: number) {
   if (last === undefined) {
     return { last, avgGap: undefined, stdGap: undefined, gap: undefined, zScore: undefined };
   }
-  const elapsed = Math.max(0, now - last);
-  const delta = 2 * elapsed - average;
+  const gap = Math.max(0, now - last);
+  const delta = 2 * gap - average;
   const weight = total + 1;
   const avgGap = average + delta / weight;
   const variance = (squaredDeviations + delta * delta * total / weight) / weight;
   const stdGap = total ? Math.sqrt(variance) : undefined;
-  const gap = elapsed - avgGap;
-  return { last, avgGap, stdGap, gap, zScore: stdGap ? gap / stdGap : undefined };
+  const zScore = stdGap ? (gap - avgGap) / stdGap : undefined;
+  return { last, avgGap, stdGap, gap, zScore };
 }
 
 export function zScoreLabel(value: number | undefined) {
@@ -137,17 +137,16 @@ export function rankedGaps(
   return entries.sort(compareGaps(descending));
 }
 
-export function gapLabel(ms: number | undefined, signed = true) {
+export function gapLabel(ms: number | undefined) {
   if (ms === undefined) return "—";
-  const magnitude = Math.round(Math.abs(ms));
+  const magnitude = Math.round(ms);
   if (!magnitude) return "0 min";
-  const sign = ms < 0 ? "−" : signed ? "+" : "";
-  if (magnitude < 60000) return sign + Math.max(1, Math.round(magnitude / 1000)) + " sec";
+  if (magnitude < 60000) return Math.max(1, Math.round(magnitude / 1000)) + " sec";
   const [unit, name] = magnitude >= 86400000
     ? [86400000, "day"]
     : magnitude >= 3600000
     ? [3600000, "hour"]
     : [60000, "min"];
   const amount = Number((magnitude / unit).toFixed(2));
-  return sign + amount + " " + name + (amount === 1 || name === "min" ? "" : "s");
+  return amount + " " + name + (amount === 1 || name === "min" ? "" : "s");
 }
