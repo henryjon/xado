@@ -4,12 +4,12 @@ All home screen actions work offline after installation. Changes save on this de
 
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Contract** draws tasks from your Priority tournaments.
+- **Gaps** lists recurring cards, including those covered by **All recurring**, with the largest gap first. Tap a row to open the card or tap **Gap** to reverse the order. Cards with fewer than two touches show a dash and stay at the bottom.
 - **Rate** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
 - **Tree** opens your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order.
 - **Data** opens **Tournament tables** and **Comparisons**.
 - **Statistics** plots daily Score totals and the running total for the last 48 hours. Expand **Touches** below the charts for the full touch history.
-- **Gaps** lists recurring cards, including those covered by **All recurring**, with the largest gap first. Tap a row to open the card or tap **Gap** to reverse the order. Cards with fewer than two touches show a dash and stay at the bottom.
 - **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
 
 Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.

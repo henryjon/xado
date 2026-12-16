@@ -12,22 +12,22 @@ import { folderParameters, parameterValues } from "../dist/parameters-ui.js";
 import { cardScoreFormat, detailFields, markTitle, webLink } from "../dist/ui.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
-Deno.test("Home links directly to Tree and Browse with separate folder and card icons", async () => {
+Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icons", async () => {
   const html = await Deno.readTextFile("dist/index.html");
   const buttons = (name) => {
     const nav = html.split('aria-label="' + name + '"')[1].split("</nav>")[0];
     return [...nav.matchAll(/<button id="([^"]+)"/g)].map((match) => match[1]);
   };
-  assert.deepEqual(buttons("Home").sort(), [
+  assert.deepEqual(buttons("Home"), [
     "add",
-    "browse",
-    "competitions",
     "contract",
-    "data",
     "gaps",
-    "settings",
-    "statistics",
+    "competitions",
     "tree",
+    "browse",
+    "data",
+    "statistics",
+    "settings",
   ]);
   assert.match(
     html,
