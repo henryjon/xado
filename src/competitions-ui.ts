@@ -20,6 +20,7 @@ import {
   ratingPool,
   ratingsPerRound,
   ratingWindowMs,
+  totalVariance,
 } from "./competitions.ts";
 import type { RankedTournament, Result } from "./competitions.ts";
 import { cardLockouts } from "./contract.ts";
@@ -59,7 +60,7 @@ export function rateBadge(tile: HTMLElement, badge: HTMLElement) {
     const threshold = rateBadgeThreshold(index);
     const count = rows.filter((row) => row.score > threshold).length;
     const noun = count === 1 ? "tournament" : "tournaments";
-    show(String(count), count + " " + noun + " above uncertainty " + threshold, count > 0);
+    show(String(count), count + " " + noun + " with total variance above " + threshold, count > 0);
   };
 }
 
@@ -134,7 +135,7 @@ function rankedList(
 ) {
   const list = node("div", undefined, "paper uncertainty-list");
   const header = node("div", undefined, "uncertainty-row uncertainty-head");
-  for (const title of ["Field", "Tournament", "Uncertainty", "Cards"]) {
+  for (const title of ["Field", "Tournament", "Total variance", "Cards"]) {
     header.append(node("span", title));
   }
   list.append(header);
@@ -144,7 +145,7 @@ function rankedList(
     const choice = button("", () => start(row), "uncertainty-row");
     choice.setAttribute(
       "aria-label",
-      "Start " + row.field + " in " + name + ", uncertainty " + score + ", " +
+      "Start " + row.field + " in " + name + ", total variance " + score + ", " +
         row.cards + " cards",
     );
     choice.append(
@@ -203,6 +204,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
   let active = "", tournamentId = 0, roundComplete = false, count = 0, excluded: string[] = [];
   let feedback = "", progress = "", error = "";
   let question: Question | null = null;
+  let variance: { total: number; change?: number } | undefined;
   let current: Index;
   let saving = false;
   let generation = 0;
@@ -258,7 +260,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     const status = node("p");
     status.setAttribute("role", "status");
     root.append(status);
-    const { rows, power, failures } = await tournamentRankings(index, (field) => {
+    const { rows, failures } = await tournamentRankings(index, (field) => {
       status.textContent = "Calculating tournament uncertainty · " + field + "…";
     });
     if (token !== generation || current !== index) return;
@@ -287,11 +289,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     if (rows.length) {
       heading.append(button("Start highest", () => start(rows[0]), "action primary"));
     }
-    const formula = node("p", undefined, "sub");
-    if (power === 1) formula.append("Sum of current rating variances");
-    else formula.append("(Σ variance", node("sup", "p"), ")", node("sup", "1/p"));
-    formula.append(" · p = " + power + " · A competing folder counts once.");
-    root.append(heading, formula);
+    root.append(heading);
     if (failures.length) {
       for (const failure of failures) root.append(node("p", failure, "notice"));
       root.append(button("Retry", () => render(index)));
@@ -301,6 +299,17 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       root.append(node("p", "No tournament has two eligible participants."));
     }
   }
+  function showFit(result: Result, tournament: string, now: number) {
+    question = result.question;
+    const summary = result.summaries.find((s) => s.tournament === tournament);
+    if (!summary) {
+      variance = undefined;
+      return;
+    }
+    const total = totalVariance(summary.entries, now);
+    const change = result.updated && variance ? total - variance.total : undefined;
+    variance = { total, change };
+  }
   async function ask(index: Index, skip?: Question) {
     const token = ++generation;
     const tournament = index.folders.get(tournamentId)!.name;
@@ -309,20 +318,22 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       tournamentLabel(index, tournament) + "…";
     error = "";
     question = null;
+    variance = undefined;
     render(index);
     try {
       const ignore = skip ? [...excluded, skip.key] : excluded;
+      const now = Date.now();
       const result = await fit({
         field: active,
         tournament,
         requiredNid,
-        input: problem(index, active),
+        input: problem(index, active, undefined, now),
         exclude: ignore,
         ask: true,
       });
       if (token !== generation) return;
       excluded = ignore;
-      question = result.question;
+      showFit(result, tournament, now);
     } catch (e) {
       if (token === generation) error = message(e);
     }
@@ -334,6 +345,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
   async function record(index: Index, q: Question, choice: "first" | "second" | "draw") {
     if (progress || question !== q || current !== index) return;
     const field = active;
+    const tournament = index.folders.get(tournamentId)!.name;
     const entry = answer(index, field, q, choice);
     const ignore = [...excluded, q.key];
     const more = (count + 1) % ratingsPerRound(index) !== 0;
@@ -346,7 +358,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       const next = await actions.save(index, async () => {
         result = await fit({
           field,
-          tournament: index.folders.get(tournamentId)!.name,
+          tournament,
           requiredNid,
           input: problem(index, field, entry, entry.at),
           exclude: ignore,
@@ -357,7 +369,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       });
       roundComplete = !more;
       current = next;
-      question = result!.question;
+      showFit(result!, tournament, entry.at);
       count++;
       excluded = ignore;
       feedback = changes(
@@ -387,6 +399,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     progress = "";
     error = "";
     question = null;
+    variance = undefined;
   }
   function render(index: Index) {
     const target = requiredNid === undefined ? undefined : index.notes.get(requiredNid);
@@ -408,7 +421,20 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     current = index;
     const info = index.data.info;
     root.className = question && !progress ? "rate-active" : "";
-    root.replaceChildren(node("h1", "Rate"));
+    const heading = node("div", undefined, "rate-heading");
+    heading.append(node("h1", "Rate"));
+    if (variance) {
+      const { total, change } = variance;
+      const metric = node("div", undefined, "rate-variance");
+      metric.setAttribute("role", "status");
+      metric.append(node("span", "Total variance", "sub"), node("strong", total.toFixed(6)));
+      if (change !== undefined) {
+        const delta = (change > 0 ? "+" : "") + change.toFixed(6);
+        metric.append(node("span", "(" + delta + ")", "sub"));
+      }
+      heading.append(metric);
+    }
+    root.replaceChildren(heading);
     if (error) root.append(node("p", error, "notice"));
     if (progress) {
       const status = node("p", progress);

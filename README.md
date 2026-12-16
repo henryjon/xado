@@ -5,7 +5,7 @@ All home screen actions work offline after installation. Changes save on this de
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Contract** draws tasks from your Priority tournaments.
 - **Gaps** ranks recurring cards and **One gap** folders by z-score, highest first. The heading shows how many rows have a z-score out of all rows in the current search. Each grouped folder counts once. Tap **Z-score** to reverse the order or tap a row to see its details. The order and counts update every minute while the list is visible.
-- **Rate** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
+- **Rate** ranks tournaments by total variance, runs A/B comparisons and refits a model after each answer.
 - **Tree** opens your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order.
 - **Data** opens **Tournament tables** and **Comparisons**.
@@ -73,11 +73,12 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
 - **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Enter one folder path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
 - **Parameters** lets you save each setting separately.
-  - **Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
-  - **Rate uncertainty and pair selection → Power (p)** defaults to **2**. Enter any finite number of at least 1, including decimals. At 1, Rate sums rating variances and seeks the largest total expected variance reduction. Higher powers give more weight to large individual variances and improvements. Changing this setting updates tournament rankings, the Home badge and the next pair search without refitting ratings.
-  - **Rate badge → Uncertainty threshold** defaults to **20**. The badge on Home counts tournaments whose uncertainty is strictly above this value. You can enter zero or a positive decimal. Changing the threshold leaves the rankings and fitted parameters unchanged.
-  - **Rate locked cards → Days before unlock** defaults to **7**. Enter a nonnegative number, including a decimal. Use **0** to wait for the lockout to end.
-  - **Comparison half-life** defaults to **50 days**. Enter any positive number of days, including a decimal. Tap **Save and refit** to recalculate all fields together. You can do this once with the default value to refresh ratings saved before this setting was added.
+  - **Rate** opens a folder with five settings.
+    - **Round length → Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
+    - **Pair selection → Power (p)** defaults to **2**. Enter any finite number of at least 1, including decimals. At 1, Rate seeks the largest expected reduction in total variance. Higher powers give more weight to large improvements in individual ratings. Changing this setting affects the next pair search and leaves tournament rankings and the Home badge unchanged.
+    - **Rate badge → Total variance threshold** defaults to **20**. The badge on Home counts tournaments whose total variance is strictly above this value. You can enter zero or a positive decimal.
+    - **Locked cards → Days before unlock** defaults to **7**. Enter a nonnegative number, including a decimal. Use **0** to wait for the lockout to end.
+    - **Comparison half-life** defaults to **50 days**. Enter any positive number of days, including a decimal. Tap **Save and refit** to recalculate all fields together.
   - **Score** starts with a baseline entropy of **4 bits**. Enter any nonnegative number, including a decimal. Lower targets favour higher Priority cards. This setting leaves the draw presets unchanged.
 - **Appearance** lets you choose **Light** or **Dark**. Light is the default. Your selection saves immediately and syncs to your other devices.
 
@@ -112,19 +113,19 @@ Open **Rate** to rank all field and tournament combinations with at least two pa
 
 To rate one card, open it and tap **Rate**. Choose a field to start a round of the usual length. Every pair includes that card and an eligible opponent in its tournament. A shared field lists the folder that owns it. You can only rate fields the card owns and that have an opponent. If you run out of distinct questions, the session stops offering pairs. **End session** returns to the field picker and **Card** takes you back to the card.
 
-Live cards sit out every Rate tournament. Locked cards return to Rate when their last applicable lockout has seven days or less remaining by default. This includes lockouts on parent folders. Change the window in **Settings → Parameters**. Contract draws and the Score baseline always wait for all lockouts to expire.
+Live cards sit out every Rate tournament. Locked cards return to Rate when their last applicable lockout has seven days or less remaining by default. This includes lockouts on parent folders. Change the window in **Settings → Parameters → Rate**. Contract draws and the Score baseline always wait for all lockouts to expire.
 
 A folder sits out when all its cards, including those in subfolders, are Live or outside the rating window. Previous comparisons still inform the model.
 
 Every fit weights each unarchived comparison by `2^(-age in days / half-life in days)` using the time since you answered. With the default half-life, a new result has full weight, a 50-day-old result has half weight and a 100-day-old result has quarter weight. This affects both ratings and uncertainty. The touch ages shown for recurring cards still describe how long it has been since each card was touched in the question. Saved ratings stay in place between fits.
 
-Tournament uncertainty is `(Σ Vᵢᵖ)^(1/p)`, where each Vᵢ is the current rating variance of one eligible entry. For example, variances of 3 and 4 give an uncertainty of 7 at p = 1 and 5 at p = 2. A representative folder counts once regardless of how many cards it contains. The tournament list, **Start highest** and the Home badge use this same score.
+**Total variance** is the sum of the current rating variances of all eligible entries in a tournament. A representative folder counts once regardless of how many cards it contains. The tournament list, **Start highest** and the Home badge use this same total. During a round, the top right shows the tournament total. After each saved answer, the number in parentheses shows the change from the previous total. A negative change means uncertainty fell.
 
 For recurring Priority entries, Rate evaluates uncertainty at the actual time since the entry’s last touch, using the same seven-day estimate as Contract for an untouched entry. Other ratings use their constant value. Rate recomputes these variances from the cached covariance matrices when you revisit the list, so touch ages can change without another model fit.
 
 Recurring participants show the hypothetical days since touch above the title. Each item shows its **Maction** below the title when filled in. Tap either card to answer the field’s question, or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
 
-After every answer a local worker refits the full field using its comparison history. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters**. Tap **Continue** for another round. When you started from Home, **End session** returns to the updated tournament list.
+After every answer a local worker refits the full field using its comparison history. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters → Rate**. Tap **Continue** for another round. When you started from Home, **End session** returns to the updated tournament list.
 
 Open **Tournament tables and model fits** and select a field for ranks, means and standard deviations at touch age zero. **Refit all fields** rebuilds every model without adding comparisons. The model uses tournament constraints, five decay scales, sharing rules and a draw parameter.
 

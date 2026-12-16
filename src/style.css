@@ -671,6 +671,13 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .tools:empty, .notice:empty { display: none; }
 .tools > details, .tools > label { flex: 1 1 11rem; min-width: 0; }
 .parameter-form { align-items: end; max-width: 21rem; }
+.parameter-folder {
+  display: flex; align-items: center; gap: .75rem; width: 100%; font-size: 1.15rem;
+}
+.parameter-folder::before {
+  content: ""; width: 2rem; height: 1.8rem; background: url(./folder.svg) center / contain no-repeat;
+}
+.parameter-folder:hover { color: var(--blue); border-color: var(--action-border); }
 .theme-options {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem;
   max-width: 25rem; margin-block: 1rem;
@@ -731,6 +738,11 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   padding: .2rem .5rem; font-size: .9rem; font-weight: 600; white-space: nowrap;
 }
 .recent-touches .card-score { margin-top: .25rem; }
+.rate-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.rate-variance { text-align: right; font-variant-numeric: tabular-nums; margin-bottom: .65rem; }
+.rate-variance span:first-child { display: block; font-size: .8rem; }
+.rate-variance strong { color: var(--action-text); }
+.rate-variance span:last-child { margin-left: .4rem; white-space: nowrap; }
 .rate-matchup h2 {
   flex: none; font-size: clamp(1.5rem, 3.5vw, 2rem); font-weight: 750; line-height: 1.15;
 }
@@ -884,6 +896,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .rate-active .action { padding-inline: .35rem; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
+  #workspace .rate-matchup h2 { margin-block: .2rem; }
   .rate-matchup {
     display: grid; grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -917,8 +930,8 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 button.uncertainty-row { border-top: 1px solid var(--line); }
 button.uncertainty-row > span:nth-child(2) { font-weight: 450; overflow-wrap: anywhere; }
 button.uncertainty-row > span:nth-child(4) { color: var(--muted); font-weight: 400; }
-button.uncertainty-row::after {
-  content: ""; width: .4rem; height: .4rem; border: solid #8091ac;
+button.uncertainty-row::after, .parameter-folder::after {
+  content: ""; margin-left: auto; width: .4rem; height: .4rem; border: solid #8091ac;
   border-width: 1.6px 1.6px 0 0; transform: rotate(45deg);
 }
 button.uncertainty-row:first-of-type { background: var(--action-bg); color: var(--action-text); }

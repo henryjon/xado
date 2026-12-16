@@ -38,7 +38,7 @@ import { button, details, message, refit, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardActions, cardViews, edit, historyButtons, newFolder } from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
-import { settingsPage } from "./requirements-ui.ts";
+import { rateParametersRoute, settingsPage } from "./requirements-ui.ts";
 import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { cardScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
@@ -620,11 +620,19 @@ function showPath(current?: FolderNode) {
     gaps.onclick = () => backTo("#gaps");
     path.append(gaps);
   }
-  const menu = menus.find((m) => m.pages.includes(location.hash));
+  const inRateParameters = location.hash === rateParametersRoute;
+  const menu = menus.find((m) =>
+    m.pages.includes(inRateParameters ? "#parameters" : location.hash)
+  );
   if (menu) {
     const parent = node("button", menu.title);
     parent.onclick = () => backTo(menu.route);
     path.append(parent);
+  }
+  if (inRateParameters) {
+    const parameters = node("button", "Parameters");
+    parameters.onclick = () => backTo("#parameters");
+    path.append(parameters);
   }
   if (current) path.append(...folderBreadcrumbs(current.parent, backTo));
   return path;
@@ -637,7 +645,14 @@ const menus = [
   { route: "#settings", title: "Settings", pages: settingsSections },
   { route: "#data", title: "Data", pages: ["#tables", "#comparisons"] },
 ];
-const workflows = ["#contract", "#competitions", "#tables", "#statistics", ...settingsSections];
+const workflows = [
+  "#contract",
+  "#competitions",
+  "#tables",
+  "#statistics",
+  ...settingsSections,
+  rateParametersRoute,
+];
 let view: { route: string; id: string; render: (index: Index) => void } | undefined;
 document.addEventListener("keydown", (event) => {
   if (view && ratePage(view.route)) rateShortcut(work, event);

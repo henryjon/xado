@@ -215,24 +215,16 @@ export type RankedTournament = {
   score: number;
 };
 
-function tournamentUncertainty(entries: TournamentSummary["entries"], p: number, now: number) {
-  const variances = entries.map((entry) => {
+// Count each competing card or folder once, at its actual touch age.
+export function totalVariance(entries: TournamentSummary["entries"], now: number) {
+  return entries.reduce((sum, entry) => {
     const f = currentFeatures(entry, now);
-    return Math.max(0, mixed(f, entry.cov, f));
-  });
-  if (p === 1) return variances.reduce((sum, v) => sum + v, 0);
-
-  // Factor out the largest term and restore it after taking the root.
-  // This keeps large powers finite even when individual v^p would overflow.
-  const largest = variances.reduce((max, v) => Math.max(max, v), 0);
-  if (!largest) return 0;
-  const sum = variances.reduce((total, v) => total + (v / largest) ** p, 0);
-  return largest * sum ** (1 / p);
+    return sum + Math.max(0, mixed(f, entry.cov, f));
+  }, 0);
 }
 
 export function rankTournaments(
   fields: Map<string, TournamentSummary[]>,
-  p: number,
   now = Date.now(),
 ) {
   const rows: RankedTournament[] = [];
@@ -242,15 +234,15 @@ export function rankTournaments(
       a.tournament < b.tournament ? -1 : a.tournament > b.tournament ? 1 : 0
     );
     for (const { tournament, entries } of ordered) {
-      const score = tournamentUncertainty(entries, p, now);
+      const score = totalVariance(entries, now);
       rows.push({ field, tournament, cards: entries.length, score });
     }
   }
   return rows.sort((a, b) => b.score - a.score);
 }
 
-// Home and Rate cache fits only. Re-evaluate the current touch ages and
-// the selected power each time the list or badge is requested.
+// Home and Rate cache fits only. Re-evaluate the current touch ages
+// each time the list or badge is requested.
 type RankingCache = {
   until: number;
   fields: Map<string, Promise<TournamentSummary[]>>;

@@ -188,28 +188,30 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
   );
 }
 
+export const rateParametersRoute = "#parameters/rate";
+
 const parameters = {
   ratingsPerRound: {
-    title: "Rate",
+    title: "Round length",
     label: "Ratings per round",
     read: ratingsPerRound,
     description: "Rate pauses after this many answers. Draws count. Skipped pairs don’t.",
   },
   ratingPower: {
-    title: "Rate uncertainty and pair selection",
+    title: "Pair selection",
     label: "Power (p)",
     read: ratingPower,
     description:
-      "At 1, Rate sums rating variances and seeks the largest total variance reduction. Higher values give more weight to individual cards with high uncertainty or large expected improvements. The default is 2.",
+      "At 1, Rate seeks the largest expected reduction in total variance. Higher powers favour pairs that improve individual ratings by more. This only affects pair selection. The default is 2.",
   },
   rateBadgeThreshold: {
     title: "Rate badge",
-    label: "Uncertainty threshold",
+    label: "Total variance threshold",
     read: rateBadgeThreshold,
-    description: "The badge on Home counts tournaments with uncertainty above this value.",
+    description: "The badge on Home counts tournaments with total variance above this value.",
   },
   ratingLockoutWindowDays: {
-    title: "Rate locked cards",
+    title: "Locked cards",
     label: "Days before unlock",
     read: ratingLockoutWindowDays,
     description:
@@ -335,14 +337,26 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
     return;
   }
   if (route === "#parameters") {
+    const rate = button(
+      "Rate",
+      () => actions.go(rateParametersRoute),
+      "paper panel parameter-folder",
+    );
     root.replaceChildren(
       node("h1", "Parameters"),
+      rate,
+      parameterPanel(index, actions, "scoreEntropy"),
+    );
+    return;
+  }
+  if (route === rateParametersRoute) {
+    root.replaceChildren(
+      node("h1", "Rate"),
       parameterPanel(index, actions, "ratingsPerRound"),
       parameterPanel(index, actions, "ratingPower"),
       parameterPanel(index, actions, "rateBadgeThreshold"),
       parameterPanel(index, actions, "ratingLockoutWindowDays"),
       parameterPanel(index, actions, "comparisonHalfLifeDays"),
-      parameterPanel(index, actions, "scoreEntropy"),
     );
     return;
   }

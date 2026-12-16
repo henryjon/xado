@@ -1,13 +1,7 @@
 import type { Index } from "./storage.ts";
 import { indexLibrary } from "./storage.ts";
 import type { RankedTournament, Request, Result } from "./competitions.ts";
-import {
-  applyFit,
-  problem,
-  rankTournaments,
-  ratingPower,
-  tournamentCache,
-} from "./competitions.ts";
+import { applyFit, problem, rankTournaments, tournamentCache } from "./competitions.ts";
 import { element, node } from "./ui.ts";
 
 export interface Actions {
@@ -38,7 +32,6 @@ export async function tournamentRankings(
   progress?: (field: string) => void,
 ): Promise<{
   rows: RankedTournament[];
-  power: number;
   failures: string[];
 }> {
   const now = Date.now();
@@ -65,8 +58,7 @@ export async function tournamentRankings(
     }
   }
   if (Date.now() >= until) return tournamentRankings(index, progress);
-  const power = ratingPower(index);
-  return { rows: rankTournaments(totals, power, now), power, failures };
+  return { rows: rankTournaments(totals, now), failures };
 }
 
 export async function refit(index: Index, fields: string[]) {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "../dist/competitions-ui.js";
 import { answer } from "../dist/competitions.js";
+import { tournamentRankings } from "../dist/actions.js";
 import { renderActivity } from "../dist/activity.js";
 import { cardScore } from "../dist/contract.js";
 import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
@@ -967,8 +968,9 @@ async function startRate(data) {
   for (let i = 0; i < 500 && !find("Start highest"); i++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+  const top = root.all.find((el) => el.className === "uncertainty-row");
   await find("Start highest").onclick();
-  return { root, find, saved, render };
+  return { root, find, saved, render, initialTotal: top.children[2].textContent };
 }
 
 Deno.test("Appearance defaults to Light, saves immediately and recovers from a failed save", async () => {
@@ -1011,6 +1013,30 @@ Deno.test("Appearance defaults to Light, saves immediately and recovers from a f
   }
 });
 
+Deno.test("Parameters opens Rate in its own folder and keeps Score on the parent page", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const root = new Element("section"), index = indexLibrary(fixture());
+    const names = () => root.all.filter((el) => el.tag === "input").map((el) => el.name);
+    let route;
+    settingsPage(root, index, { go: (to) => route = to }, "#parameters");
+    assert.deepEqual(names(), ["scoreEntropy"]);
+    await root.all.find((el) => el.tag === "button" && el.textContent === "Rate").onclick();
+    assert.equal(route, "#parameters/rate");
+    settingsPage(root, index, {}, route);
+    assert.deepEqual(names(), [
+      "ratingsPerRound",
+      "ratingPower",
+      "rateBadgeThreshold",
+      "ratingLockoutWindowDays",
+      "comparisonHalfLifeDays",
+    ]);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Parameters saves a positive round length without changing other settings", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -1019,7 +1045,7 @@ Deno.test("Parameters saves a positive round length without changing other setti
     const root = new Element("section");
     let next = indexLibrary(data);
     const show = () =>
-      settingsPage(root, next, { save: (_, apply) => next = apply() }, "#parameters");
+      settingsPage(root, next, { save: (_, apply) => next = apply() }, "#parameters/rate");
     show();
     const input = () => root.all.find((el) => el.tag === "input");
     assert.equal(input().value, "5");
@@ -1051,7 +1077,7 @@ Deno.test("Rate defaults to p=2 and accepts fractional powers from 1", async () 
     let index = indexLibrary(fixture());
     const root = new Element("section");
     const show = () =>
-      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters");
+      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters/rate");
     const input = () => root.all.find((el) => el.name === "ratingPower");
     const set = async (value) => {
       input().value = value;
@@ -1080,7 +1106,7 @@ Deno.test("Rate defaults to p=2 and accepts fractional powers from 1", async () 
   }
 });
 
-Deno.test("Home and Rate use the selected power and threshold with the same cached fits", async () => {
+Deno.test("Home and Rate use total variance for every pair selection power with the same cached fits", async () => {
   const previous = globalThis.document, worker = globalThis.Worker;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   const calls = [];
@@ -1111,13 +1137,15 @@ Deno.test("Home and Rate use the selected power and threshold with the same cach
     const loading = update(index);
     competitionsView(root, {})(index);
     await loading;
-    assert.equal(badge.textContent, "2");
+    assert.equal(badge.textContent, "3");
     assert.equal(badge.hidden, false);
-    assert.match(tile["aria-label"], /2 tournaments.*20/);
+    assert.match(tile["aria-label"], /3 tournaments.*20/);
     assert.equal(root.all.filter((el) => el.className === "uncertainty-row").length, 4);
     assert.ok(root.all.some((el) => el.textContent === "Cards"));
+    assert.ok(root.all.some((el) => el.textContent === "Total variance"));
+    assert.ok(!root.all.some((el) => el.tag === "sup"));
     const show = () =>
-      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters");
+      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters/rate");
     const amount = () => root.all.find((el) => el.name === "rateBadgeThreshold");
     const save = async (value, input = amount()) => {
       input.value = value;
@@ -1127,7 +1155,7 @@ Deno.test("Home and Rate use the selected power and threshold with the same cach
     };
     const firstScore = () =>
       root.all.find((el) => el.className === "uncertainty-row").children[2].textContent;
-    assert.equal(firstScore(), "25.000000");
+    assert.equal(firstScore(), "28.000000");
     const changePower = async (power) => {
       show();
       await save(power, root.all.find((el) => el.name === "ratingPower"));
@@ -1138,8 +1166,8 @@ Deno.test("Home and Rate use the selected power and threshold with the same cach
     assert.equal(firstScore(), "28.000000");
     assert.equal(badge.textContent, "3");
     await changePower("2");
-    assert.equal(firstScore(), "25.000000");
-    assert.equal(badge.textContent, "2");
+    assert.equal(firstScore(), "28.000000");
+    assert.equal(badge.textContent, "3");
     show();
     assert.equal(amount().value, "20");
     for (const value of ["", "-1", "Infinity"]) {
@@ -1149,7 +1177,7 @@ Deno.test("Home and Rate use the selected power and threshold with the same cach
         root.all.some((el) => el.role === "alert" && /badge threshold/.test(el.textContent)),
       );
     }
-    for (const [value, expected] of [["20.5", "1"], ["0", "4"], ["25", "0"]]) {
+    for (const [value, expected] of [["20.5", "2"], ["0", "4"], ["28", "0"]]) {
       await save(value);
       show();
       assert.equal(amount().value, value);
@@ -1192,10 +1220,10 @@ Deno.test("Rate badge retries a failed fit and constant ratings stay unchanged a
     await update(index);
     assert.equal(badge.textContent, "!");
     await update(index);
-    assert.equal(badge.textContent, "0");
+    assert.equal(badge.textContent, "1");
     now = midnight;
     await update(index);
-    assert.equal(badge.textContent, "0");
+    assert.equal(badge.textContent, "1");
     assert.equal(attempts, 2);
   } finally {
     globalThis.Worker = worker;
@@ -1210,7 +1238,7 @@ Deno.test("Parameters changes how early Rate resumes, including zero and partial
     let index = indexLibrary(fixture());
     const root = new Element("section");
     const show = () =>
-      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters");
+      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters/rate");
     const amount = () => root.all.find((el) => el.name === "ratingLockoutWindowDays");
     const set = async (value) => {
       amount().value = value;
@@ -1258,7 +1286,7 @@ Deno.test("Comparison half-life starts at 50 days, validates changes and refits 
     const show = () =>
       settingsPage(root, index, {
         save: async (_, apply) => index = await apply(),
-      }, "#parameters");
+      }, "#parameters/rate");
     const amount = () => root.all.find((el) => el.name === "comparisonHalfLifeDays");
     const form = () => root.all.find((el) => el.tag === "form" && el.all.includes(amount()));
     const submit = () => form().onsubmit({ preventDefault() {} });
@@ -1408,6 +1436,42 @@ Deno.test("an open Rate session follows a renamed recursive folder by ID", async
   }
 });
 
+Deno.test("Rate shows the tournament total and change after each saved answer, including the last", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.info.ratingsPerRound = 2;
+    for (const id of [3, 4]) data.notes.push({ ...data.notes[1], id });
+    data.info.count = data.notes.length;
+    const { root, find, saved, initialTotal } = await startRate(data);
+    const metric = () => root.all.find((el) => el.className === "rate-variance");
+    const total = () => metric().children[1].textContent;
+    assert.equal(total(), initialTotal);
+    await find("Skip").onclick();
+    assert.equal(total(), initialTotal);
+    assert.equal(metric().children.length, 2);
+    for (const key of ["A", "Space"]) {
+      const before = Number(total());
+      await root.all.find((el) => el["aria-keyshortcuts"] === key).onclick();
+      const { rows } = await tournamentRankings(saved.at(-1));
+      assert.equal(total(), rows[0].score.toFixed(6));
+      const delta = Number(metric().children[2].textContent.slice(1, -1));
+      assert.ok(Math.abs(before + delta - rows[0].score) < .0000011);
+      assert.notEqual(delta, 0);
+    }
+    assert.ok(find("Round complete."));
+    await find("Continue").onclick();
+    assert.equal(metric().children.length, 2);
+    await find("End session").onclick();
+    assert.equal(metric(), undefined);
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("Rate pauses after the configured number of answers and ignores skips", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -1419,13 +1483,12 @@ Deno.test("Rate pauses after the configured number of answers and ignores skips"
       for (const id of [3, 4, 5]) data.notes.push({ ...data.notes[1], id });
       data.info.count = data.notes.length;
       const { root, find, saved } = await startRate(data);
-      assert.equal(root.children[0].tag, "h1");
-      assert.equal(root.children[0].textContent, "Rate");
+      assert.equal(find("Rate").tag, "h1");
       assert.equal(root.className, "rate-active");
       await find("Skip").onclick();
       for (let i = 1; i <= size; i++) {
         await find("Draw").onclick();
-        assert.equal(root.children[0].textContent, "Rate");
+        assert.equal(find("Rate").tag, "h1");
         assert.equal(saved.length, i);
         assert.equal(!!find("Continue"), i === size);
         assert.equal(root.className === "rate-active", i < size);
@@ -1563,6 +1626,10 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
       assert.ok(event.first.nid === 4 || event.second.nid === 4);
       assert.equal(index.fits.get("Priority/4").state.tournament, "xado::Child");
       assert.equal(index.fits.get("Priority/10").state.tournament, "xado");
+      const { rows } = await tournamentRankings(index);
+      const child = rows.find((row) => row.tournament === "xado::Child");
+      const metric = root.all.find((el) => el.className === "rate-variance");
+      assert.equal(metric.children[1].textContent, child.score.toFixed(6));
     }
     assert.ok(find("Round complete."));
     index = indexLibrary(structuredClone(index.data));

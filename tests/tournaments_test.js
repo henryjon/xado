@@ -14,14 +14,14 @@ function close(value, expected) {
 }
 
 function ranked(result, now = 0) {
-  return rankTournaments(new Map([["Priority", result.summaries]]), 1, now);
+  return rankTournaments(new Map([["Priority", result.summaries]]), now);
 }
 
 function entries(...variances) {
   return variances.map((v) => ({ recurring: false, cov: [[v]] }));
 }
 
-Deno.test("rank with the p-norm of current variances and count each entry once", () => {
+Deno.test("rank by total current variance and count each entry once", () => {
   const fields = new Map([
     ["Priority", [
       { tournament: "A", entries: entries(3, 4) },
@@ -29,28 +29,21 @@ Deno.test("rank with the p-norm of current variances and count each entry once",
     ]],
     ["Mint", [{ tournament: "C", entries: entries(1, 5) }]],
   ]);
-  const linear = rankTournaments(fields, 1);
-  assert.deepEqual(linear.map((t) => [t.tournament, t.score, t.cards]), [
+  const rows = rankTournaments(fields);
+  assert.deepEqual(rows.map((t) => [t.tournament, t.score, t.cards]), [
     ["A", 7, 2],
     ["B", 7, 4],
     ["C", 6, 2],
   ]);
-  const squared = rankTournaments(fields, 2);
-  assert.deepEqual(squared.map((t) => t.tournament), ["C", "A", "B"]);
-  close(squared[0].score, Math.sqrt(26));
-  close(squared[1].score, 5);
-  close(squared[2].score, 5);
-  const fractional = rankTournaments(fields, 1.5).find((t) => t.tournament === "A");
-  close(fractional.score, (3 ** 1.5 + 4 ** 1.5) ** (1 / 1.5));
 });
 
-Deno.test("tournament uncertainty stays finite for large powers and zero variance", () => {
+Deno.test("zero variances and numerical noise cannot subtract from total variance", () => {
   const fields = new Map([["Frog", [
-    { tournament: "A", entries: entries(100, 100) },
+    { tournament: "A", entries: entries(100, 100, -1e-10) },
     { tournament: "B", entries: entries(0, 0) },
   ]]]);
-  const rows = rankTournaments(fields, 1000);
-  close(rows[0].score, 100 * 2 ** .001);
+  const rows = rankTournaments(fields);
+  assert.equal(rows[0].score, 200);
   assert.equal(rows[1].score, 0);
 });
 
