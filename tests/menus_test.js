@@ -77,7 +77,7 @@ class Element {
   }
 }
 
-Deno.test("card shows ± two SD at the source's touch age and updates both values together", () => {
+Deno.test("card shows ± 1 SD at the source's touch age and updates both values together", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
@@ -102,9 +102,9 @@ Deno.test("card shows ± two SD at the source's touch age and updates both value
     assert.equal(uncertainty.textContent, "± 0.00");
     readout.refresh(2 * day);
     assert.equal(number.textContent, "2.6321");
-    assert.equal(uncertainty.textContent, "± 1.26");
+    assert.equal(uncertainty.textContent, "± 0.63");
     assert.match(uncertainty.title, /1 SD = 0.6321/);
-    assert.match(uncertainty["aria-label"], /two standard deviations/);
+    assert.match(uncertainty["aria-label"], /one standard deviation/);
 
     // A child inherits both estimates from the folder, even when it has a
     // previous direct fit and its own, more recent touch.
@@ -118,7 +118,7 @@ Deno.test("card shows ± two SD at the source's touch age and updates both value
     const shared = indexLibrary(data);
     const [inherited] = parameterValues(shared, shared.folders.get(2), shared.notes.get(1), day);
     assert.equal(inherited.display, "2.9991");
-    assert.equal(ratingReadout(inherited).el.children[1].textContent, "± 2.00");
+    assert.equal(ratingReadout(inherited).el.children[1].textContent, "± 1.00");
     assert.equal(inherited.origin, "Inherited from Child");
   } finally {
     globalThis.document = previous;
@@ -138,7 +138,9 @@ Deno.test("constant ratings use baseline SD and unavailable uncertainty is never
     assert.deepEqual(card(1), ["3.0000"]);
     assert.deepEqual(card(2), ["Unrated"]);
     state.covariance_by_parameter = { baseline: { baseline: .04 } };
-    assert.deepEqual(card(1), ["3.0000", "± 0.40"]);
+    assert.deepEqual(card(1), ["3.0000", "± 0.20"]);
+    state.covariance_by_parameter = { baseline: { baseline: .004 ** 2 } };
+    assert.deepEqual(card(1), ["3.0000", "± <0.01"]);
     index.notes.get(1).recurring = true;
     assert.equal(card(1).length, 1);
   } finally {

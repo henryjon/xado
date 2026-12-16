@@ -345,8 +345,8 @@ function metadataSections(
   if (!visible.length) return { blocks, refresh };
   const ratings = section("Continuous parameters");
   if (visible.some((v) => v.sigma !== null)) {
-    const legend = node("small", "± 2 SD");
-    legend.title = "Plus or minus two standard deviations";
+    const legend = node("small", "± 1 SD");
+    legend.title = "Plus or minus one standard deviation";
     const heading = ratings.querySelector("h2")!;
     heading.className = "ratings-heading";
     heading.append(legend);

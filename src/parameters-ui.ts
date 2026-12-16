@@ -63,11 +63,10 @@ export function ratingReadout(value: ReturnType<typeof parameterValues>[number])
   function show({ display, sigma }: ReturnType<typeof reading>) {
     mean.textContent = display;
     if (sigma === null) return;
-    const width = 2 * sigma;
-    const amount = width > 0 && width < .005 ? "<0.01" : width.toFixed(2);
+    const amount = sigma > 0 && sigma < .005 ? "<0.01" : sigma.toFixed(2);
     margin.textContent = "± " + amount;
-    margin.title = "Two standard deviations (1 SD = " + sigma.toFixed(4) + ")";
-    margin.setAttribute("aria-label", "Plus or minus " + amount + ", two standard deviations");
+    margin.title = "1 SD = " + sigma.toFixed(4);
+    margin.setAttribute("aria-label", "Plus or minus " + amount + ", one standard deviation");
   }
   show(value);
   function refresh(now: number) {
