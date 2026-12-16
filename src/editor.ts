@@ -179,6 +179,7 @@ export function addFolder(index: Index, parent: Folder, input: string, title = "
       branch: false,
       allRecurring: false,
       shareDecay: false,
+      oneGap: false,
     },
   };
   return indexLibrary({ ...index.data, folders: [...index.data.folders, folder] });

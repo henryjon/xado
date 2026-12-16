@@ -7,6 +7,7 @@ export interface Parameters {
   branch: Branch;
   allRecurring: boolean;
   shareDecay: boolean;
+  oneGap?: boolean;
 }
 
 export function checkParameters(folder: Folder, fields: string[], root: string) {
@@ -16,9 +17,22 @@ export function checkParameters(folder: Folder, fields: string[], root: string) 
   if (typeof p.allRecurring !== "boolean" || typeof p.shareDecay !== "boolean") {
     return false;
   }
+  if (p.oneGap !== undefined && typeof p.oneGap !== "boolean") return false;
+  if (folder.name === root && p.oneGap) return false;
   const others = fields.filter((f) => f !== "Priority");
   return Object.keys(p.one).length === others.length &&
     others.every((f) => typeof p.one[f] === "boolean" && (folder.name !== root || !p.one[f]));
+}
+
+// A gap group spans the whole subtree, even across Priority tournament boundaries.
+// The outermost switch wins without overwriting any nested preferences.
+export function gapOwner(index: Index, folder: Folder) {
+  let owner: Folder | undefined;
+  for (let node = index.tree.byId.get(folder.id); node?.parent; node = node.parent) {
+    const current = index.folders.get(node.id)!;
+    if (current.parameters.oneGap) owner = current;
+  }
+  return owner;
 }
 
 // The saved mode applies only if the destination allows a separate entry.

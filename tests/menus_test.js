@@ -355,6 +355,43 @@ Deno.test("Live and recurring markers are independent and only cards have a Live
   }
 });
 
+Deno.test("One gap is independent of Branch and shows which ancestor groups a subfolder", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Middle"));
+    let index = indexLibrary(data);
+    const controls = (id) =>
+      folderParameters(index, index.folders.get(id), (folder, p, name) => {
+        assert.equal(name, "one-gap");
+        index = updateParameters(index, folder, p);
+      }).controls;
+    const toggle = (id) => controls(id).all.find((el) => el.id === "one-gap");
+    const set = (id, value) => {
+      const el = toggle(id);
+      assert.equal(el.role, "switch");
+      el.checked = value;
+      el.onchange();
+    };
+    assert.equal(toggle(2).checked, false);
+    set(3, true);
+    set(2, true);
+    assert.equal(toggle(2).checked, true);
+    assert.equal(toggle(3), undefined);
+    const inherited = controls(3).all.find((el) => el.className === "inherited");
+    assert.deepEqual(inherited.children.map((el) => el.textContent), [
+      "One gap",
+      "N/A",
+      "Grouped under Child",
+    ]);
+    set(2, false);
+    assert.equal(toggle(3).checked, true);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("inherited settings show N/A and the ancestor's score regardless of saved choices", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };

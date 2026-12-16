@@ -250,6 +250,7 @@ Deno.test("one folder edit survives offline restart, backup restore and encrypte
     const changed = set(set(base, 3, { branch: false }), 4, {
       branch: "recursive",
       one: { Capacity: true },
+      oneGap: true,
     });
     await writeLocal(db, initial, changed, { ...initial.link, pending: true });
     await assert.rejects(writeLocal(db, initial, base, initial.link), /Library changed/);
@@ -265,6 +266,7 @@ Deno.test("one folder edit survives offline restart, backup restore and encrypte
     const phone = await syncOnce(null, initial.link, undefined, host.fetch);
     assert.deepEqual(phone.library.data, changed.data);
     assert.ok(phone.library.folders.get(4).parameters.one.Capacity);
+    assert.equal(phone.library.folders.get(4).parameters.oneGap, true);
     assert.equal(card(phone.library, 2, "Priority").decayGroup.id, 3);
     assert.equal(card(phone.library, 2, "Priority").tournament, 2);
     assert.equal(phone.library.notes.get(2).recurring, false);

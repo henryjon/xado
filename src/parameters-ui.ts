@@ -1,5 +1,5 @@
 import { segmentedOptions, switchControl } from "./actions.ts";
-import { resolveParameter } from "./parameters.ts";
+import { gapOwner, resolveParameter } from "./parameters.ts";
 import type { Parameters, recurrenceAt } from "./parameters.ts";
 import { score } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
@@ -100,8 +100,8 @@ export function folderParameters(
   if (Object.keys(p.one).length) controls.append(switches);
 
   const layout = index.layouts.get("Priority");
+  const choices = node("div", undefined, "one-switches");
   if (layout) {
-    const choices = node("div", undefined, "one-switches decay-switches");
     choices.append(
       toggle(
         "All recurring",
@@ -111,8 +111,20 @@ export function folderParameters(
       ),
       toggle("Share decay", "share-decay", p.shareDecay, (on) => ({ ...p, shareDecay: on })),
     );
-    controls.append(choices);
   }
+  const owner = gapOwner(index, folder);
+  if (owner && owner.id !== folder.id) {
+    const row = node("div", undefined, "inherited");
+    row.append(
+      node("span", "One gap"),
+      node("span", "N/A", "not-applicable"),
+      node("small", "Grouped under " + folderLabel(index, owner), "inherited-score"),
+    );
+    choices.append(row);
+  } else {
+    choices.append(toggle("One gap", "one-gap", !!p.oneGap, (on) => ({ ...p, oneGap: on })));
+  }
+  controls.append(choices);
 
   let hint = "Turn on a switch to share one score across this folder.";
   const priority = inherited.get("Priority");
@@ -165,6 +177,9 @@ export function folderParameters(
         : " Decay is shared across " + folderLabel(index, index.folders.get(rules.shareDecay)!) +
           ".";
     }
+  }
+  if (owner?.id === folder.id) {
+    hint += " One gap combines touches from all cards in this folder and its subfolders.";
   }
   if (hint) controls.append(node("div", hint, "sub"));
   return { controls, values, scores };

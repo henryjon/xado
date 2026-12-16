@@ -2,7 +2,7 @@ import { currentFormat, loadLocal, readBackup, updateParameters, writeLocal } fr
 import type { Fit, Folder, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, openSyncedLibrary, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
-import { itemRecurrence, modeFor, startsPriorityTournament } from "./parameters.ts";
+import { gapOwner, itemRecurrence, modeFor, startsPriorityTournament } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
 import { folderParameters, parameterValues, recurringSwitch } from "./parameters-ui.ts";
 import type { FolderNode } from "./tree.ts";
@@ -30,7 +30,7 @@ import { cardScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { statisticsView } from "./statistics.ts";
-import { cardGaps, gapAt, gapLabel, rankedGaps } from "./gaps.ts";
+import { cardGaps, folderGaps, gapAt, gapLabel, rankedGaps } from "./gaps.ts";
 
 const dialog = document.querySelector("dialog")!;
 const search = element<HTMLInputElement>("search");
@@ -86,8 +86,12 @@ function renderList(initialRows?: number) {
   const matches = (name: string) => name.toLocaleLowerCase().includes(query);
   const title = (note: Note) => note.title || "Untitled";
   const folders = currentFolder?.children.filter((child) => matches(child.name)) ?? [];
-  const cards = (currentFolder?.cards ?? library.data.notes).filter((note) => matches(title(note)));
-  const gaps = renderedList === "#gaps" ? rankedGaps(library, cards, descending, Date.now()) : null;
+  const gaps = renderedList === "#gaps"
+    ? rankedGaps(library, library.data.notes, descending, Date.now(), matches)
+    : null;
+  const cards = gaps
+    ? []
+    : (currentFolder?.cards ?? library.data.notes).filter((note) => matches(title(note)));
   const count = gaps?.length ?? cards.length;
   element("count").textContent = count.toLocaleString();
   element("count").hidden = !!currentFolder;
@@ -96,7 +100,9 @@ function renderList(initialRows?: number) {
   const none = element("none");
   none.hidden = count + folders.length > 0;
   none.textContent = gaps && !query
-    ? "No recurring cards yet."
+    ? "No recurring cards or One gap folders yet."
+    : gaps
+    ? "No matching cards or folders."
     : !currentFolder
     ? "No matching titles"
     : query
@@ -106,18 +112,21 @@ function renderList(initialRows?: number) {
     : "No folders or cards yet.";
 
   const fragment = document.createDocumentFragment();
-  for (const child of folders) {
-    const tournament = startsPriorityTournament(library, child.id);
+  const addFolderRow = (folder: Folder, name: string, value: HTMLElement) => {
+    const tournament = startsPriorityTournament(library, folder.id);
     const button = node("button", undefined, tournament ? "row folder tournament" : "row folder");
-    button.id = "folder-" + child.id;
-    button.dataset.folder = String(child.id);
-    const count = child.total.toLocaleString() + (child.total === 1 ? " card" : " cards");
+    button.id = "folder-" + folder.id;
+    button.dataset.folder = String(folder.id);
     button.append(
       icon(tournament ? "tournament" : "folder"),
-      rowName(library, child.name, library.folders.get(child.id)?.metadata),
-      node("small", count),
+      rowName(library, name, folder.metadata),
+      value,
     );
     fragment.append(button);
+  };
+  for (const child of folders) {
+    const count = child.total.toLocaleString() + (child.total === 1 ? " card" : " cards");
+    addFolderRow(library.folders.get(child.id)!, child.name, node("small", count));
   }
   const addCardRow = (note: Note, value: HTMLElement) => {
     const button = node("button", undefined, "row");
@@ -128,9 +137,10 @@ function renderList(initialRows?: number) {
     fragment.append(button);
   };
   if (gaps) {
-    const values = gaps.map(({ note }) => {
+    const values = gaps.map((entry) => {
       const value = node("small", undefined, "gap-value");
-      addCardRow(note, value);
+      if (entry.folder) addFolderRow(entry.folder, entry.title, value);
+      else addCardRow(entry.note, value);
       return value;
     });
     // Every gap grows at the same rate. Update in place to keep focus and scroll.
@@ -404,6 +414,11 @@ async function editParameters(folderId: number, parameters: Parameters, control:
   if (busy || conflict || !local.library) return;
   const index = local.library;
   try {
+    // Grouping touches is independent of every fitted model.
+    if (control === "one-gap") {
+      await saveEdit(index, () => updateParameters(index, folderId, parameters));
+      return;
+    }
     const field = control.startsWith("one-") ? control.slice(4) : "Priority";
     // Inside Uniform, these switches cannot change any fitted entries.
     const contentsOnly = control === "all-recurring" || control === "share-decay";
@@ -456,6 +471,15 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
     panel.append(group);
   }
   panel.append(controls);
+  if (gapOwner(index, folder)?.id === folder.id) {
+    const stats = folderGaps(index, folder);
+    const gap = node("span");
+    scores.append(pair("Avg gap", gapLabel(stats.avgGap, false)), pair("Gap", gap));
+    refreshVisiblePage = () => {
+      gap.textContent = gapLabel(gapAt(stats, Date.now()));
+    };
+    refreshVisiblePage();
+  }
   if (scores.children.length) panel.append(scores);
   if (!note) return;
   const { blocks } = metadataSections(index, folder, note, values);
@@ -528,6 +552,11 @@ function showPath(current?: FolderNode) {
   const home = node("button", "Home");
   home.onclick = goHome;
   path.replaceChildren(home);
+  if (current && trail().at(-1) === "#gaps") {
+    const gaps = node("button", "Gaps");
+    gaps.onclick = () => backTo("#gaps");
+    path.append(gaps);
+  }
   const menu = menus.find((m) => m.pages.includes(location.hash));
   if (menu) {
     const parent = node("button", menu.title);
@@ -693,7 +722,7 @@ function navigate() {
     }
   }
   const saved = positions.get(route);
-  if (renderedList !== route || !saved || gaps) {
+  if (renderedList !== route || !saved || gaps || (currentFolder && folder?.parameters.oneGap)) {
     renderedList = route;
     element("list-title").textContent = gaps ? "Gaps" : activity?.name ||
       (currentFolder ? currentFolder.name || "Tree" : "Browse");
@@ -704,12 +733,16 @@ function navigate() {
     element("heading").dataset.tournament = String(
       !!currentFolder?.parent && startsPriorityTournament(library, currentFolder.id),
     );
-    element("column-title").textContent = activity
+    element("column-title").textContent = gaps
+      ? "Card or folder"
+      : activity
       ? (activity.touches ? "Touched card" : "Comparison")
       : currentFolder
       ? "Name"
       : "Title";
-    search.placeholder = activity?.touches
+    search.placeholder = gaps
+      ? "Search cards or folders"
+      : activity?.touches
       ? "Search titles, notes or IDs"
       : activity
       ? "Search titles or note IDs"

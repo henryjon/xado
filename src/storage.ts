@@ -1,4 +1,4 @@
-import { checkParameters, decayShapes, modeFor, parameterLayout } from "./parameters.ts";
+import { checkParameters, decayShapes, gapOwner, modeFor, parameterLayout } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
 import { checkHistory } from "./history.ts";
 import type { HistoryData } from "./history.ts";
@@ -338,6 +338,10 @@ export function updateParameters(library: Index, id: number, parameters: Paramet
     throw new Error("Cannot change the root tournament.");
   }
   const saved = folder.parameters;
+  const owner = gapOwner(library, folder);
+  if (owner && owner.id !== id && !!parameters.oneGap !== !!saved.oneGap) {
+    throw new Error("One gap is inherited and cannot be changed here.");
+  }
   for (const field of library.layouts.keys()) {
     if (modeFor(library, folder, field) !== null) continue;
     const changed = field === "Priority"
