@@ -69,6 +69,11 @@ type GapEntry = ({ note: Note; folder?: never } | { folder: Folder; note?: never
   stats: ReturnType<typeof gapsAt>;
 };
 
+export function gapCountLabel(entries: GapEntry[]) {
+  const ranked = entries.reduce((n, entry) => n + Number(entry.stats.zScore !== undefined), 0);
+  return ranked.toLocaleString() + " of " + entries.length.toLocaleString() + " ranked";
+}
+
 function compareGaps(descending: boolean) {
   return (a: GapEntry, b: GapEntry) => {
     const left = a.stats.zScore, right = b.stats.zScore;

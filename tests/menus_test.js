@@ -9,7 +9,14 @@ import { statisticsView } from "../dist/statistics.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { editCard, editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
 import { folderParameters, parameterValues } from "../dist/parameters-ui.js";
-import { cardScoreFormat, detailFields, markTitle, webLink } from "../dist/ui.js";
+import {
+  cardScoreFormat,
+  detailFields,
+  folderBreadcrumbs,
+  markTitle,
+  webLink,
+} from "../dist/ui.js";
+import { cardFolder } from "../dist/tree.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
 Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icons", async () => {
@@ -38,6 +45,8 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
     /<button id="browse" class="paper">\s*<img src="\.\/cards\.svg"[^>]*>Browse\s*<\/button>/,
   );
   assert.equal(html.match(/id="browse"/g).length, 1);
+  assert.match(html, /Today’s score <strong id="today-score">/);
+  assert.ok(!html.includes('id="back"'));
   assert.match(html, /<button id="competitions"[^>]*>\s*<img [^>]+>Rate\s*<span id="rate-badge"/);
   assert.deepEqual(buttons("Data"), ["tables", "comparisons"]);
   assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters", "appearance"]);
@@ -64,6 +73,38 @@ class Element {
     return [this, ...this.children.flatMap((c) => c.all ?? [])];
   }
 }
+
+Deno.test("card breadcrumbs follow Tree to the containing folder, including original placements", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.folders.push(
+      fixtureFolder(3, 2, "xado::Child::Inside"),
+      fixtureFolder(4, null, "Filtered"),
+    );
+    data.notes[0].schedules[0] = {
+      ...data.notes[0].schedules[0],
+      folderId: 4,
+      originalFolderId: 3,
+    };
+    data.notes[1].schedules[0].folderId = 1;
+    const index = indexLibrary(data);
+    const routes = [];
+    const buttons = (id) =>
+      folderBreadcrumbs(
+        cardFolder(index.tree, index.notes.get(id)),
+        (route) => routes.push(route),
+      );
+    const path = buttons(1);
+    assert.deepEqual(path.map((el) => el.textContent), ["Tree", "Child", "Inside"]);
+    for (const el of path) el.onclick();
+    assert.deepEqual(routes, ["#tree", "#tree/2", "#tree/3"]);
+    assert.deepEqual(buttons(2).map((el) => el.textContent), ["Tree"]);
+  } finally {
+    globalThis.document = previous;
+  }
+});
 
 Deno.test("card Scores always show three decimal places without exponents", () => {
   for (

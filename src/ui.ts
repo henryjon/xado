@@ -1,6 +1,7 @@
 import { home } from "./editor.ts";
 import { itemRecurrence } from "./parameters.ts";
 import { itemNotes } from "./tree.ts";
+import type { FolderNode } from "./tree.ts";
 import type { Index, Note } from "./storage.ts";
 
 export function element<T extends HTMLElement = HTMLElement>(id: string) {
@@ -16,6 +17,21 @@ export function node<T extends keyof HTMLElementTagNameMap>(
   if (text !== undefined) result.textContent = text;
   if (className) result.className = className;
   return result;
+}
+
+export function folderRoute(folder: FolderNode) {
+  return folder.parent ? "#tree/" + folder.id : "#tree";
+}
+
+export function folderBreadcrumbs(parent: FolderNode | null, visit: (route: string) => void) {
+  const buttons = [];
+  for (let folder = parent; folder; folder = folder.parent) {
+    const button = node("button", folder.parent ? folder.name : "Tree");
+    const route = folderRoute(folder);
+    button.onclick = () => visit(route);
+    buttons.push(button);
+  }
+  return buttons.reverse();
 }
 
 export function markTitle<T extends HTMLElement>(target: T, index: Index, note?: Note): T {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { scoreHistory } from "../dist/statistics.js";
+import { scoreHistory, todayScoreLabel } from "../dist/statistics.js";
 
 const hour = 3600000;
 
@@ -22,6 +22,26 @@ Deno.test("daily totals include today and the previous 29 local dates, including
   assert.equal(days[0].score, .125);
   assert.ok(days.slice(1, -3).every((day) => day.score === 0));
   assert.deepEqual(days.slice(-3).map((day) => day.score), [.5, 3.5, 2.75]);
+});
+
+Deno.test("Home matches today's Statistics total and resets at local midnight", () => {
+  for (const date of [new Date(2026, 2, 29), new Date(2026, 9, 25)]) {
+    const start = date.getTime();
+    const tomorrow = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+    const log = [
+      { at: start - 1, score: 50 },
+      { at: start, score: 1.25 },
+      { at: start + hour },
+      { at: tomorrow - 1, score: 1.5 },
+      { at: tomorrow + 1, score: 20 },
+    ];
+    assert.equal(todayScoreLabel(log, start), "1.25");
+    assert.equal(todayScoreLabel(log, tomorrow - 1), "2.75");
+    assert.equal(todayScoreLabel(log, tomorrow), "0");
+    for (const now of [start, tomorrow - 1, tomorrow, tomorrow + 1]) {
+      assert.equal(Number(todayScoreLabel(log, now)), scoreHistory(log, now).days.at(-1).score);
+    }
+  }
 });
 
 Deno.test("daily fit estimates an intercept and slope per calendar day from all 30 totals", () => {

@@ -120,6 +120,20 @@ header {
   padding-block: 1.5rem;
 }
 #home { min-height: calc(85svh - var(--bar)); align-content: center; }
+.home-score {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: .55rem;
+  color: var(--muted);
+  font-weight: 550;
+}
+.home-score strong {
+  color: var(--action-text);
+  font-size: 1.35rem;
+  font-variant-numeric: tabular-nums;
+}
 .submenu h1 { margin-top: .5rem; }
 .submenu .tiles button { font-size: clamp(.94rem, 4vw, 1.27rem); }
 .tiles button {
@@ -221,6 +235,7 @@ h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); letter-spacing: -.045em; line-heig
 #heading { outline: none; overflow-wrap: anywhere; }
 .heading { padding: .4rem 0 1.4rem; gap: 1rem; flex-wrap: wrap; }
 #count {
+  white-space: nowrap;
   font-size: .93rem;
   color: var(--action-text);
   vertical-align: middle;
@@ -331,10 +346,9 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 @media (hover:hover) {
   .row:hover, #manage:hover { background: var(--action-bg); color: var(--action-text); }
   .tiles button:hover { border-color: var(--action-border); color: var(--blue); box-shadow: 0 8px 24px #204b9d12; }
-  summary:hover, #back:hover, #path button:hover { text-decoration: underline; }
+  summary:hover, #path button:hover { text-decoration: underline; }
 }
-#back { margin: 1.1rem 0 .65rem; color: var(--blue); }
-#title { overflow-wrap: anywhere; outline: none; }
+#title { margin-top: .4rem; overflow-wrap: anywhere; outline: none; }
 #card-lockouts ul { margin: 0; padding: 0; list-style: none; }
 #card-lockouts li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;

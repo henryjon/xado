@@ -1,10 +1,10 @@
 # xado
 
-All home screen actions work offline after installation. Changes save on this device first.
+All home screen actions work offline after installation. Changes save on this device first. **Today’s score** above **Add** shows the same total as today’s bar in Statistics, counting points earned since local midnight.
 
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Contract** draws tasks from your Priority tournaments.
-- **Gaps** ranks recurring cards and **One gap** folders by z-score, highest first. Tap **Z-score** to reverse the order or tap a row to see its details. The order updates every minute while the list is visible.
+- **Gaps** ranks recurring cards and **One gap** folders by z-score, highest first. The heading shows how many rows have a z-score out of all rows in the current search. Each grouped folder counts once. Tap **Z-score** to reverse the order or tap a row to see its details. The order and counts update every minute while the list is visible.
 - **Rate** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
 - **Tree** opens your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order.
@@ -12,7 +12,7 @@ All home screen actions work offline after installation. Changes save on this de
 - **Statistics** plots daily Score totals and the running total for the last 48 hours. Expand **Touches** below the charts for the full touch history.
 - **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
 
-Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
+Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. The path above its title shows **Home → Tree** followed by the card’s folders, wherever you opened the card. Tap any folder in the path to see its full contents. Use your device’s Back gesture or browser Back to return to the previous screen. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID.
 
 **Maction** is an optional text field directly above **Notes**. Use **Edit card** to change it or **Add → More details** to fill it in when creating a card.
 

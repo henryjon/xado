@@ -6,12 +6,21 @@ import { gapOwner, itemRecurrence, modeFor, startsPriorityTournament } from "./p
 import type { Parameters } from "./parameters.ts";
 import { folderParameters, parameterValues, recurringSwitch } from "./parameters-ui.ts";
 import type { FolderNode } from "./tree.ts";
-import { folderLabel, folderPath, itemNotes, itemTitle, tournamentLabel } from "./tree.ts";
+import {
+  cardFolder,
+  folderLabel,
+  folderPath,
+  itemNotes,
+  itemTitle,
+  tournamentLabel,
+} from "./tree.ts";
 import { startOffline } from "./offline.ts";
 import {
   cardScoreFormat,
   detailFields,
   element,
+  folderBreadcrumbs,
+  folderRoute,
   markTitle,
   node,
   pair,
@@ -29,10 +38,11 @@ import { contractView, tournamentTablesPage } from "./contract-ui.ts";
 import { cardScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
-import { statisticsView } from "./statistics.ts";
+import { statisticsView, todayScoreLabel } from "./statistics.ts";
 import {
   cardGapHistory,
   folderGapHistory,
+  gapCountLabel,
   gapLabel,
   gapsAt,
   rankedGaps,
@@ -102,7 +112,7 @@ function renderList(initialRows?: number) {
     ? []
     : (currentFolder?.cards ?? library.data.notes).filter((note) => matches(title(note)));
   const count = gaps?.length ?? cards.length;
-  element("count").textContent = count.toLocaleString();
+  if (!gaps) element("count").textContent = count.toLocaleString();
   element("count").hidden = !!currentFolder;
   element("sort").textContent = (gaps ? "Z-score" : "Created") + (descending ? " ↓" : " ↑");
   element("sort").hidden = !!currentFolder && !currentFolder.cards.length;
@@ -155,18 +165,21 @@ function renderList(initialRows?: number) {
         : addCardRow(entry.note, value);
       return { ...entry, row, value };
     });
-    const showScore = ({ value, stats }: typeof gapRows[number]) => {
-      const label = zScoreLabel(stats.zScore);
-      if (value.textContent === label) return;
-      value.textContent = label;
-      value.dataset.positive = String(label.startsWith("+"));
+    const showScores = () => {
+      element("count").textContent = gapCountLabel(gapRows);
+      for (const { value, stats } of gapRows) {
+        const label = zScoreLabel(stats.zScore);
+        if (value.textContent === label) continue;
+        value.textContent = label;
+        value.dataset.positive = String(label.startsWith("+"));
+      }
     };
-    gapRows.forEach(showScore);
+    showScores();
     refreshVisiblePage = () => {
       refreshGapRanking(gapRows, descending, Date.now());
+      showScores();
       const focused = document.activeElement;
       gapRows.forEach((entry, i) => {
-        showScore(entry);
         if (rows.children[i] === entry.row) return;
         rows.insertBefore(entry.row, rows.children[i]);
         if (focused === entry.row) entry.row.focus({ preventScroll: true });
@@ -518,10 +531,6 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
   panel.append(details);
 }
 
-function folderRoute(folder: FolderNode) {
-  return folder.parent ? "#tree/" + folder.id : "#tree";
-}
-
 function folderAt(route: string) {
   if (route === "#tree") return tree?.root;
   const match = route.match(/^#tree\/(\d+)$/);
@@ -589,13 +598,8 @@ function showPath(current?: FolderNode) {
     parent.onclick = () => backTo(menu.route);
     path.append(parent);
   }
-  const parents: FolderNode[] = [];
-  for (let parent = current?.parent; parent; parent = parent.parent) parents.push(parent);
-  for (const parent of parents.reverse()) {
-    const button = node("button", parent.parent ? parent.name : "Tree");
-    button.onclick = () => backTo(folderRoute(parent));
-    path.append(button);
-  }
+  if (current) path.append(...folderBreadcrumbs(current.parent, backTo));
+  return path;
 }
 
 const work = element("workspace");
@@ -666,19 +670,14 @@ function navigate() {
   }
   element("library-tools").replaceChildren();
   element("card-actions").replaceChildren();
-  element("navigation").hidden = !menu && !browsing;
+  element("navigation").hidden = !menu && !browsing && !note;
   element("detail").hidden = !note;
   element("metadata").replaceChildren();
   element("title").textContent = "";
 
   if (note && library) {
-    const previous = trail().at(-1) ?? "";
-    const origin = folderAt(previous);
-    const back = element("back");
-    const parent = workflows.includes(previous) || previous === "#gaps" ? previous : "#browse";
-    const title = parent === "#competitions" ? "Rate" : parent[1].toUpperCase() + parent.slice(2);
-    back.textContent = "‹  " + (origin ? origin.name || "Tree" : title);
-    back.onclick = () => backTo(origin ? folderRoute(origin) : parent);
+    // Open the full folder even when the previous list had a search filter.
+    showPath().append(...folderBreadcrumbs(cardFolder(library.tree, note), openPage));
     renderCard(note, library);
     scrollTo(0, 0);
     element("title").focus({ preventScroll: true });
@@ -688,9 +687,15 @@ function navigate() {
   if (!browsing || !library) {
     if (menu || browsing) showPath();
     else if (library) {
-      refreshVisiblePage = () => void updateRateBadge(library);
+      refreshVisiblePage = () => {
+        element("today-score").textContent = todayScoreLabel(library.data.touches);
+        void updateRateBadge(library);
+      };
       refreshOnUnlock(library, refreshVisiblePage, ratingWindowMs(library));
-    } else void updateRateBadge(null);
+    } else {
+      element("today-score").textContent = "0";
+      void updateRateBadge(null);
+    }
     scrollTo(0, 0);
     return;
   }
@@ -940,8 +945,6 @@ function display(next: Local) {
   }
   element("path").replaceChildren();
   element("folder-metadata").replaceChildren();
-  element("back").onclick = null;
-  element("back").textContent = "";
   renderedList = "";
   currentFolder = undefined;
   const previous = folderAt(location.hash);

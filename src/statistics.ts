@@ -7,6 +7,7 @@ import { node } from "./ui.ts";
 const hour = 3600000;
 const windowMs = 48 * hour;
 type Point = { at: number; score: number };
+type ScoredTouch = { touch: Touch; score: number };
 
 // Least squares on calendar-day indices. Centre x to fit a free intercept
 // and scale the totals so even very large saved Scores can be summed safely.
@@ -31,30 +32,42 @@ function dailyTrend(days: Point[]) {
   };
 }
 
-export function scoreHistory(touches: Touch[], now: number) {
+// Home needs only today's total. Statistics collects the recent touches
+// for the cumulative chart during the same pass over the log.
+function dailyTotals(touches: Touch[], now: number, count: number, recent?: ScoredTouch[]) {
   // Calendar days follow local midnights, including short and long days at DST.
   const today = new Date(now);
-  const days = Array.from({ length: 30 }, (_, i) => ({
-    at: new Date(today.getFullYear(), today.getMonth(), today.getDate() - 29 + i).getTime(),
+  const first = today.getDate() - count + 1;
+  const days = Array.from({ length: count }, (_, i) => ({
+    at: new Date(today.getFullYear(), today.getMonth(), first + i).getTime(),
     score: 0,
   }));
   const daily = new Map(days.map((day) => [day.at, day]));
   const start = now - windowMs;
-  const recent: { touch: Touch; score: number }[] = [];
   for (const touch of touches) {
     const { at, score } = touch;
     if (score === undefined || at < days[0].at || at > now) continue;
     const day = daily.get(new Date(at).setHours(0, 0, 0, 0))!;
     day.score = Math.min(Number.MAX_VALUE, day.score + score);
-    if (at >= start) recent.push({ touch, score });
+    if (at >= start) recent?.push({ touch, score });
   }
+  return days;
+}
+
+export function todayScoreLabel(touches: Touch[], now = Date.now()) {
+  return valueLabel(dailyTotals(touches, now, 1)[0].score);
+}
+
+export function scoreHistory(touches: Touch[], now: number) {
+  const recent: ScoredTouch[] = [];
+  const days = dailyTotals(touches, now, 30, recent);
   recent.sort((a, b) => a.touch.at - b.touch.at);
   let total = 0;
   for (const point of recent) {
     total = Math.min(Number.MAX_VALUE, total + point.score);
     point.score = total;
   }
-  return { days, trend: dailyTrend(days), recent, start };
+  return { days, trend: dailyTrend(days), recent, start: now - windowMs };
 }
 
 const dayLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });

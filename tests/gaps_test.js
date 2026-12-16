@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   cardGapHistory,
   folderGapHistory,
+  gapCountLabel,
   gapLabel,
   gapsAt,
   rankedGaps,
@@ -150,6 +151,7 @@ Deno.test("Gaps ranks recurring cards by signed z-score and keeps missing values
   const entries = rankedGaps(index, data.notes, true, now);
   const order = () => entries.map(({ note }) => note.id);
   assert.deepEqual(order(), [1, 2, 7, 3, 5, 6, 8]);
+  assert.equal(gapCountLabel(entries), "4 of 7 ranked");
   const [first, second] = entries.map((e) => e.stats);
   assert.ok(first.gap < second.gap && first.zScore > second.zScore);
   assert.ok(entries[3].stats.zScore < 0);
@@ -161,6 +163,7 @@ Deno.test("Gaps ranks recurring cards by signed z-score and keeps missing values
   // Card 8 gains a z-score as its current interval diverges from its history.
   refreshGapRanking(entries, true, now + 8 * day);
   assert.deepEqual(order(), [2, 8, 1, 3, 7, 5, 6]);
+  assert.equal(gapCountLabel(entries), "5 of 7 ranked");
   assert.deepEqual(entries, rankedGaps(index, data.notes, true, now + 8 * day));
 });
 
@@ -220,6 +223,8 @@ Deno.test("One gap pools intervals across all descendants before weighting, sort
   assert.deepEqual(gapsAt(folderGapHistory(index, row.folder), now), row.stats);
   assert.deepEqual(rank(index, "Child"), [row]);
   assert.deepEqual(rank(index, "Evening"), [row]);
+  assert.equal(gapCountLabel(rank(index, "Evening")), "1 of 1 ranked");
+  assert.equal(gapCountLabel(rank(index, "missing")), "0 of 0 ranked");
   assert.deepEqual(rank(index, "missing"), []);
   checkStats(cardStats(index), 91, [182, 8]);
   assert.equal(cardGapHistory(index, index.notes.get(2)), undefined);
