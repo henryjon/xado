@@ -2,6 +2,7 @@ import type { Index } from "./storage.ts";
 import { bar, button, deleteComparison, input } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import type { Comparison, Participant, Touch } from "./history.ts";
+import { itemTouchTimes } from "./history.ts";
 import { ageLabel } from "./questions.ts";
 import { folderPath, itemTitle } from "./tree.ts";
 import { element, node, pair, raw, scoreLabel, timestamp } from "./ui.ts";
@@ -185,17 +186,11 @@ function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
 // The log retains the original source and title. Include any additional times
 // kept on the item for scoring, without changing the stored history.
 function itemTouches(index: Index, nid: number): Touch[] {
-  const events = index.data.touches.filter((t) => t.nid === nid);
-  const note = index.sources.get(nid);
-  if (note) {
-    for (const at of new Set(note.touches)) {
-      const id = nid + "/" + at;
-      if (!index.touches.has(id)) {
-        events.push({ id, nid, at, title: itemTitle(index, note), source: "Library" });
-      }
-    }
-  }
-  return events;
+  return itemTouchTimes(index, nid).map((at) => {
+    const id = nid + "/" + at;
+    return index.touches.get(id) ??
+      { id, nid, at, title: itemTitle(index, index.sources.get(nid)!), source: "Library" };
+  });
 }
 
 export function selectEvents(

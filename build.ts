@@ -12,6 +12,8 @@ const files = [
   "tables.ts",
   "statistics.ts",
   "statistics.svg",
+  "gaps.ts",
+  "gaps.svg",
   "contract-ui.ts",
   "competitions-ui.ts",
   "requirements-ui.ts",

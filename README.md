@@ -9,6 +9,7 @@ All home screen actions work offline after installation. Changes save on this de
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order.
 - **Data** opens **Tournament tables** and **Comparisons**.
 - **Statistics** plots daily Score totals and the running total for the last 48 hours. Expand **Touches** below the charts for the full touch history.
+- **Gaps** lists recurring cards, including those covered by **All recurring**, with the largest gap first. Tap a row to open the card or tap **Gap** to reverse the order. Cards with fewer than two touches show a dash and stay at the bottom.
 - **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
 
 Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID. The back button above its title returns to the same list, search and scroll position.
@@ -20,6 +21,8 @@ Use **Backdate** to record a past touch. Enter how long ago it happened, for exa
 Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
 **Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Backdate** on the card page uses that same calculation at the time of recording, with the earlier timestamp you requested. Future Priority changes leave recorded Scores intact.
+
+Recurring cards show **Avg gap** and **Gap** below **Last touch**. **Avg gap** is the weighted mean of completed intervals between that card’s touches. Each interval has half the weight of the one six intervals more recent. **Gap** is the time since the last touch minus **Avg gap**. For example, a card usually touched every 3 days that was last touched 5 days ago has a gap of **+2 days**. A negative gap means less time has passed than usual. Both values use the same history as **View touches**, including backdated and unscored touches.
 
 **Active lockouts** appears automatically when a card has any restrictions. It lists the card’s own lockout and those from its parent folders, with the latest expiry first. Choose **Edit** to change the end date and time or set a new duration starting when you save. Choose **Delete** to remove a lockout early. Changing a folder lockout affects every card in that folder and its subfolders. The card stays locked until all applicable lockouts have ended.
 

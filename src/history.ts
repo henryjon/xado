@@ -1,3 +1,5 @@
+import type { Index } from "./storage.ts";
+
 export interface Touch {
   id: string;
   nid: number;
@@ -28,6 +30,26 @@ export interface Comparison {
 export interface HistoryData {
   touches: Touch[];
   comparisons: Comparison[];
+}
+
+// Index the log on first use so listing every card only scans the history once.
+const loggedTimes = new WeakMap<Index, Map<number, number[]>>();
+
+export function itemTouchTimes(index: Index, nid: number) {
+  let groups = loggedTimes.get(index);
+  if (!groups) {
+    groups = new Map<number, number[]>();
+    for (const touch of index.data.touches) {
+      const group = groups.get(touch.nid);
+      if (group) group.push(touch.at);
+      else groups.set(touch.nid, [touch.at]);
+    }
+    loggedTimes.set(index, groups);
+  }
+  // Either source can have additional times. A matching timestamp is one touch.
+  const times = new Set(index.sources.get(nid)?.touches);
+  for (const at of groups.get(nid) ?? []) times.add(at);
+  return [...times];
 }
 
 function validNumber(n: number) {

@@ -30,6 +30,7 @@ import { cardScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { statisticsView } from "./statistics.ts";
+import { cardGaps, gapAt, gapLabel, rankedGaps } from "./gaps.ts";
 
 const dialog = document.querySelector("dialog")!;
 const search = element<HTMLInputElement>("search");
@@ -86,15 +87,17 @@ function renderList(initialRows?: number) {
   const title = (note: Note) => note.title || "Untitled";
   const folders = currentFolder?.children.filter((child) => matches(child.name)) ?? [];
   const cards = (currentFolder?.cards ?? library.data.notes).filter((note) => matches(title(note)));
-  cards.sort((a, b) => descending ? b.id - a.id : a.id - b.id);
-
-  element("count").textContent = cards.length.toLocaleString();
+  const gaps = renderedList === "#gaps" ? rankedGaps(library, cards, descending, Date.now()) : null;
+  const count = gaps?.length ?? cards.length;
+  element("count").textContent = count.toLocaleString();
   element("count").hidden = !!currentFolder;
-  element("sort").textContent = descending ? "Created ↓" : "Created ↑";
+  element("sort").textContent = (gaps ? "Gap" : "Created") + (descending ? " ↓" : " ↑");
   element("sort").hidden = !!currentFolder && !currentFolder.cards.length;
   const none = element("none");
-  none.hidden = cards.length + folders.length > 0;
-  none.textContent = !currentFolder
+  none.hidden = count + folders.length > 0;
+  none.textContent = gaps && !query
+    ? "No recurring cards yet."
+    : !currentFolder
     ? "No matching titles"
     : query
     ? "No matching folders or cards"
@@ -116,15 +119,37 @@ function renderList(initialRows?: number) {
     );
     fragment.append(button);
   }
-  for (const note of cards) {
+  const addCardRow = (note: Note, value: HTMLElement) => {
     const button = node("button", undefined, "row");
     button.id = "note-" + note.id;
     button.dataset.nid = String(note.id);
-    const time = node("time", date.format(note.id));
-    time.dateTime = new Date(note.id).toISOString();
     if (currentFolder) button.append(icon("cards"));
-    button.append(rowName(library, title(note), note), time);
+    button.append(rowName(library, title(note), note), value);
     fragment.append(button);
+  };
+  if (gaps) {
+    const values = gaps.map(({ note }) => {
+      const value = node("small", undefined, "gap-value");
+      addCardRow(note, value);
+      return value;
+    });
+    // Every gap grows at the same rate. Update in place to keep focus and scroll.
+    refreshVisiblePage = () => {
+      const now = Date.now();
+      gaps.forEach(({ stats }, i) => {
+        const gap = gapAt(stats, now);
+        values[i].textContent = gapLabel(gap);
+        values[i].dataset.positive = String(gap !== undefined && gap > 0);
+      });
+    };
+    refreshVisiblePage();
+  } else {
+    cards.sort((a, b) => descending ? b.id - a.id : a.id - b.id);
+    for (const note of cards) {
+      const time = node("time", date.format(note.id));
+      time.dateTime = new Date(note.id).toISOString();
+      addCardRow(note, time);
+    }
   }
   rows.replaceChildren(fragment);
 }
@@ -206,6 +231,8 @@ function metadataSections(
     : folder;
   const overview = section(isFolder ? "Folder details" : "Card details");
   const fields = node("dl");
+  const gaps = isFolder ? undefined : cardGaps(index, note);
+  const last = gaps ? gaps.last : note.touches.at(0);
   if (isFolder) {
     fields.append(pair("Title", itemTitle(index, note)), pair("Folder ID", String(folder.id)));
   }
@@ -213,8 +240,15 @@ function metadataSections(
     pair("Note ID", String(note.id)),
     pair("Created", timestamp.format(note.id)),
     pair("Folder", folderLabel(index, folder)),
-    pair("Last touch", note.touches.length ? timestamp.format(note.touches[0]) : ""),
+    pair("Last touch", last === undefined ? "" : timestamp.format(last)),
   );
+  const gap = node("span");
+  if (gaps) {
+    fields.append(pair("Avg gap", gapLabel(gaps.avgGap, false)), pair("Gap", gap));
+    if (gaps.avgGap === undefined) {
+      gap.textContent = last === undefined ? "Needs two touches" : "Needs one more touch";
+    }
+  }
   if (originalFolderId) {
     fields.append(pair("Home folder", folderLabel(index, index.folders.get(originalFolderId)!)));
   }
@@ -222,8 +256,8 @@ function metadataSections(
   for (const tag of note.tags) tags.append(node("span", tag, "tag"));
   fields.append(pair("Tags", note.tags.length ? tags : ""));
   fields.append(...detailFields(note, isFolder));
+  const score = node("span");
   if (!isFolder) {
-    const score = node("span");
     score.id = "card-score";
     fields.append(pair("Score", score));
     const switches = node("div", undefined, "card-switches");
@@ -240,8 +274,13 @@ function metadataSections(
   }
   overview.append(fields);
 
+  const refresh = () => {
+    score.textContent = cardScoreFormat.format(cardScore(index, note));
+    if (gaps?.avgGap !== undefined) gap.textContent = gapLabel(gapAt(gaps, Date.now()));
+  };
+  const blocks = [overview];
   const visible = folderValues ?? parameterValues(index, home, note);
-  if (!visible.length) return [overview];
+  if (!visible.length) return { blocks, refresh };
   const ratings = section("Continuous parameters");
   for (const { field, rating, current, display, origin } of visible) {
     const { source, fit, owner, tournament } = rating;
@@ -287,7 +326,8 @@ function metadataSections(
     if (own && own !== fit) entry.append(raw("Previous direct fit", fitDetails(index, own)));
     ratings.append(entry);
   }
-  return [overview, ratings];
+  blocks.push(ratings);
+  return { blocks, refresh };
 }
 
 let refreshVisiblePage: (() => void) | undefined;
@@ -296,8 +336,8 @@ function renderCard(note: Note, index: Index) {
   const folder = index.folders.get(note.schedules[0].folderId)!;
   element("title").textContent = note.title || "Untitled";
   markTitle(element("title"), index, note);
-  const blocks = metadataSections(index, folder, note);
-  element("metadata").replaceChildren(...blocks);
+  const details = metadataSections(index, folder, note);
+  element("metadata").replaceChildren(...details.blocks);
   const views = cardViews(index, actions, note);
   element("card-actions").replaceChildren(
     cardActions(index, actions, note),
@@ -306,7 +346,7 @@ function renderCard(note: Note, index: Index) {
   );
   refreshVisiblePage = () => {
     views.refresh();
-    element("card-score").textContent = cardScoreFormat.format(cardScore(index, note));
+    details.refresh();
   };
   refreshOnUnlock(index, refreshVisiblePage);
 }
@@ -418,7 +458,7 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
   panel.append(controls);
   if (scores.children.length) panel.append(scores);
   if (!note) return;
-  const blocks = metadataSections(index, folder, note, values);
+  const { blocks } = metadataSections(index, folder, note, values);
   const details = node("details");
   details.id = "folder-details";
   details.open = expanded;
@@ -559,7 +599,8 @@ function navigate() {
   for (const m of menus) element(m.route.slice(1) + "-menu").hidden = route !== m.route;
   const workflow = workflows.includes(route) || !!rate;
   const inTree = /^#tree(?:\/\d+)?$/.test(route);
-  const browsing = !note && (workflow || !!activity || route === "#browse" || inTree);
+  const gaps = route === "#gaps";
+  const browsing = !note && (workflow || !!activity || route === "#browse" || gaps || inTree);
   element("home").hidden = menu || browsing || !!note;
   element("empty").hidden = !browsing || !!library;
   element("list").hidden = workflow || !browsing || !library;
@@ -576,17 +617,13 @@ function navigate() {
   element("title").textContent = "";
 
   if (note && library) {
-    const origin = folderAt(trail().at(-1) ?? "");
-    const back = element("back");
     const previous = trail().at(-1) ?? "";
-    const title = previous === "#competitions"
-      ? "Rate"
-      : workflows.includes(previous)
-      ? previous[1].toUpperCase() + previous.slice(2)
-      : "Browse";
+    const origin = folderAt(previous);
+    const back = element("back");
+    const parent = workflows.includes(previous) || previous === "#gaps" ? previous : "#browse";
+    const title = parent === "#competitions" ? "Rate" : parent[1].toUpperCase() + parent.slice(2);
     back.textContent = "‹  " + (origin ? origin.name || "Tree" : title);
-    back.onclick = () =>
-      backTo(origin ? folderRoute(origin) : workflows.includes(previous) ? previous : "#browse");
+    back.onclick = () => backTo(origin ? folderRoute(origin) : parent);
     renderCard(note, library);
     scrollTo(0, 0);
     element("title").focus({ preventScroll: true });
@@ -636,7 +673,15 @@ function navigate() {
     element("path").append(back);
   }
   const folder = library.folders.get(currentFolder?.id ?? library.tree.root.id);
-  if (!activity && folder) {
+  if (gaps) {
+    element("library-tools").append(
+      node(
+        "p",
+        "A positive gap means it’s been longer than usual since the last touch. A dash means fewer than two touches.",
+        "gap-hint",
+      ),
+    );
+  } else if (!activity && folder) {
     const tools = element("library-tools");
     tools.append(button("New card", () => edit(library, actions, folder)));
     if (currentFolder) {
@@ -648,10 +693,11 @@ function navigate() {
     }
   }
   const saved = positions.get(route);
-  if (renderedList !== route || !saved) {
+  if (renderedList !== route || !saved || gaps) {
     renderedList = route;
-    element("list-title").textContent = activity?.name ||
+    element("list-title").textContent = gaps ? "Gaps" : activity?.name ||
       (currentFolder ? currentFolder.name || "Tree" : "Browse");
+    element("sort").title = gaps ? "Change gap order" : "Change date order";
     if (activity?.nid && !item) element("list-title").textContent += " · Note " + activity.nid;
     if (currentFolder?.parent) markTitle(element("list-title"), library, folder?.metadata);
     prepareActivity(library, route, saved?.activity);
@@ -694,7 +740,15 @@ element("add").onclick = () => {
 };
 const menuRoutes = menus.flatMap((m) => [m.route, ...m.pages]);
 for (
-  const route of ["#browse", "#tree", "#contract", "#competitions", "#statistics", ...menuRoutes]
+  const route of [
+    "#browse",
+    "#tree",
+    "#contract",
+    "#competitions",
+    "#statistics",
+    "#gaps",
+    ...menuRoutes,
+  ]
 ) {
   element(route.slice(1)).onclick = () => openPage(route);
 }

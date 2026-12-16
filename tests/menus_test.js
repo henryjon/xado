@@ -24,6 +24,7 @@ Deno.test("Home links directly to Tree and Browse with separate folder and card 
     "competitions",
     "contract",
     "data",
+    "gaps",
     "settings",
     "statistics",
     "tree",

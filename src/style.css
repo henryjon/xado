@@ -164,18 +164,20 @@ header {
 }
 #rate-badge.above-threshold { background: #c33246; color: white; }
 @media (min-width: 681px) {
-  #home { grid-template-columns: repeat(12, minmax(0, 1fr)); width: min(100%, 55rem); }
-  #home button { grid-column: span 3; }
-  #home :is(#data, #statistics, #settings) { grid-column: span 4; }
+  #home { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(100%, 55rem); }
   .submenu .tiles { width: min(100%, 55rem); }
 }
 @media (min-width: 900px) {
   #settings-menu .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 680px) {
-  #home .paper { min-height: clamp(6.6rem, 17svh, 9.5rem); }
-  #home #settings { grid-column: 1 / -1; flex-direction: row; min-height: 3.5rem; padding: .75rem; }
-  #settings img { width: 2rem; }
+  #home { padding-block: .7rem; gap: .65rem; }
+  #home .paper {
+    min-height: clamp(5.5rem, 16svh, 9.5rem);
+    padding-block: .55rem;
+    gap: clamp(.3rem, 1svh, .7rem);
+  }
+  #home img { width: clamp(2.85rem, min(18vw, 9.25svh), 5rem); }
 }
 #navigation {
   padding-top: 1rem;
@@ -299,6 +301,9 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
   vertical-align: middle;
 }
 .row small { font-size: .875rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.row .gap-value { font-variant-numeric: tabular-nums; font-weight: 550; }
+.row .gap-value[data-positive=true] { color: var(--action-text); }
+.gap-hint { margin: 0 0 .4rem; font-size: .9rem; }
 .folder { font-weight: 600; }
 .tournament span, #heading[data-tournament=true] { color: var(--purple); }
 #heading[data-tournament=true]::before {
