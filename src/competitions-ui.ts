@@ -141,7 +141,7 @@ function rankedList(
   list.append(header);
   for (const row of rows) {
     const name = tournamentLabel(index, row.tournament);
-    const score = row.score.toFixed(6);
+    const score = row.score.toFixed(1);
     const choice = button("", () => start(row), "uncertainty-row");
     choice.setAttribute(
       "aria-label",

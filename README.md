@@ -196,7 +196,7 @@ The green **∞** marks items that are recurring, including those covered by a f
 
 A **Uniform** folder shares its Priority score with its contents. Its own **Recurring** switch controls the shared score. For example, a recurring link inbox can contain one-off links. Turn on **All recurring** inside the inbox to make the links recurring too. The folder’s touch history determines its shared score. Touching a link records a touch on that link alone.
 
-Use the **Recurring** switch in card details or beside the folder title in **Tree**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
+Use the **Recurring** switch in card details or directly below **Branch** in a folder’s settings in **Tree**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
 
 When an item inherits **All recurring**, its **Recurring** switch is on, greyed out and labelled with the source folder. The editor updates the label when you choose a new parent. When the rule stops applying, the item’s own saved choice returns.
 

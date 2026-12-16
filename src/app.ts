@@ -2,7 +2,7 @@ import { currentFormat, loadLocal, readBackup, updateParameters, writeLocal } fr
 import type { Fit, Folder, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, openSyncedLibrary, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
-import { gapOwner, itemRecurrence, modeFor, startsPriorityTournament } from "./parameters.ts";
+import { gapOwner, itemRecurrence, startsPriorityTournament } from "./parameters.ts";
 import type { Parameters } from "./parameters.ts";
 import {
   folderParameters,
@@ -526,15 +526,15 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
     return;
   }
   panel.hidden = false;
-  const { controls, scores, values } = folderParameters(index, folder, editParameters);
+  const { controls, scores, values } = folderParameters(
+    index,
+    folder,
+    editParameters,
+    recurringControl,
+  );
   controls.disabled = busy || !!conflict;
-  const heading = node("div", undefined, "folder-heading");
-  if (folder.metadata) {
-    heading.append(node("h2", itemTitle(index, folder.metadata) || "Folder metadata"));
-  }
-  if (modeFor(index, folder, "Priority")) heading.append(recurringControl(index, folder));
-  if (heading.children.length) panel.append(heading);
   const note = folder.metadata;
+  if (note) panel.append(node("h2", itemTitle(index, note) || "Folder metadata"));
   const body = itemNotes(note);
   if (body) panel.append(node("p", body));
   if (note?.tags.length) {

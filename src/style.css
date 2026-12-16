@@ -362,9 +362,8 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
   #card-lockouts .lockout-actions .action { padding-inline: .65rem; }
 }
 #folder-metadata { margin-bottom: 1.1rem; padding: 1.1rem 1.4rem .45rem; overflow-wrap: anywhere; }
-.folder-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
-.folder-heading h2 { margin: 0; flex: 1 1 13rem; }
-.folder-heading .recurrence { width: min(100%, 15rem); }
+#folder-metadata > h2 { margin: 0; }
+.parameters > .recurrence { margin-top: .65rem; }
 .recurrence .sub { margin-top: .45rem; line-height: 1.4; }
 .card-switches {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -423,8 +422,7 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
 .parameters:disabled label { opacity: .6; cursor: default; }
 @media (max-width: 680px) {
   .one-switches { grid-template-columns: 1fr; gap: 0; }
-  .folder-heading .recurrence { width: 100%; }
-  .folder-heading .switch, .one-switches label, .parameters .inherited { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
+  .parameters .switch, .parameters .inherited { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
   .segmented-options { width: 100%; font-size: .88rem; }
 }
 .folder-tags { margin-top: .5rem; }

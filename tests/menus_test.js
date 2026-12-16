@@ -10,7 +10,13 @@ import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsView } from "../dist/statistics.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { editCard, editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
-import { folderParameters, parameterValues, ratingReadout } from "../dist/parameters-ui.js";
+import {
+  folderParameters,
+  parameterValues,
+  ratingReadout,
+  recurringSwitch,
+} from "../dist/parameters-ui.js";
+import { itemRecurrence } from "../dist/parameters.js";
 import { labels } from "../dist/model.js";
 import {
   cardScoreFormat,
@@ -470,6 +476,10 @@ Deno.test("Live and recurring markers are independent and only cards have a Live
   }
 });
 
+function folderRecurring(index, folder) {
+  return recurringSwitch(index, "folder-recurring", itemRecurrence(index, folder)).control;
+}
+
 Deno.test("One gap is independent of Branch and shows which ancestor groups a subfolder", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -481,7 +491,7 @@ Deno.test("One gap is independent of Branch and shows which ancestor groups a su
       folderParameters(index, index.folders.get(id), (folder, p, name) => {
         assert.equal(name, "one-gap");
         index = updateParameters(index, folder, p);
-      }).controls;
+      }, folderRecurring).controls;
     const toggle = (id) => controls(id).all.find((el) => el.id === "one-gap");
     const set = (id, value) => {
       const el = toggle(id);
@@ -546,7 +556,12 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
     index = ensureFolder(index, index.folders.get(3));
     const changes = [];
     const render = (id) =>
-      folderParameters(index, index.folders.get(id), (...args) => changes.push(args));
+      folderParameters(
+        index,
+        index.folders.get(id),
+        (...args) => changes.push(args),
+        folderRecurring,
+      );
     const find = (ui, id) => ui.controls.all.find((c) => c.id === id);
     const child = render(3);
     const end = render(4);
@@ -604,12 +619,18 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
       one: { ...parent.parameters.one, Frog: false },
     });
     const enabled = render(3);
-    const labels = ["All recurring", "Share decay", "Branch"];
-    for (const { controls } of [owner, child, enabled, render(4)]) {
+    const labels = ["All recurring", "Share decay", "Branch", "Recurring"];
+    for (const ui of [owner, child, enabled, render(4)]) {
+      const { controls } = ui;
+      const hasBranch = ui === owner || ui === enabled;
       assert.deepEqual(
         controls.all.map((el) => el.textContent).filter((s) => labels.includes(s)),
-        labels,
+        hasBranch ? labels : labels.slice(0, -1),
       );
+      if (hasBranch) {
+        const branch = controls.children.findIndex((el) => el.className === "branch");
+        assert.equal(controls.children[branch + 1].className, "recurrence");
+      }
     }
     for (const id of ["branch-recursive", "all-recurring", "one-Frog"]) {
       assert.ok(!find(enabled, id).disabled && find(enabled, id).checked);
@@ -1135,7 +1156,7 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
     terminate() {}
     postMessage({ field }) {
       calls.push(field);
-      const scores = field === "Priority" ? [20, 20.5, 25] : [19];
+      const scores = field === "Priority" ? [20, 20.54, 25] : [19];
       const summaries = scores.map((variance, i) => ({
         tournament: i ? "xado::Group" + i : "xado",
         entries: (variance === 20 ? [12, 16] : [variance, 0]).map((v) => ({
@@ -1176,7 +1197,14 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
     };
     const firstScore = () =>
       root.all.find((el) => el.className === "uncertainty-row").children[2].textContent;
-    assert.equal(firstScore(), "28.000000");
+    const rows = root.all.filter((el) => el.className === "uncertainty-row");
+    assert.deepEqual(rows.map((row) => row.children[2].textContent), [
+      "28.0",
+      "25.0",
+      "20.5",
+      "19.0",
+    ]);
+    assert.match(rows[2]["aria-label"], /total variance 20\.5,/);
     const changePower = async (power) => {
       show();
       await save(power, root.all.find((el) => el.name === "ratingPower"));
@@ -1184,10 +1212,10 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
       await update(index);
     };
     await changePower("1");
-    assert.equal(firstScore(), "28.000000");
+    assert.equal(firstScore(), "28.0");
     assert.equal(badge.textContent, "3");
     await changePower("2");
-    assert.equal(firstScore(), "28.000000");
+    assert.equal(firstScore(), "28.0");
     assert.equal(badge.textContent, "3");
     show();
     assert.equal(amount().value, "20");
@@ -1198,7 +1226,8 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
         root.all.some((el) => el.role === "alert" && /badge threshold/.test(el.textContent)),
       );
     }
-    for (const [value, expected] of [["20.5", "2"], ["0", "4"], ["28", "0"]]) {
+    // The displayed 20.5 still clears the threshold at full precision (20.54).
+    for (const [value, expected] of [["20.5", "3"], ["0", "4"], ["28", "0"]]) {
       await save(value);
       show();
       assert.equal(amount().value, value);
@@ -3174,7 +3203,7 @@ Deno.test("flat folders expose both rules and card and folder editors follow the
     let index = indexLibrary(data);
     const save = (id, settings) => index = updateParameters(index, id, settings);
     for (const id of ["all-recurring", "share-decay"]) {
-      const { controls } = folderParameters(index, index.folders.get(3), save);
+      const { controls } = folderParameters(index, index.folders.get(3), save, folderRecurring);
       const toggle = controls.all.find((el) => el.id === id);
       assert.ok(!toggle.disabled && !toggle.checked);
       toggle.checked = true;

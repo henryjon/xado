@@ -81,6 +81,7 @@ export function folderParameters(
   index: Index,
   folder: Folder,
   save: (folderId: number, parameters: Parameters, control: string) => void,
+  recurringControl: (index: Index, folder: Folder) => HTMLElement,
 ) {
   const values = parameterValues(index, folder);
   const scores = node("dl", undefined, "folder-scores");
@@ -181,6 +182,7 @@ export function folderParameters(
     }
     branch.append(control);
     controls.append(branch);
+    if (p.branch) controls.append(recurringControl(index, folder));
     if (p.branch === "recursive") {
       hint = "This folder competes in its parent tournament. Its contents compete separately.";
     } else if (p.branch === "one") {
