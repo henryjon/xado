@@ -215,6 +215,7 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
     ];
     const render = statisticsView(root, {});
     render({ data: { touches } }, now);
+    root.all.find((el) => el.textContent === "2d").onclick();
     const plots = root.all.filter((el) => el.role === "slider");
     assert.equal(plots.length, 2);
     const [daily, cumulative] = plots;
@@ -273,6 +274,87 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
   }
 });
 
+Deno.test("Cumulative Score defaults to local midnight and marks today's daily fit on both scales", () => {
+  const previous = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    createElementNS: (_, tag) => new Element(tag),
+  };
+  try {
+    const root = new Element("div");
+    const render = statisticsView(root, {});
+    const now = new Date(2026, 11, 15, 12).getTime();
+    const touches = Array.from({ length: 30 }, (_, i) => ({
+      at: new Date(2026, 11, 15 - i, 3).getTime(),
+      score: i ? 10 : 1,
+      title: "Item " + i,
+    }));
+    const index = { data: { touches } };
+    render(index, now);
+    const group = root.all.find((el) => el["aria-label"] === "Cumulative Score period");
+    const [today, two, week, month] = group.children;
+    assert.deepEqual(group.children.map((el) => el.textContent), ["Today", "2d", "7d", "1m"]);
+    const chart = root.all.find((el) => el.className?.endsWith("intraday"));
+    const plot = () => chart.all.find((el) => el.role === "slider");
+    const line = () => plot().all.find((el) => el.class === "chart-reference");
+    const total = () => chart.all.find((el) => el.tag === "strong").textContent;
+    const step = () => plot().all.find((el) => el.tag === "path" && el.fill === "none").d;
+    assert.equal(today["aria-pressed"], "true");
+    assert.equal(total(), "1");
+    assert.equal(plot()["aria-valuemax"], String(12 * 3600000));
+    assert.match(step(), /^M0 160 H150 /);
+    assert.equal(plot().all.find((el) => el.tag === "tspan").textContent, "00:00");
+    // OLS at day 29 for 29 days of 10 followed by a day of 1.
+    const expected = 10 - 9 * (1 / 30 + 14.5 ** 2 / 2247.5);
+    const checkLine = () => {
+      assert.equal(line().x1, "0");
+      assert.equal(line().x2, "600");
+      assert.equal(line().y1, line().y2);
+      const top = Number(
+        plot().all.find((el) => el.className === "chart-scale").children[0].textContent,
+      );
+      assert.ok(Math.abs((1 - Number(line().y1) / 160) * top - expected) < 1e-10);
+      assert.ok(
+        chart.all.some((el) =>
+          el.textContent === "Daily fit for today · " + expected.toPrecision(5)
+        ),
+      );
+    };
+    checkLine();
+    const perTouch = chart.all.find((el) => el.textContent === "Per touch");
+    perTouch.onclick();
+    assert.match(step(), /^M0 160 H300 /);
+    checkLine();
+    for (const [button, sum] of [[two, "11"], [week, "61"], [month, "291"]]) {
+      button.onclick();
+      assert.equal(button["aria-pressed"], "true");
+      assert.equal(today["aria-pressed"], "false");
+      assert.equal(perTouch["aria-pressed"], "true");
+      assert.equal(total(), sum);
+      assert.equal(line(), undefined);
+      assert.ok(!chart.all.some((el) => el.className === "chart-fit-label"));
+    }
+    render(index, now + 60000);
+    assert.equal(month["aria-pressed"], "true");
+    today.onclick();
+    checkLine();
+    chart.all.find((el) => el.textContent === "Clock").onclick();
+    const midnight = new Date(2026, 11, 16).getTime();
+    render(index, midnight);
+    assert.equal(total(), "0");
+    assert.equal(plot()["aria-valuemax"], "0");
+    assert.ok(line() && Number(line().y1) < 160);
+    assert.ok(!/NaN|Infinity/.test(step()));
+    render({ data: { touches: [touches[28]] } }, midnight);
+    assert.ok(Number(line().y1) > Number(step().split(" ")[1]));
+    assert.ok(Number(line().y1) <= 160);
+    render({ data: { touches: [] } }, midnight);
+    assert.equal(line(), undefined);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Cumulative Score links every step to its item on both x-axis scales", () => {
   const previous = globalThis.document;
   globalThis.document = {
@@ -292,6 +374,7 @@ Deno.test("Cumulative Score links every step to its item on both x-axis scales",
     ];
     const index = { data: { touches } };
     render(index, now);
+    root.all.find((el) => el.textContent === "2d").onclick();
     const [clock, perTouch] = root.all.find((el) => el.className === "chart-controls").children;
     const plot = () => root.all.filter((el) => el.role === "slider")[1];
     const cursor = () => plot().all.find((el) => el.class === "chart-cursor").x1;

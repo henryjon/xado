@@ -160,7 +160,7 @@ Deno.test("moving and deleting a scored touch updates gaps and charts across res
     assert.equal(stats.last, moved);
     assert.ok(stats.avgGap > day && stats.avgGap < 2 * day);
     assert.ok(stats.stdGap > 0 && stats.zScore < 0);
-    const chart = scoreHistory(updated.data.touches, now);
+    const chart = scoreHistory(updated.data.touches, now, "2d");
     assert.deepEqual(chart.days.slice(-2).map((d) => d.score), [2.5, 0]);
     assert.deepEqual(chart.recent, [{ touch: corrected, score: 2.5 }]);
     const deleted = await roundTrip(changeTouch(updated, corrected, { delete: true }));

@@ -609,13 +609,20 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 #workspace .chart-heading h2 { color: var(--ink); margin: 0 0 .2rem; }
 .chart-heading > div:last-child { text-align: right; }
 .chart-heading strong { display: block; color: var(--accent); font-size: 1.4rem; letter-spacing: -.025em; }
+.chart-toolbar {
+  display: flex; justify-content: space-between; gap: .55rem; margin-top: .9rem;
+}
 .chart-controls {
   display: flex;
-  width: min(100%, 15rem);
-  margin-top: .9rem;
+  width: min(100%, 13rem);
   padding: .2rem;
   border-radius: .85rem;
   background: var(--soft);
+}
+.chart-ranges { width: min(100%, 18rem); }
+@media (max-width: 560px) {
+  .chart-toolbar { flex-direction: column; }
+  .chart-controls { width: 100%; }
 }
 .chart-controls button { flex: 1; border-radius: .65rem; font-size: .9rem; }
 .chart-controls [aria-pressed=true] {
@@ -640,6 +647,13 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .chart-plot rect { fill: currentColor; }
 .chart-plot .chart-cursor { stroke: currentColor; stroke-dasharray: 3 3; }
 .chart-plot .chart-trend { stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
+.chart-plot .chart-reference {
+  stroke: var(--blue); stroke-width: 2.5; stroke-dasharray: .1 6; stroke-linecap: round;
+}
+.chart-fit-label {
+  display: flex; align-items: center; gap: .45rem; margin-bottom: .75rem; font-size: .85rem;
+}
+.chart-fit-label::before { content: ""; width: 1.5rem; border-top: 3px dotted var(--blue); }
 .trend-legend {
   display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
   gap: .3rem .8rem; margin-bottom: .85rem; font-size: .85rem;
@@ -653,6 +667,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .chart-scale { flex-direction: column; align-items: flex-end; line-height: 0; }
 .chart-axis { grid-column: 2; container-type: inline-size; }
 .chart-axis .touch-ticks { height: 2.6em; fill: var(--muted); }
+.chart-axis .touch-ticks:not(:has(tspan + tspan)) { height: 1.2em; }
 @container (width < 21rem) {
   .touch-ticks:has(> text:nth-child(5)) > text:nth-child(even) { display: none; }
 }

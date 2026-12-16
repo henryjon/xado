@@ -751,8 +751,13 @@ function navigate() {
       element("path").append(back);
     }
     if (route === "#statistics") {
+      let midnight = new Date().setHours(0, 0, 0, 0);
       refreshVisiblePage = () => {
-        if (!work.querySelector(".chart-plot:focus")) showWorkspace(route, library);
+        // Keep the inspected point steady, but never leave Today on yesterday's data.
+        const today = new Date().setHours(0, 0, 0, 0);
+        if (today === midnight && work.querySelector(".chart-plot:focus")) return;
+        midnight = today;
+        showWorkspace(route, library);
       };
     }
     if (rate || route === "#contract") {

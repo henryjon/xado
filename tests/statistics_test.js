@@ -39,7 +39,10 @@ Deno.test("Home matches today's Statistics total and resets at local midnight", 
     assert.equal(todayScoreLabel(log, tomorrow - 1), "2.7500");
     assert.equal(todayScoreLabel(log, tomorrow), "0.0000");
     for (const now of [start, tomorrow - 1, tomorrow, tomorrow + 1]) {
-      assert.equal(Number(todayScoreLabel(log, now)), scoreHistory(log, now).days.at(-1).score);
+      const { days, recent, start: from } = scoreHistory(log, now);
+      assert.equal(from, now < tomorrow ? start : tomorrow);
+      assert.equal(Number(todayScoreLabel(log, now)), days.at(-1).score);
+      assert.equal(recent.at(-1)?.score ?? 0, days.at(-1).score);
     }
   }
 });
@@ -77,7 +80,35 @@ Deno.test("daily fit estimates an intercept and slope per calendar day from all 
   assert.ok(Object.values(fit(() => Number.MAX_VALUE)).every(Number.isFinite));
 });
 
-Deno.test("the cumulative line starts 48 elapsed hours ago and steps at each scored touch", () => {
+Deno.test("cumulative periods include the start, exclude future touches and keep the same daily fit", () => {
+  const now = new Date(2026, 0, 31, 11, 45).getTime();
+  const starts = {
+    today: new Date(2026, 0, 31).getTime(),
+    "2d": now - 48 * hour,
+    "7d": now - 168 * hour,
+    "1m": new Date(2025, 11, 31, 11, 45).getTime(),
+  };
+  const log = Object.values(starts).flatMap((at) => [{ at: at - 1, score: 2 }, { at, score: 1 }]);
+  log.push({ at: now, score: 5 }, { at: now + 1, score: 99 });
+  const today = scoreHistory(log, now);
+  assert.equal(today.period, "today");
+  assert.equal(today.recent.at(-1).score, 6);
+  for (const [period, start] of Object.entries(starts)) {
+    const data = scoreHistory(log, now, period);
+    assert.equal(data.start, start);
+    assert.equal(data.recent[0].touch.at, start);
+    assert.equal(data.recent.at(-1).score, { today: 6, "2d": 9, "7d": 12, "1m": 15 }[period]);
+    assert.deepEqual(data.days, today.days);
+    assert.deepEqual(data.trend, today.trend);
+  }
+  for (const [year, lastDay] of [[2024, 29], [2026, 28]]) {
+    const march = new Date(year, 2, 31, 12, 34, 56).getTime();
+    const february = new Date(year, 1, lastDay, 12, 34, 56).getTime();
+    assert.equal(scoreHistory([], march, "1m").start, february);
+  }
+});
+
+Deno.test("2d starts 48 elapsed hours ago and steps at each scored touch", () => {
   const now = new Date(2026, 9, 26, 13).getTime(), start = now - 48 * hour;
   const touches = [
     { at: now, score: .75, title: "Latest" },
@@ -89,7 +120,7 @@ Deno.test("the cumulative line starts 48 elapsed hours ago and steps at each sco
     { at: now + 1, score: 8 },
   ];
   const before = structuredClone(touches);
-  const data = scoreHistory(touches, now);
+  const data = scoreHistory(touches, now, "2d");
   assert.equal(data.start, start);
   assert.deepEqual(data.recent, [
     { touch: touches[2], score: 2 },
