@@ -102,7 +102,7 @@ Deno.test("question touch ages are free while the objective uses each actual age
   assert.notEqual(pair.second.days, 7);
 });
 
-Deno.test("the worker receives touch times and p independently of fitting and ranking", () => {
+Deno.test("changing p updates tournament scores without changing the fit", () => {
   const data = fixture();
   data.notes[0].recurring = true;
   const now = 2 * day;
@@ -115,8 +115,9 @@ Deno.test("the worker receives touch times and p independently of fitting and ra
   assert.equal(updated.ratingPower, 1.5);
   assert.equal(updated.now, now);
   assert.deepEqual(updated.curves, base.curves);
-  const rows = (m) => rankTournaments(new Map([["Priority", m.summaries]]), .785, now);
-  assert.deepEqual(rows(base), rows(updated));
+  const rows = (m) => rankTournaments(new Map([["Priority", m.summaries]]), m.ratingPower, now);
+  assert.deepEqual(base.summaries, updated.summaries);
+  assert.ok(rows(updated)[0].score > rows(base)[0].score);
 });
 
 Deno.test("a Uniform folder is one target at its own touch age, regardless of its children", () => {
@@ -139,7 +140,8 @@ Deno.test("a Uniform folder is one target at its own touch age, regardless of it
   assert.deepEqual(entries.map((p) => p.nid), [3, 4]);
   assert.equal(entries[1].lastTouch, 3 * day);
   const { summaries } = fitModel(input);
-  const [row] = rankTournaments(new Map([["Priority", summaries]]), .785, 5 * day);
+  const [row] = rankTournaments(new Map([["Priority", summaries]]), input.ratingPower, 5 * day);
   assert.equal(row.cards, 2);
-  close(row.score, row.variance / 2 ** .785);
+  assert.equal(summaries[0].entries.filter((e) => e.recurring).length, 1);
+  assert.ok(row.score > 0);
 });

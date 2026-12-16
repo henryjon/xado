@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { rankTournaments, uncertaintyPower } from "../dist/competitions.js";
+import { rankTournaments } from "../dist/competitions.js";
 import { fitModel } from "../dist/model.js";
 import { fit } from "../dist/actions.js";
 
@@ -13,35 +13,45 @@ function close(value, expected) {
   assert.ok(Math.abs(value - expected) < 1e-8, value + " vs " + expected);
 }
 
-Deno.test("the exponent follows local calendar days and stops at zero", () => {
-  close(uncertaintyPower(new Date(2026, 10, 3)), 1);
-  close(uncertaintyPower(new Date(2026, 11, 12, 0, 0)), .805);
-  close(uncertaintyPower(new Date(2026, 11, 12, 23, 59)), .805);
-  close(uncertaintyPower(new Date(2026, 11, 13)), .8);
-  close(uncertaintyPower(new Date(2026, 11, 16)), .785);
-  close(uncertaintyPower(new Date(2027, 6, 3)), 0);
-});
-
 function ranked(result, now = 0) {
-  return rankTournaments(new Map([["Priority", result.summaries]]), .785, now);
+  return rankTournaments(new Map([["Priority", result.summaries]]), 1, now);
 }
 
-Deno.test("rank all fields by total current rating variance normalized by entry count", () => {
-  const entries = (n, v) => Array(n).fill({ recurring: false, cov: [[v]] });
+function entries(...variances) {
+  return variances.map((v) => ({ recurring: false, cov: [[v]] }));
+}
+
+Deno.test("rank with the p-norm of current variances and count each entry once", () => {
   const fields = new Map([
     ["Priority", [
-      { tournament: "A", entries: entries(10, 5) },
-      { tournament: "B", entries: entries(2, 10) },
+      { tournament: "A", entries: entries(3, 4) },
+      { tournament: "B", entries: entries(3, 4, 0, 0) },
     ]],
-    ["Mint", [{ tournament: "A", entries: entries(4, 7.5) }]],
+    ["Mint", [{ tournament: "C", entries: entries(1, 5) }]],
   ]);
-  const rows = rankTournaments(fields, .805);
-  assert.deepEqual(rows.map((t) => [t.field, t.tournament]), [["Priority", "B"], ["Mint", "A"], [
-    "Priority",
-    "A",
-  ]]);
-  close(rows[0].score, 20 / 2 ** .805);
-  assert.equal(rankTournaments(fields, 0)[0].variance, 50);
+  const linear = rankTournaments(fields, 1);
+  assert.deepEqual(linear.map((t) => [t.tournament, t.score, t.cards]), [
+    ["A", 7, 2],
+    ["B", 7, 4],
+    ["C", 6, 2],
+  ]);
+  const squared = rankTournaments(fields, 2);
+  assert.deepEqual(squared.map((t) => t.tournament), ["C", "A", "B"]);
+  close(squared[0].score, Math.sqrt(26));
+  close(squared[1].score, 5);
+  close(squared[2].score, 5);
+  const fractional = rankTournaments(fields, 1.5).find((t) => t.tournament === "A");
+  close(fractional.score, (3 ** 1.5 + 4 ** 1.5) ** (1 / 1.5));
+});
+
+Deno.test("tournament uncertainty stays finite for large powers and zero variance", () => {
+  const fields = new Map([["Frog", [
+    { tournament: "A", entries: entries(100, 100) },
+    { tournament: "B", entries: entries(0, 0) },
+  ]]]);
+  const rows = rankTournaments(fields, 1000);
+  close(rows[0].score, 100 * 2 ** .001);
+  assert.equal(rows[1].score, 0);
 });
 
 Deno.test("count centred ratings once and omit the draw, singletons and past participants", () => {
@@ -56,8 +66,7 @@ Deno.test("count centred ratings once and omit the draw, singletons and past par
   assert.equal(rows[0].tournament, "A");
   assert.equal(rows[0].cards, 3);
   // Three centred baselines have two independent directions of variance 1 / .02.
-  close(rows[0].variance, 100);
-  close(rows[0].score, 100 / 3 ** .785);
+  close(rows[0].score, 100);
 });
 
 Deno.test("a cached tournament follows current touch age and includes baseline/decay covariance", () => {
@@ -72,8 +81,8 @@ Deno.test("a cached tournament follows current touch age and includes baseline/d
   ];
   const result = { summaries: [{ tournament: "A", entries }] };
   const expected = 3 + (1 - Math.exp(-7)) ** 2;
-  close(ranked(result, day)[0].variance, expected);
-  close(ranked(result, 2 * day)[0].variance, expected + (1 - Math.exp(-1)) ** 2);
+  close(ranked(result, day)[0].score, expected);
+  close(ranked(result, 2 * day)[0].score, expected + (1 - Math.exp(-1)) ** 2);
 });
 
 Deno.test("pooling and shared decay each yield one current rating per active participant", () => {
@@ -92,7 +101,7 @@ Deno.test("pooling and shared decay each yield one current rating per active par
       );
       return sum + projection.reduce((s, x) => s + x * x, 0);
     }, 0);
-    close(row.variance, expected);
+    close(row.score, expected);
   }
 });
 
@@ -120,8 +129,8 @@ Deno.test("two half-weight observations equal one full observation for fitting a
     close(full.draw, halves.draw);
     close(full.curves[0].mean[0], halves.curves[0].mean[0]);
     close(full.curves[0].cov[0][0], halves.curves[0].cov[0][0]);
-    close(ranked(full)[0].variance, ranked(halves)[0].variance);
-    assert.ok(ranked(old)[0].variance > ranked(full)[0].variance);
+    close(ranked(full)[0].score, ranked(halves)[0].score);
+    assert.ok(ranked(old)[0].score > ranked(full)[0].score);
     assert.equal(halves.count, 2);
   }
 });
@@ -160,8 +169,8 @@ Deno.test("selection, skip, answer and exhaustion stay in one tournament while t
   assert.equal(after.summaries.length, 2);
   assert.equal(after.question.tournament, "B");
   assert.ok(
-    ranked(after).find((t) => t.tournament === "B").variance <
-      ranked(before).find((t) => t.tournament === "B").variance,
+    ranked(after).find((t) => t.tournament === "B").score <
+      ranked(before).find((t) => t.tournament === "B").score,
   );
   const exhausted = await fit({
     ...request,

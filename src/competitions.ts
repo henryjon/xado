@@ -207,22 +207,32 @@ export function answer(
     archived: false,
   };
 }
-// Count local calendar days using UTC day numbers to avoid daylight saving offsets.
-export function uncertaintyPower(date = new Date()) {
-  const today = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  return Math.max(0, 1 - .005 * ((today - Date.UTC(2026, 10, 3)) / 86400000));
-}
 
 export type RankedTournament = {
   field: string;
   tournament: string;
   cards: number;
-  variance: number;
   score: number;
 };
+
+function tournamentUncertainty(entries: TournamentSummary["entries"], p: number, now: number) {
+  const variances = entries.map((entry) => {
+    const f = currentFeatures(entry, now);
+    return Math.max(0, mixed(f, entry.cov, f));
+  });
+  if (p === 1) return variances.reduce((sum, v) => sum + v, 0);
+
+  // Factor out the largest term and restore it after taking the root.
+  // This keeps large powers finite even when individual v^p would overflow.
+  const largest = variances.reduce((max, v) => Math.max(max, v), 0);
+  if (!largest) return 0;
+  const sum = variances.reduce((total, v) => total + (v / largest) ** p, 0);
+  return largest * sum ** (1 / p);
+}
+
 export function rankTournaments(
   fields: Map<string, TournamentSummary[]>,
-  power: number,
+  p: number,
   now = Date.now(),
 ) {
   const rows: RankedTournament[] = [];
@@ -232,21 +242,15 @@ export function rankTournaments(
       a.tournament < b.tournament ? -1 : a.tournament > b.tournament ? 1 : 0
     );
     for (const { tournament, entries } of ordered) {
-      const cards = entries.length;
-      let variance = 0;
-      for (const entry of entries) {
-        const f = currentFeatures(entry, now);
-        variance += Math.max(0, mixed(f, entry.cov, f));
-      }
-      rows.push({ field, tournament, cards, variance, score: variance / cards ** power });
+      const score = tournamentUncertainty(entries, p, now);
+      rows.push({ field, tournament, cards: entries.length, score });
     }
   }
   return rows.sort((a, b) => b.score - a.score);
 }
 
-// Home and Rate share both running and completed calculations. The library
-// index changes on edits and sync. Time alone can change eligibility and the
-// daily ranking, so refresh at the next Rate cutoff or local midnight too.
+// Home and Rate cache fits only. Re-evaluate the current touch ages and
+// the selected power each time the list or badge is requested.
 type RankingCache = {
   until: number;
   fields: Map<string, Promise<TournamentSummary[]>>;
@@ -256,14 +260,14 @@ const rankings = new WeakMap<Index, RankingCache>();
 export function tournamentCache(index: Index, now: number) {
   const cached = rankings.get(index);
   if (cached && now < cached.until) return cached;
-  const midnight = new Date(now).setHours(24, 0, 0, 0);
-  const until = Math.min(midnight, nextUnlockAt(index, now, ratingWindowMs(index)));
+  // Refresh ageing comparison weights daily and eligibility at the next cutoff.
+  const until = Math.min(now + 86400000, nextUnlockAt(index, now, ratingWindowMs(index)));
   const fresh: RankingCache = { until, fields: new Map() };
   rankings.set(index, fresh);
   return fresh;
 }
 
-// These settings change only the question or the badge, never the fitted model.
+// Ranking and question preferences can reuse the same fitted model.
 export function setRatePreference(
   index: Index,
   key: "ratingPower" | "rateBadgeThreshold",

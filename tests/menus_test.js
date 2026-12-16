@@ -1043,7 +1043,7 @@ Deno.test("Parameters saves a positive round length without changing other setti
   }
 });
 
-Deno.test("Rate pair selection defaults to p=2 and accepts fractional powers from 1", async () => {
+Deno.test("Rate defaults to p=2 and accepts fractional powers from 1", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
@@ -1079,7 +1079,7 @@ Deno.test("Rate pair selection defaults to p=2 and accepts fractional powers fro
   }
 });
 
-Deno.test("Home and Rate share uncertainty calculations and a threshold edit only recounts", async () => {
+Deno.test("Home and Rate use the selected power and threshold with the same cached fits", async () => {
   const previous = globalThis.document, worker = globalThis.Worker;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   const calls = [];
@@ -1090,7 +1090,10 @@ Deno.test("Home and Rate share uncertainty calculations and a threshold edit onl
       const scores = field === "Priority" ? [20, 20.5, 25] : [19];
       const summaries = scores.map((variance, i) => ({
         tournament: i ? "xado::Group" + i : "xado",
-        entries: [{ recurring: false, cov: [[variance]] }],
+        entries: (variance === 20 ? [12, 16] : [variance, 0]).map((v) => ({
+          recurring: false,
+          cov: [[v]],
+        })),
       }));
       queueMicrotask(() => this.onmessage({ data: { result: { summaries } } }));
     }
@@ -1115,12 +1118,27 @@ Deno.test("Home and Rate share uncertainty calculations and a threshold edit onl
     const show = () =>
       settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters");
     const amount = () => root.all.find((el) => el.name === "rateBadgeThreshold");
-    const save = async (value) => {
-      amount().value = value;
-      amount().oninput();
-      const form = root.all.find((el) => el.tag === "form" && el.all.includes(amount()));
+    const save = async (value, input = amount()) => {
+      input.value = value;
+      input.oninput();
+      const form = root.all.find((el) => el.tag === "form" && el.all.includes(input));
       await form.onsubmit({ preventDefault() {} });
     };
+    const firstScore = () =>
+      root.all.find((el) => el.className === "uncertainty-row").children[2].textContent;
+    assert.equal(firstScore(), "25.000000");
+    const changePower = async (power) => {
+      show();
+      await save(power, root.all.find((el) => el.name === "ratingPower"));
+      competitionsView(root, {})(index);
+      await update(index);
+    };
+    await changePower("1");
+    assert.equal(firstScore(), "28.000000");
+    assert.equal(badge.textContent, "3");
+    await changePower("2");
+    assert.equal(firstScore(), "25.000000");
+    assert.equal(badge.textContent, "2");
     show();
     assert.equal(amount().value, "20");
     for (const value of ["", "-1", "Infinity"]) {
@@ -1151,7 +1169,7 @@ Deno.test("Home and Rate share uncertainty calculations and a threshold edit onl
   }
 });
 
-Deno.test("Rate badge retries a failed field and refreshes the rankings on a new local day", async () => {
+Deno.test("Rate badge retries a failed fit and constant ratings stay unchanged across midnight", async () => {
   const worker = globalThis.Worker, clock = Date.now;
   const midnight = new Date(2026, 11, 16).getTime();
   let now = midnight - 1, attempts = 0;
@@ -1160,7 +1178,7 @@ Deno.test("Rate badge retries a failed field and refreshes the rankings on a new
     terminate() {}
     postMessage() {
       attempts++;
-      const entries = Array(2).fill({ recurring: false, cov: [[10 * 2 ** .7875]] });
+      const entries = Array(2).fill({ recurring: false, cov: [[14]] });
       const summaries = [{ tournament: "xado", entries }];
       const data = attempts === 1 ? { error: "Fit failed" } : { result: { summaries } };
       queueMicrotask(() => this.onmessage({ data }));
@@ -1176,8 +1194,8 @@ Deno.test("Rate badge retries a failed field and refreshes the rankings on a new
     assert.equal(badge.textContent, "0");
     now = midnight;
     await update(index);
-    assert.equal(badge.textContent, "1");
-    assert.equal(attempts, 3);
+    assert.equal(badge.textContent, "0");
+    assert.equal(attempts, 2);
   } finally {
     globalThis.Worker = worker;
     Date.now = clock;

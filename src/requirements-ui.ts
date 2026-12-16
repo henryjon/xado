@@ -196,11 +196,11 @@ const parameters = {
     description: "Rate pauses after this many answers. Draws count. Skipped pairs don’t.",
   },
   ratingPower: {
-    title: "Rate pair selection",
-    label: "Variance reduction power (p)",
+    title: "Rate uncertainty and pair selection",
+    label: "Power (p)",
     read: ratingPower,
     description:
-      "At 1, Rate maximises total variance reduction. Higher values favour larger improvements for individual cards. The default is 2. Tournament rankings stay the same.",
+      "At 1, Rate sums rating variances and seeks the largest total variance reduction. Higher values give more weight to individual cards with high uncertainty or large expected improvements. The default is 2.",
   },
   rateBadgeThreshold: {
     title: "Rate badge",

@@ -5,8 +5,8 @@ import {
   applyFit,
   problem,
   rankTournaments,
+  ratingPower,
   tournamentCache,
-  uncertaintyPower,
 } from "./competitions.ts";
 import { element, node } from "./ui.ts";
 
@@ -65,7 +65,7 @@ export async function tournamentRankings(
     }
   }
   if (Date.now() >= until) return tournamentRankings(index, progress);
-  const power = uncertaintyPower(new Date(now));
+  const power = ratingPower(index);
   return { rows: rankTournaments(totals, power, now), power, failures };
 }
 

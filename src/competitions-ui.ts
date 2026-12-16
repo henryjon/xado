@@ -287,11 +287,10 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     if (rows.length) {
       heading.append(button("Start highest", () => start(rows[0]), "action primary"));
     }
-    const formula = node("p", "Total current rating variance / n", "sub");
-    formula.append(
-      node("sup", power.toFixed(3)),
-      " · n counts eligible cards. A competing folder counts as one card.",
-    );
+    const formula = node("p", undefined, "sub");
+    if (power === 1) formula.append("Sum of current rating variances");
+    else formula.append("(Σ variance", node("sup", "p"), ")", node("sup", "1/p"));
+    formula.append(" · p = " + power + " · A competing folder counts once.");
     root.append(heading, formula);
     if (failures.length) {
       for (const failure of failures) root.append(node("p", failure, "notice"));
