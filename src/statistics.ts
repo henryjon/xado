@@ -346,7 +346,7 @@ export function statisticsView(root: HTMLElement, actions: Actions) {
 
   const charts = node("div");
   const daily = chartPanel("daily"), intraday = chartPanel("intraday", toolbar);
-  charts.append(daily.panel, intraday.panel);
+  charts.append(intraday.panel, daily.panel);
   let mode: CumulativeScale = "clock";
   let period: Period = "today";
   const history = touchHistory(actions);

@@ -218,8 +218,8 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
     root.all.find((el) => el.textContent === "2d").onclick();
     const plots = root.all.filter((el) => el.role === "slider");
     assert.equal(plots.length, 2);
-    const [daily, cumulative] = plots;
-    const [dayHeading, recentHeading] = root.all.filter((el) => el.className === "chart-heading");
+    const [cumulative, daily] = plots;
+    const [recentHeading, dayHeading] = root.all.filter((el) => el.className === "chart-heading");
     const headline = (heading) => heading.children[1].children.map((el) => el.textContent);
     assert.deepEqual(headline(dayHeading), ["0.25", "Today"]);
     assert.deepEqual(headline(recentHeading), ["2.25", "Total Score"]);
@@ -256,10 +256,7 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
     assert.deepEqual(headline(dayHeading), ["2", "13 Dec"]);
     assert.deepEqual(headline(recentHeading), ["2.25", "Total Score"]);
     render({ data: { touches: [touches[0]] } }, now);
-    assert.deepEqual(headline(root.all.find((el) => el.className === "chart-heading")), [
-      "0",
-      "Today",
-    ]);
+    assert.deepEqual(headline(dayHeading), ["0", "Today"]);
     assert.ok(root.all.some((el) => el.class === "chart-trend"));
     assert.ok(!root.all.some((el) => el.textContent === "No scored touches in this period."));
     render({ data: { touches: [{ at: now }] } }, now);
@@ -376,7 +373,7 @@ Deno.test("Cumulative Score links every step to its item on both x-axis scales",
     render(index, now);
     root.all.find((el) => el.textContent === "2d").onclick();
     const [clock, perTouch] = root.all.find((el) => el.className === "chart-controls").children;
-    const plot = () => root.all.filter((el) => el.role === "slider")[1];
+    const plot = () => root.all.find((el) => el.role === "slider");
     const cursor = () => plot().all.find((el) => el.class === "chart-cursor").x1;
     const graph = () => plot().all.find((el) => el.tag === "svg");
     const readout = () => root.all.find((el) => el.className === "chart-readout");
@@ -452,7 +449,7 @@ Deno.test("Cumulative Score links every step to its item on both x-axis scales",
   }
 });
 
-Deno.test("Statistics keeps the full Touches log collapsed below the intraday plot until opened", () => {
+Deno.test("Statistics shows Cumulative Score, Daily Score and then the collapsed Touches log", () => {
   const previous = globalThis.document;
   globalThis.document = {
     createElement: (tag) => new Element(tag),
@@ -477,7 +474,13 @@ Deno.test("Statistics keeps the full Touches log collapsed below the intraday pl
     const index = indexLibrary(data);
     render(index, now);
     const history = root.children.at(-1);
-    assert.ok(root.children.at(-2).children.at(-1).className.endsWith("intraday"));
+    assert.deepEqual(
+      root.children.at(-2).all.filter((el) => el.tag === "h2").map((el) => el.textContent),
+      [
+        "Cumulative Score",
+        "Daily Score",
+      ],
+    );
     assert.equal(history.tag, "details");
     assert.equal(history.children[0].textContent, "Touches · 82");
     const rows = () => history.all.filter((e) => e.className === "event");
