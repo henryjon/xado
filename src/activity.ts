@@ -154,6 +154,7 @@ function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
     line.append(time);
     const title = eventTitle(index, event);
     summary.append(line, node("span", title.replace(/<br\s*\/?>/gi, " "), "event-title"));
+    if (event.note) summary.append(node("span", event.note, "touch-note"));
   } else {
     line.append(node("span", event.field, "event-label"));
     if (event.archived) line.append(node("span", "Archived", "archived"));
@@ -208,7 +209,9 @@ export function selectEvents(
     String(n.nid).includes(query) ||
     !!index.sources.get(n.nid)?.title.toLocaleLowerCase().includes(query);
   const events: Event[] = page.touches
-    ? (page.nid === undefined ? index.data.touches : itemTouches(index, page.nid)).filter(matches)
+    ? (page.nid === undefined ? index.data.touches : itemTouches(index, page.nid)).filter((t) =>
+      matches(t) || t.note?.toLocaleLowerCase().includes(query)
+    )
     : index.data.comparisons.filter((c) =>
       involves(c, page.nid) && (!field || field === c.field) &&
       (!scope || c.archived === (scope === "archived")) && (matches(c.first) || matches(c.second))
@@ -279,9 +282,9 @@ function renderRows(
 export function touchHistory(actions: Actions) {
   const panel = node("details", undefined, "paper touch-history");
   const summary = node("summary", "Touches");
-  const search = input("", "Search titles or note IDs");
+  const search = input("", "Search titles, notes or IDs");
   search.type = "search";
-  search.setAttribute("aria-label", "Search touches by title or note ID");
+  search.setAttribute("aria-label", "Search touches by title, touch note or note ID");
   const box = node("label", undefined, "search");
   box.append(search);
   const rows = node("div");

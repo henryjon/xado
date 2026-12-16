@@ -279,7 +279,13 @@ function removeItems(
     }),
   });
 }
-export function touch(index: Index, nid: number, at?: number, contractScore?: number) {
+export function touch(
+  index: Index,
+  nid: number,
+  at?: number,
+  contractScore?: number,
+  touchNote?: string,
+) {
   const now = Date.now();
   at ??= now;
   const note = index.notes.get(nid);
@@ -291,6 +297,8 @@ export function touch(index: Index, nid: number, at?: number, contractScore?: nu
   // Score the current library before the touch changes any recurring Priority.
   const score = contractScore ?? cardScore(index, note, now);
   const event: Touch = { id, nid, at, title: note.title, source: "Xado", score };
+  const text = touchNote?.trim();
+  if (text) event.note = text;
   const changed = {
     ...note,
     live: contractScore === undefined ? false : note.live,

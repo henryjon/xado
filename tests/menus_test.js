@@ -1755,6 +1755,49 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
   }
 });
 
+Deno.test("Touch with note chooses the right Contract item and keeps its draw Score", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    for (const [k, letter] of ["A", "B"].entries()) {
+      const data = fixture();
+      data.notes[1].title = "Second";
+      const index = indexLibrary(data);
+      let saved;
+      const root = new Element("section");
+      const find = (text) => root.all.find((el) => el.textContent === text);
+      contractView(root, { save: (_, apply) => saved = apply() })(index);
+      await find("Strong priority").onclick();
+      const box = root.all.find((el) => el.className === "choices").children[k];
+      const score = box.all.find((el) => el.className === "card-score");
+      const title = box.all.find((el) => el.tag === "h2").textContent;
+      const action = box.all.find((el) => el.textContent === "Touch with note");
+      assert.equal(action["aria-label"], "Touch with note · " + letter + " · " + title);
+      await action.onclick();
+      assert.equal(saved, undefined);
+      assert.ok(dialog.open && dialog.all.some((el) => el.textContent === "Choose " + letter));
+      const text = "Progress on " + letter;
+      dialog.all.find((el) => el.tag === "textarea").value = text;
+      await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+      assert.ok(!dialog.open && find("Touch saved") && find("Go to item"));
+      assert.equal(saved.touches.size, index.touches.size + 1);
+      const event = saved.data.touches.at(-1);
+      assert.equal(event.note, text);
+      assert.equal(event.title, title);
+      assert.equal(event.score, Number(score.title));
+      await find("New contract").onclick();
+      assert.ok(find("Choose A") && find("Choose B"));
+    }
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("comparison lists show both question ages before expansion and confirm deletion by ID", async () => {
   const previous = globalThis.document, confirm = globalThis.confirm;
   const elements = new Map();
@@ -1837,10 +1880,12 @@ Deno.test("Touch history shows Scores above and below one and leaves unscored ev
   };
   try {
     const data = fixture();
+    const text = "Read <b>chapter one</b>\nCheck the diagram\nFinish tomorrow";
     data.touches.push({
       id: "1/90000000",
       nid: 1,
       title: "Now",
+      note: text,
       at: 90000000,
       source: "Xado",
       score: 2.5,
@@ -1856,6 +1901,10 @@ Deno.test("Touch history shows Scores above and below one and leaves unscored ev
     for (const page of ["#touches", "#touches/1"]) {
       renderActivity(indexLibrary(data), page, "", true);
       const [recent, earlier, old] = elements.get("rows").children;
+      const preview = recent.children[0].all.find((el) => el.className === "touch-note");
+      assert.equal(preview.textContent, text);
+      assert.ok(!earlier.all.some((el) => el.className === "touch-note"));
+      assert.ok(!old.all.some((el) => el.className === "touch-note"));
       assert.ok(recent.all.some((el) => el.textContent === "Score 2.5"));
       assert.ok(earlier.all.some((el) => el.textContent === "Score 0.25"));
       assert.ok(!old.all.some((el) => el.className === "card-score"));
@@ -1864,6 +1913,10 @@ Deno.test("Touch history shows Scores above and below one and leaves unscored ev
       assert.ok(!recent.all.some((el) => el.textContent === "Delete comparison"));
       assert.ok(recent.all.some((el) => el.textContent === "Score at touch"));
       assert.ok(recent.all.some((el) => el.tag === "dd" && el.children[0] === "2.5"));
+      assert.equal(preview.textContent, text);
+      renderActivity(indexLibrary(data), page, "tomorrow", true);
+      assert.equal(elements.get("rows").children.length, 1);
+      assert.ok(elements.get("rows").all.some((el) => el.textContent === text));
     }
   } finally {
     globalThis.document = previous;
@@ -1995,6 +2048,7 @@ Deno.test("card view buttons share a separate row and open the current card’s 
     assert.deepEqual(main.children.map((b) => b.textContent), [
       "Edit card",
       "Touch now",
+      "Touch with note",
       "Backdate",
       "Lockout",
       "Rate",
@@ -2432,6 +2486,62 @@ Deno.test("card page and editor confirm deletion, warn about presets and keep hi
   }
 });
 
+Deno.test("Touch with note saves once, keeps card Notes separate and supports cancellation", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.notes[0].live = true;
+    data.notes[0].fields.Notes = "Permanent card notes";
+    let index = indexLibrary(data);
+    const open = async (label) => {
+      const actions = cardActions(
+        index,
+        { save: (_, apply) => index = apply() },
+        index.notes.get(1),
+      );
+      await actions.children.find((el) => el.textContent === label).onclick();
+      return dialog.all.find((el) => el.tag === "textarea");
+    };
+    const submit = () =>
+      dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const cancelled = await open("Touch with note");
+    assert.ok(dialog.open);
+    cancelled.value = "Discard this";
+    await dialog.all.find((el) => el.textContent === "Cancel").onclick();
+    assert.ok(!dialog.open && index.notes.get(1).live);
+    assert.equal(index.data.touches.length, 1);
+
+    const text = await open("Touch with note");
+    assert.equal(text.value, "");
+    text.value = "  First line\nSecond line  ";
+    await submit();
+    assert.ok(!dialog.open);
+    assert.equal(index.data.touches.length, 2);
+    const event = index.data.touches.at(-1);
+    assert.equal(event.note, "First line\nSecond line");
+    assert.equal(event.score, 1);
+    assert.equal(index.notes.get(1).live, false);
+    assert.equal(index.notes.get(1).fields.Notes, "Permanent card notes");
+    assert.equal(index.notes.get(1).touches[0], event.at);
+
+    const past = await open("Backdate");
+    past.value = "Earlier visit";
+    dialog.all.find((el) => el.tag === "input").value = "2h";
+    await submit();
+    const backdated = index.data.touches.at(-1);
+    assert.equal(backdated.note, "Earlier visit");
+    assert.ok(backdated.at < event.at);
+    assert.equal(index.touches.get(event.id).note, event.note);
+    assert.equal(index.data.touches.length, 3);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("card details separate a past touch from locking the card or its folder", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
@@ -2453,6 +2563,7 @@ Deno.test("card details separate a past touch from locking the card or its folde
     const at = index.notes.get(1).touches[0];
     assert.ok(at >= start - 1800000 && at <= Date.now() - 1800000);
     assert.equal(index.touches.get("1/" + at).score, 1);
+    assert.ok(!("note" in index.touches.get("1/" + at)));
     assert.equal(index.data.info.lockouts, undefined);
     const touches = index.data.touches;
     for (const [kind, id] of [["note", 1], ["folder", 2]]) {
@@ -2513,8 +2624,10 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
     const expected = boxes()[0].all.find((el) => el.className === "card-score").title;
     await click(boxes()[0], "Backdate");
     assert.ok(!dialog.all.some((el) => el.tag === "select"));
+    dialog.all.find((el) => el.tag === "textarea").value = "Backdated in Contract";
     await submit();
     assert.equal(index.data.touches.at(-1).title, a);
+    assert.equal(index.data.touches.at(-1).note, "Backdated in Contract");
     assert.equal(index.data.touches.at(-1).score, Number(expected));
     assert.equal(index.data.info.lockouts, undefined);
     assert.deepEqual(titles(), [a, b]);

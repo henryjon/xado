@@ -20,7 +20,9 @@ Use **Backdate** to record a past touch. Enter how long ago it happened, for exa
 
 Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
-**Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Backdate** on the card page uses that same calculation at the time of recording, with the earlier timestamp you requested. Future Priority changes leave recorded Scores intact.
+**Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Touch with note** does the same when you tap **Record touch** in the popup. **Backdate** also has an optional touch note field and uses the same Score calculation at the time of recording, with the earlier timestamp you requested. Future Priority changes leave recorded Scores intact.
+
+Each touch keeps its own note, separate from the card’s **Notes** field. **View touches** and **Statistics → Touches** show the first two lines. Tap the row to read the full note, or search for a word anywhere in it.
 
 Recurring cards show **Avg gap** and **Gap** below **Last touch**. **Avg gap** is the weighted mean of completed intervals between that card’s touches. Each interval has half the weight of the one six intervals more recent. **Gap** is the time since the last touch minus **Avg gap**. For example, a card usually touched every 3 days that was last touched 5 days ago has a gap of **+2 days**. A negative gap means less time has passed than usual. Both values use the same history as **View touches**, including backdated and unscored touches.
 
@@ -81,7 +83,7 @@ Both draws compute card probabilities recursively. In both expectations, each ca
 
 - The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** after excluding Live cards and applying card and folder lockouts. Requirements and other limits are ignored. When you touch a Live card manually, xado scores it against this baseline before turning Live off. With fewer than two cards in the baseline, the Score is 1.
 - The actual distribution uses the chosen preset, requirements and limits. Choosing A removes B’s probability and scales all remaining probabilities proportionally. Choosing B removes A in the same way. Siblings of the removed card remain eligible. The calculation keeps the original filtered draw’s β fixed. With a single choice there is nothing to remove.
-- **Choose A**, **Choose B** and **Backdate** in Contract record the current draw’s Score at full precision. They leave the Live switch unchanged.
+- **Choose A**, **Choose B** and **Backdate** in Contract record the current draw’s Score at full precision. They leave the Live switch unchanged. To choose a card and add a note, tap **Touch with note** on that card and confirm with **Choose A** or **Choose B**. Cancelling leaves the draw open and records nothing.
 
 - **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.

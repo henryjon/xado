@@ -340,6 +340,29 @@ function lockoutTiming(index: Index, actions: Actions, current?: number) {
   return { fields: [control, editor], save };
 }
 
+export function touchWithNoteButton(
+  note: Note,
+  record: (text: string) => unknown,
+  choice?: string,
+) {
+  const action = button("Touch with note", () => {
+    const text = area("");
+    text.autofocus = true;
+    modal(
+      "Touch with note",
+      [
+        node("p", note.title || "Untitled"),
+        label("Touch note", text),
+      ],
+      () => record(text.value),
+      choice ? "Choose " + choice : "Record touch",
+    );
+  }, "action touch-with-note");
+  action.setAttribute("aria-haspopup", "dialog");
+  if (choice) action.setAttribute("aria-label", "Touch with note · " + choice + " · " + note.title);
+  return action;
+}
+
 export function timingButtons(
   index: Index,
   actions: Actions,
@@ -349,9 +372,14 @@ export function timingButtons(
 ) {
   const backdate = button("Backdate", () => {
     const { when, fields } = durationInput("How long ago?");
-    modal("Backdate a touch", [node("p", note.title), ...fields], () => {
+    const text = area("", 3);
+    modal("Backdate a touch", [
+      node("p", note.title),
+      ...fields,
+      label("Touch note (optional)", text),
+    ], () => {
       const ms = duration(when.value);
-      return actions.save(index, () => touch(index, note.id, Date.now() - ms, score));
+      return actions.save(index, () => touch(index, note.id, Date.now() - ms, score, text.value));
     }, "Record touch");
   });
   const lockout = button("Lockout", () => {
@@ -452,9 +480,12 @@ export function cardViews(index: Index, actions: Actions, note: Note) {
 
 export function cardActions(index: Index, actions: Actions, note: Note) {
   const folder = home(index, note);
+  const record = (text?: string) =>
+    actions.save(index, () => touch(index, note.id, undefined, undefined, text));
   return bar(
     button("Edit card", () => edit(index, actions, folder, note), "action primary"),
-    button("Touch now", () => actions.save(index, () => touch(index, note.id))),
+    button("Touch now", () => record()),
+    touchWithNoteButton(note, record),
     ...timingButtons(index, actions, note, folder),
     button("Rate", () => actions.go("#competitions/" + note.id)),
     deleteCardButton(index, actions, note),

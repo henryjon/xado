@@ -709,7 +709,9 @@ function navigate() {
       : currentFolder
       ? "Name"
       : "Title";
-    search.placeholder = activity
+    search.placeholder = activity?.touches
+      ? "Search titles, notes or IDs"
+      : activity
       ? "Search titles or note IDs"
       : currentFolder?.parent
       ? "Search this folder"

@@ -517,6 +517,19 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .event-label { color: var(--action-text); }
 .archived { color: var(--archive); background: var(--archive-bg); padding: .1rem .4rem; border-radius: .38rem; }
 .event-title, .higher { font-weight: 600; }
+.touch-note {
+  font-size: .94rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.event:not([open]) .touch-note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--muted);
+}
 .contestant { display: grid; gap: .15rem .55rem; grid-template-columns: 3.65rem minmax(0,1fr) auto; }
 .contestant > span { overflow-wrap: anywhere; }
 .contestant small { color: var(--muted); font-size: .8rem; padding-top: .12rem; }
@@ -729,6 +742,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .choices .tools { margin-bottom: 0; }
 @media (max-width: 56rem) {
   .choices .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .choices .touch-with-note { grid-column: 1 / -1; }
 }
 .body-text { white-space: pre-wrap; max-height: 14rem; overflow: auto; }
 .age { color: var(--purple); font-size: .93rem; margin-bottom: .4rem; }
@@ -779,7 +793,9 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .choices { grid-template-columns: minmax(0,1fr); gap: .7rem; }
   .panel { padding: 1rem; }
   .action { padding-inline: .8rem; }
-  #card-actions .tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+  #card-actions .tools { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: stretch; }
+  #card-actions .tools:not(.card-views) > .action { grid-column: span 3; }
+  #card-actions .tools:not(.card-views) > .action:nth-child(-n+3) { grid-column: span 4; }
   #card-actions .card-views { grid-template-columns: 1fr 1fr; }
   #card-actions .action { min-width: 0; padding-inline: .25rem; font-size: .9rem; overflow-wrap: anywhere; }
   #card-actions .danger { margin-left: 0; }

@@ -5,7 +5,7 @@ import { defaultPresets, distribution, offer, prepare, presetScores } from "./co
 import type { Distribution, Item, Selection, Session } from "./contract.ts";
 import { atHome } from "./rules.ts";
 import type { Context, Rule } from "./rules.ts";
-import { edit, timingButtons } from "./edit-ui.ts";
+import { edit, timingButtons, touchWithNoteButton } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel, itemNotes } from "./tree.ts";
@@ -368,7 +368,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         const body = itemNotes(note);
         if (body) box.append(node("p", body, "body-text"));
         box.append(node("p", needs.join(" · ") || "No discrete requirements", "sub"));
-        const choose = async (action: "touch" | "live") => {
+        const choose = async (action: "touch" | "live", text?: string) => {
           if (choosing) return;
           choosing = true;
           try {
@@ -380,7 +380,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
               index,
               () =>
                 action === "touch"
-                  ? touch(index, note.id, undefined, score)
+                  ? touch(index, note.id, undefined, score, text)
                   : setLive(index, note.id, true),
             );
             completed = {
@@ -402,6 +402,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
           bar(
             button("Choose " + letter, () => choose("touch"), "action primary"),
             liveButton,
+            touchWithNoteButton(note, (text) => choose("touch", text), letter),
           ),
           bar(
             button("Excuses", () => excuses([item], filters, refresh)),

@@ -699,7 +699,8 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
   const draw = offer(prepare(next), preset, filters(), [1, 2]);
   const savedScore = draw.scores[0];
   assert.ok(savedScore > 1);
-  next = touch(next, 1, at, savedScore);
+  const touchNote = "Completed first round\nNext step → review";
+  next = touch(next, 1, at, savedScore, touchNote);
   next = lock(next, { kind: "note", id: 2, until: Date.now() + 60000 });
   next = deleteCard(next, 1);
   assert.equal(next.notes.has(1), false);
@@ -725,6 +726,7 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
     const phone = await syncOnce(null, { ...start, pending: false }, undefined, host.fetch);
     assert.deepEqual(phone.library.data, reopened.data);
     assert.equal(phone.library.touches.get("1/" + at).score, savedScore);
+    assert.equal(phone.library.touches.get("1/" + at).note, touchNote);
     assert.equal(baselineEntropy(phone.library), .75);
     assert.equal(comparisonHalfLifeDays(phone.library), 37.5);
   } finally {

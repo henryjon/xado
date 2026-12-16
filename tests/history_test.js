@@ -143,6 +143,8 @@ Deno.test("restore rejects standalone card and history files, invalid events and
       (f) => f.touches[0].score = 0,
       (f) => f.touches[0].score = "0.5",
       (f) => f.touches[0].score = null,
+      (f) => f.touches[0].note = 42,
+      (f) => f.touches[0].note = null,
       (f) => f.info.scoreEntropy = -1,
       (f) => f.info.scoreEntropy = "4",
       (f) => f.info.rateBadgeThreshold = -1,
