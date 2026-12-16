@@ -427,9 +427,9 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       const { total, change } = variance;
       const metric = node("div", undefined, "rate-variance");
       metric.setAttribute("role", "status");
-      metric.append(node("span", "Total variance", "sub"), node("strong", total.toFixed(6)));
+      metric.append(node("span", "Total variance", "sub"), node("strong", total.toFixed(1)));
       if (change !== undefined) {
-        const delta = (change > 0 ? "+" : "") + change.toFixed(6);
+        const delta = (change > 0 ? "+" : "") + change.toFixed(1);
         metric.append(node("span", "(" + delta + ")", "sub"));
       }
       heading.append(metric);

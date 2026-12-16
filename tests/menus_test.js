@@ -1450,18 +1450,19 @@ Deno.test("Rate shows the tournament total and change after each saved answer, i
     const { root, find, saved, initialTotal } = await startRate(data);
     const metric = () => root.all.find((el) => el.className === "rate-variance");
     const total = () => metric().children[1].textContent;
-    assert.equal(total(), initialTotal);
+    let before = Number(initialTotal);
+    assert.equal(total(), before.toFixed(1));
     await find("Skip").onclick();
-    assert.equal(total(), initialTotal);
+    assert.equal(total(), before.toFixed(1));
     assert.equal(metric().children.length, 2);
     for (const key of ["A", "Space"]) {
-      const before = Number(total());
       await root.all.find((el) => el["aria-keyshortcuts"] === key).onclick();
       const { rows } = await tournamentRankings(saved.at(-1));
-      assert.equal(total(), rows[0].score.toFixed(6));
-      const delta = Number(metric().children[2].textContent.slice(1, -1));
-      assert.ok(Math.abs(before + delta - rows[0].score) < .0000011);
-      assert.notEqual(delta, 0);
+      assert.equal(total(), rows[0].score.toFixed(1));
+      const change = rows[0].score - before;
+      const sign = change > 0 ? "+" : "";
+      assert.equal(metric().children[2].textContent, "(" + sign + change.toFixed(1) + ")");
+      before = rows[0].score;
     }
     assert.ok(find("Round complete."));
     await find("Continue").onclick();
@@ -1631,7 +1632,7 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
       const { rows } = await tournamentRankings(index);
       const child = rows.find((row) => row.tournament === "xado::Child");
       const metric = root.all.find((el) => el.className === "rate-variance");
-      assert.equal(metric.children[1].textContent, child.score.toFixed(6));
+      assert.equal(metric.children[1].textContent, child.score.toFixed(1));
     }
     assert.ok(find("Round complete."));
     index = indexLibrary(structuredClone(index.data));
