@@ -20,7 +20,7 @@ Use **Backdate** to record a past touch. Enter how long ago it happened, for exa
 
 Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
-**Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Touch with note** does the same when you tap **Record touch** in the popup. **Backdate** also has an optional touch note field and uses the same Score calculation at the time of recording, with the earlier timestamp you requested. Future Priority changes leave recorded Scores intact.
+Only real-time touches earn points, whether **Live** is on or off. **Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Touch with note** does the same when you tap **Record touch** in the popup. **Backdate** saves the earlier time and optional note with the Score left blank. Future Priority changes leave recorded Scores intact.
 
 Each touch keeps its own note, separate from the card’s **Notes** field. **View touches** and **Statistics → Touches** show the first two lines. Tap the row to read the full note, or search for a word anywhere in it.
 
@@ -47,7 +47,7 @@ Open **Statistics** from Home. Hover, tap or drag on a chart to inspect a value.
 - **Cumulative Score** shows the running total for the last 48 hours, including across midnight. The readout shows the selected total and the item that last increased it. **Clock** spaces touches by elapsed time. **Per touch** spaces scored touches equally and labels the axis with local times and dates. You can inspect individual touches even when they share a timestamp.
 - **Touches** starts collapsed below **Cumulative Score**. Tap it to see the full history, including unscored touches and touches on deleted cards. Tap a row for the note ID, source, exact time and full-precision **Score at touch** when available.
 
-Both graphs use saved touch times and Scores, including backdated touches and history from deleted cards. Earlier touches without a Score are skipped. The charts work offline.
+Both graphs count every saved Score, including past scores on deleted cards. Backdating a touch leaves both graphs unchanged. The charts work offline.
 
 Both **Touches** and **Comparisons** start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 
@@ -83,13 +83,13 @@ Both draws compute card probabilities recursively. In both expectations, each ca
 
 - The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** after excluding Live cards and applying card and folder lockouts. Requirements and other limits are ignored. When you touch a Live card manually, xado scores it against this baseline before turning Live off. With fewer than two cards in the baseline, the Score is 1.
 - The actual distribution uses the chosen preset, requirements and limits. Choosing A removes B’s probability and scales all remaining probabilities proportionally. Choosing B removes A in the same way. Siblings of the removed card remain eligible. The calculation keeps the original filtered draw’s β fixed. With a single choice there is nothing to remove.
-- **Choose A**, **Choose B** and **Backdate** in Contract record the current draw’s Score at full precision. They leave the Live switch unchanged. To choose a card and add a note, tap **Touch with note** on that card and confirm with **Choose A** or **Choose B**. Cancelling leaves the draw open and records nothing.
+- **Choose A** and **Choose B** record the current draw’s Score at full precision. They leave the Live switch unchanged. To choose a card and add a note, tap **Touch with note** on that card and confirm with **Choose A** or **Choose B**. Cancelling leaves the draw open and records nothing.
 
 - **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
 - **Set live** turns Live on without recording a touch or saving the draw’s Score. Choosing a card or setting it live also tries to copy its URL. Tap **Go to item** to open the card’s details.
 - After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The draw takes the latest touch into account. After **Set live**, **New contract** returns to the preset list.
-- **Backdate** records a past touch for that card. **Lockout** temporarily excludes the card or a parent folder from Contract. Choose **Date & time** for a specific local expiry or **Duration** for a period such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
+- **Backdate** records a past touch and an optional note without awarding points. **Lockout** temporarily excludes the card or a parent folder from Contract. Choose **Date & time** for a specific local expiry or **Duration** for a period such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.
 - The preset stays fixed for the session. If you lock out one card, xado keeps the other and immediately looks for a replacement. To start fresh, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
 - **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Any recorded Score appears beside the touch time. Open **Data → Tournament tables** for sampling probabilities across presets.

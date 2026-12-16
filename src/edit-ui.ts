@@ -368,18 +368,21 @@ export function timingButtons(
   actions: Actions,
   note: Note,
   folder: Folder,
-  score?: number,
 ) {
   const backdate = button("Backdate", () => {
     const { when, fields } = durationInput("How long ago?");
     const text = area("", 3);
     modal("Backdate a touch", [
       node("p", note.title),
+      node("p", "Backdated touches earn no points.", "sub"),
       ...fields,
       label("Touch note (optional)", text),
     ], () => {
       const ms = duration(when.value);
-      return actions.save(index, () => touch(index, note.id, Date.now() - ms, score, text.value));
+      return actions.save(
+        index,
+        () => touch(index, note.id, Date.now() - ms, undefined, text.value),
+      );
     }, "Record touch");
   });
   const lockout = button("Lockout", () => {

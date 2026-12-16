@@ -40,6 +40,7 @@ import { fit } from "../dist/actions.js";
 import { fitModel } from "../dist/model.js";
 import { runFit } from "../dist/fitting.js";
 import { estimate } from "../dist/tables.js";
+import { scoreHistory } from "../dist/statistics.js";
 import { syncOnce } from "../dist/sync.js";
 import { server } from "./server.js";
 import { fixture } from "./fixture.js";
@@ -192,12 +193,25 @@ Deno.test("manual touches score a Live card against the other cards before clear
   assert.ok(!("score" in touched.notes.get(1)));
   const after = cardScore(touched, touched.notes.get(1));
   assert.ok(after < 1);
-  const older = touch(touched, 1, Date.now() - 86400000);
-  close(older.data.touches.at(-1).score, after, .00001);
-  assert.equal(older.data.touches.at(-2).score, before);
   const contract = touch(index, 1, undefined, 1.2);
   assert.equal(contract.data.touches.at(-1).score, 1.2);
   assert.equal(contract.notes.get(1).live, true);
+});
+
+Deno.test("backdating updates history without changing daily or cumulative scores", () => {
+  const index = touch(configured(), 1);
+  const now = Date.now();
+  const before = scoreHistory(index.data.touches, now);
+  assert.ok(before.recent.at(-1).score > 0);
+  for (const drawScore of [undefined, 1.2]) {
+    const at = now - 86400000;
+    const updated = touch(index, 1, at, drawScore, "Yesterday");
+    const entry = updated.touches.get("1/" + at);
+    assert.equal(entry.note, "Yesterday");
+    assert.ok(!("score" in entry));
+    assert.ok(updated.notes.get(1).touches.includes(at));
+    assert.deepEqual(scoreHistory(updated.data.touches, now), before);
+  }
 });
 
 Deno.test("matching respects folder boundaries and availability keeps explicit vetoes", () => {
@@ -695,12 +709,14 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
   );
   const result = runFit({ field, input: problem(index, field, event), ask: false, exclude: [] });
   let next = applyFit(index, result, event);
-  const at = Date.now() - 3600000;
   const draw = offer(prepare(next), preset, filters(), [1, 2]);
   const savedScore = draw.scores[0];
   assert.ok(savedScore > 1);
   const touchNote = "Completed first round\nNext step → review";
-  next = touch(next, 1, at, savedScore, touchNote);
+  next = touch(next, 1, undefined, savedScore, touchNote);
+  const at = next.data.touches.at(-1).at;
+  const earlier = at - 3600000;
+  next = touch(next, 1, earlier, undefined, "Earlier visit");
   next = lock(next, { kind: "note", id: 2, until: Date.now() + 60000 });
   next = deleteCard(next, 1);
   assert.equal(next.notes.has(1), false);
@@ -727,6 +743,9 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
     assert.deepEqual(phone.library.data, reopened.data);
     assert.equal(phone.library.touches.get("1/" + at).score, savedScore);
     assert.equal(phone.library.touches.get("1/" + at).note, touchNote);
+    const backdated = phone.library.touches.get("1/" + earlier);
+    assert.equal(backdated.note, "Earlier visit");
+    assert.ok(!("score" in backdated));
     assert.equal(baselineEntropy(phone.library), .75);
     assert.equal(comparisonHalfLifeDays(phone.library), 37.5);
   } finally {

@@ -407,7 +407,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
           bar(
             button("Excuses", () => excuses([item], filters, refresh)),
             button("Edit", () => edit(index, actions, folder, note)),
-            ...timingButtons(index, actions, note, folder, score),
+            ...timingButtons(index, actions, note, folder),
           ),
           details(
             "Parameter values",

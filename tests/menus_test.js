@@ -2534,6 +2534,7 @@ Deno.test("Touch with note saves once, keeps card Notes separate and supports ca
     await submit();
     const backdated = index.data.touches.at(-1);
     assert.equal(backdated.note, "Earlier visit");
+    assert.ok(!("score" in backdated));
     assert.ok(backdated.at < event.at);
     assert.equal(index.touches.get(event.id).note, event.note);
     assert.equal(index.data.touches.length, 3);
@@ -2562,7 +2563,7 @@ Deno.test("card details separate a past touch from locking the card or its folde
     await submit();
     const at = index.notes.get(1).touches[0];
     assert.ok(at >= start - 1800000 && at <= Date.now() - 1800000);
-    assert.equal(index.touches.get("1/" + at).score, 1);
+    assert.ok(!("score" in index.touches.get("1/" + at)));
     assert.ok(!("note" in index.touches.get("1/" + at)));
     assert.equal(index.data.info.lockouts, undefined);
     const touches = index.data.touches;
@@ -2621,14 +2622,14 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
         assert.ok(box.all.some((el) => el.tag === "button" && el.textContent === label));
       }
     }
-    const expected = boxes()[0].all.find((el) => el.className === "card-score").title;
     await click(boxes()[0], "Backdate");
+    assert.ok(dialog.all.some((el) => el.textContent === "Backdated touches earn no points."));
     assert.ok(!dialog.all.some((el) => el.tag === "select"));
     dialog.all.find((el) => el.tag === "textarea").value = "Backdated in Contract";
     await submit();
     assert.equal(index.data.touches.at(-1).title, a);
     assert.equal(index.data.touches.at(-1).note, "Backdated in Contract");
-    assert.equal(index.data.touches.at(-1).score, Number(expected));
+    assert.ok(!("score" in index.data.touches.at(-1)));
     assert.equal(index.data.info.lockouts, undefined);
     assert.deepEqual(titles(), [a, b]);
     const beforeLock = index.data.touches;

@@ -282,21 +282,23 @@ function removeItems(
 export function touch(
   index: Index,
   nid: number,
-  at?: number,
+  backdatedAt?: number,
   contractScore?: number,
   touchNote?: string,
 ) {
   const now = Date.now();
-  at ??= now;
+  const at = backdatedAt ?? now;
   const note = index.notes.get(nid);
   if (!note || !Number.isSafeInteger(at) || at <= 0 || at > now) {
     throw new Error("Choose a valid touch time.");
   }
   const id = nid + "/" + at;
   if (index.touches.has(id)) throw new Error("This touch has already been recorded.");
-  // Score the current library before the touch changes any recurring Priority.
-  const score = contractScore ?? cardScore(index, note, now);
-  const event: Touch = { id, nid, at, title: note.title, source: "Xado", score };
+  const event: Touch = { id, nid, at, title: note.title, source: "Xado" };
+  if (backdatedAt === undefined) {
+    // Score the current library before the touch changes any recurring Priority.
+    event.score = contractScore ?? cardScore(index, note, now);
+  }
   const text = touchNote?.trim();
   if (text) event.note = text;
   const changed = {
