@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { cardGaps, folderGaps, gapAt, gapLabel, rankedGaps } from "../dist/gaps.js";
+import {
+  cardGaps,
+  folderGaps,
+  gapAt,
+  gapLabel,
+  rankedGaps,
+  refreshGapRanking,
+  zScoreAt,
+  zScoreLabel,
+} from "../dist/gaps.js";
 import { indexLibrary, readBackup, updateParameters } from "../dist/storage.js";
 import { changeTouch, editCard, touch } from "../dist/editor.js";
 import { relocateFolder } from "../dist/folders.js";
@@ -32,6 +41,40 @@ Deno.test("Avg gap halves the weight every six completed intervals, including sh
   assert.ok(Math.abs(recent / older - 2) < 1e-12);
 });
 
+Deno.test("the standard deviation uses the same six-gap weights as the mean", () => {
+  const intervals = [2, 1, 5, 6, 3, 5, 12, 4];
+  const index = libraryWithIntervals(intervals);
+  const stats = cardGaps(index, index.notes.get(1));
+  const weights = intervals.map((_, i) => 2 ** (-i / 6));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  const mean = intervals.reduce((sum, x, i) => sum + weights[i] * x, 0) / total;
+  const variance = intervals.reduce((sum, x, i) => sum + weights[i] * (x - mean) ** 2, 0) / total;
+  assert.ok(Math.abs(stats.stdGap / day - Math.sqrt(variance)) < 1e-12);
+  assert.ok(Math.abs(zScoreAt(stats, now) - (3 - mean) / Math.sqrt(variance)) < 1e-12);
+
+  const close = libraryWithIntervals([30, 30]);
+  close.notes.get(1).touches[2] -= 1;
+  const sd = cardGaps(close, close.notes.get(1)).stdGap;
+  assert.ok(sd > .49 && sd < .5);
+});
+
+Deno.test("z-scores are signed standard deviations from the average completed interval", () => {
+  const stats = { last: now - 12 * day, avgGap: 10 * day, stdGap: day };
+  assert.equal(zScoreAt(stats, now), 2);
+  assert.equal(zScoreAt(stats, now - 2 * day), 0);
+  assert.equal(zScoreAt(stats, now - 4 * day), -2);
+  assert.equal(zScoreLabel(2), "+2.00");
+  assert.equal(zScoreLabel(-1.238), "−1.24");
+  assert.equal(zScoreLabel(-.0001), "0.00");
+  for (const intervals of [[], [10], [10, 10], [2, 2, 2, 2]]) {
+    const index = libraryWithIntervals(intervals);
+    const gaps = cardGaps(index, index.notes.get(1));
+    assert.equal(gaps.stdGap, intervals.length < 2 ? undefined : 0);
+    assert.equal(zScoreAt(gaps, now), undefined);
+    assert.equal(zScoreLabel(zScoreAt(gaps, now)), "—");
+  }
+});
+
 Deno.test("Gap uses the card's combined history once, including backdates and unscored touches", () => {
   const data = fixture();
   const card = data.notes[0];
@@ -55,7 +98,7 @@ Deno.test("Gap uses the card's combined history once, including backdates and un
   assert.deepEqual(cardGaps(index, card), gaps);
 });
 
-Deno.test("Gaps ranks only recurring cards by signed difference and keeps missing values last", () => {
+Deno.test("Gaps ranks recurring cards by signed z-score and keeps missing values last", () => {
   const data = fixture();
   data.touches = [];
   data.folders[1].parameters.allRecurring = true;
@@ -70,24 +113,33 @@ Deno.test("Gaps ranks only recurring cards by signed difference and keeps missin
     return note;
   };
   data.notes = [
-    card(1, [9, 17]),
-    card(2, [6, 8]),
-    card(3, [1, 4], 3, true),
-    card(4, [12, 13], 3),
+    card(1, [10, 11, 20]),
+    card(2, [5, 7, 10]),
+    card(3, [1, 4, 9], 3, true),
+    card(4, [12, 13, 16], 3),
     card(5, []),
     card(6, [50]),
+    card(7, [20, 21]),
+    card(8, [25, 26, 27]),
   ];
   data.info.count = data.notes.length;
   data.notes[1].live = true;
   data.info.lockouts = [{ kind: "note", id: 1, until: now + day }];
   const index = indexLibrary(data);
-  const ranking = (descending) =>
-    rankedGaps(index, data.notes, descending, now).map(({ note, gap }) => [note.id, gap]);
-  const missing = [[5, undefined], [6, undefined]];
-  assert.deepEqual(ranking(true), [[2, 4 * day], [1, day], [3, -2 * day], ...missing]);
-  assert.deepEqual(ranking(false), [[3, -2 * day], [1, day], [2, 4 * day], ...missing]);
+  const entries = rankedGaps(index, data.notes, true, now);
+  const order = () => entries.map(({ note }) => note.id);
+  assert.deepEqual(order(), [2, 1, 3, 5, 6, 7, 8]);
+  assert.ok(entries[0].gap < entries[1].gap && entries[0].zScore > entries[1].zScore);
+  assert.ok(entries[2].zScore < 0);
+  assert.ok(entries.slice(3).every((e) => e.zScore === undefined));
+  refreshGapRanking(entries, false, now);
+  assert.deepEqual(order(), [3, 1, 2, 5, 6, 7, 8]);
   assert.equal(cardGaps(index, index.notes.get(4)), undefined);
-  assert.deepEqual(data.notes.map((note) => note.id), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(data.notes.map((note) => note.id), [1, 2, 3, 4, 5, 6, 7, 8]);
+  // The less variable third card eventually overtakes the first one.
+  refreshGapRanking(entries, true, now + 8 * day);
+  assert.deepEqual(order(), [2, 3, 1, 5, 6, 7, 8]);
+  assert.deepEqual(entries, rankedGaps(index, data.notes, true, now + 8 * day));
 });
 
 function group(index, id, oneGap) {
@@ -143,8 +195,11 @@ Deno.test("One gap pools intervals across all descendants before weighting, sort
   // Combined times are days 10, 9, 5 and 1, giving gaps of 1, 4 and 4.
   const w = 2 ** (-1 / 6);
   const avg = (1 + 4 * w + 4 * w * w) / (1 + w + w * w);
+  const std = Math.sqrt(((1 - avg) ** 2 + (4 - avg) ** 2 * (w + w * w)) / (1 + w + w * w));
   assert.equal(row.stats.last, 10 * day);
   assert.ok(Math.abs(row.stats.avgGap / day - avg) < 1e-12);
+  assert.ok(Math.abs(row.stats.stdGap / day - std) < 1e-12);
+  assert.ok(Math.abs(row.zScore - (90 - avg) / std) < 1e-12);
   assert.equal(row.gap, now - 10 * day - row.stats.avgGap);
   assert.deepEqual(folderGaps(index, row.folder), row.stats);
   assert.deepEqual(rank(index, "Child"), [row]);
@@ -166,8 +221,9 @@ Deno.test("outer gap groups cover nested groups until disabled or moved", () => 
   const restored = readBackup(JSON.stringify(both.data));
   assert.deepEqual(rank(group(restored, 2, false)), rank(inner));
   const moved = indexLibrary(relocateFolder(both, 3, { parentId: 5, name: "Moved" }));
-  assert.deepEqual(rank(moved).map((r) => r.title), ["Other::Moved", "Child", "Morning"]);
-  assert.equal(rank(moved)[0].stats.avgGap, 5 * day);
+  assert.deepEqual(rank(moved).map((r) => r.title), ["Child", "Morning", "Other::Moved"]);
+  assert.equal(rank(moved)[2].stats.avgGap, 5 * day);
+  assert.ok(rank(moved).every((row) => row.zScore === undefined));
   const changed = editCard(moved, 1, {
     title: "Morning",
     folder: 3,

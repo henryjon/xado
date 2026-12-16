@@ -30,7 +30,17 @@ import { cardScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { statisticsView } from "./statistics.ts";
-import { cardGaps, folderGaps, gapAt, gapLabel, rankedGaps } from "./gaps.ts";
+import {
+  cardGaps,
+  folderGaps,
+  gapAt,
+  gapLabel,
+  rankedGaps,
+  refreshGapRanking,
+  zScoreAt,
+  zScoreLabel,
+} from "./gaps.ts";
+import type { Gaps } from "./gaps.ts";
 
 const dialog = document.querySelector("dialog")!;
 const search = element<HTMLInputElement>("search");
@@ -95,7 +105,7 @@ function renderList(initialRows?: number) {
   const count = gaps?.length ?? cards.length;
   element("count").textContent = count.toLocaleString();
   element("count").hidden = !!currentFolder;
-  element("sort").textContent = (gaps ? "Gap" : "Created") + (descending ? " ↓" : " ↑");
+  element("sort").textContent = (gaps ? "Z-score" : "Created") + (descending ? " ↓" : " ↑");
   element("sort").hidden = !!currentFolder && !currentFolder.cards.length;
   const none = element("none");
   none.hidden = count + folders.length > 0;
@@ -123,6 +133,7 @@ function renderList(initialRows?: number) {
       value,
     );
     fragment.append(button);
+    return button;
   };
   for (const child of folders) {
     const count = child.total.toLocaleString() + (child.total === 1 ? " card" : " cards");
@@ -135,24 +146,33 @@ function renderList(initialRows?: number) {
     if (currentFolder) button.append(icon("cards"));
     button.append(rowName(library, title(note), note), value);
     fragment.append(button);
+    return button;
   };
   if (gaps) {
-    const values = gaps.map((entry) => {
+    const gapRows = gaps.map((entry) => {
       const value = node("small", undefined, "gap-value");
-      if (entry.folder) addFolderRow(entry.folder, entry.title, value);
-      else addCardRow(entry.note, value);
-      return value;
+      const row = entry.folder
+        ? addFolderRow(entry.folder, entry.title, value)
+        : addCardRow(entry.note, value);
+      return { ...entry, row, value };
     });
-    // Every gap grows at the same rate. Update in place to keep focus and scroll.
+    const showScore = ({ value, zScore }: typeof gapRows[number]) => {
+      const label = zScoreLabel(zScore);
+      if (value.textContent === label) return;
+      value.textContent = label;
+      value.dataset.positive = String(label.startsWith("+"));
+    };
+    gapRows.forEach(showScore);
     refreshVisiblePage = () => {
-      const now = Date.now();
-      gaps.forEach(({ stats }, i) => {
-        const gap = gapAt(stats, now);
-        values[i].textContent = gapLabel(gap);
-        values[i].dataset.positive = String(gap !== undefined && gap > 0);
+      refreshGapRanking(gapRows, descending, Date.now());
+      const focused = document.activeElement;
+      gapRows.forEach((entry, i) => {
+        showScore(entry);
+        if (rows.children[i] === entry.row) return;
+        rows.insertBefore(entry.row, rows.children[i]);
+        if (focused === entry.row) entry.row.focus({ preventScroll: true });
       });
     };
-    refreshVisiblePage();
   } else {
     cards.sort((a, b) => descending ? b.id - a.id : a.id - b.id);
     for (const note of cards) {
@@ -228,6 +248,25 @@ function fitDetails(index: Index, fit: Fit) {
   return state;
 }
 
+function gapFields(fields: HTMLElement, stats: Gaps) {
+  const gap = node("span"), zScore = node("span");
+  fields.append(
+    pair("Avg gap", gapLabel(stats.avgGap, false)),
+    pair("Gap std dev", gapLabel(stats.stdGap, false)),
+    pair("Gap", gap),
+    pair("Z-score", zScore),
+  );
+  return () => {
+    const now = Date.now();
+    gap.textContent = stats.avgGap !== undefined
+      ? gapLabel(gapAt(stats, now))
+      : stats.last === undefined
+      ? "Needs two touches"
+      : "Needs one more touch";
+    zScore.textContent = zScoreLabel(zScoreAt(stats, now));
+  };
+}
+
 function metadataSections(
   index: Index,
   folder: Folder,
@@ -252,13 +291,7 @@ function metadataSections(
     pair("Folder", folderLabel(index, folder)),
     pair("Last touch", last === undefined ? "" : timestamp.format(last)),
   );
-  const gap = node("span");
-  if (gaps) {
-    fields.append(pair("Avg gap", gapLabel(gaps.avgGap, false)), pair("Gap", gap));
-    if (gaps.avgGap === undefined) {
-      gap.textContent = last === undefined ? "Needs two touches" : "Needs one more touch";
-    }
-  }
+  const refreshGaps = gaps && gapFields(fields, gaps);
   if (originalFolderId) {
     fields.append(pair("Home folder", folderLabel(index, index.folders.get(originalFolderId)!)));
   }
@@ -286,7 +319,7 @@ function metadataSections(
 
   const refresh = () => {
     score.textContent = cardScoreFormat.format(cardScore(index, note));
-    if (gaps?.avgGap !== undefined) gap.textContent = gapLabel(gapAt(gaps, Date.now()));
+    refreshGaps?.();
   };
   const blocks = [overview];
   const visible = folderValues ?? parameterValues(index, home, note);
@@ -472,12 +505,7 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
   }
   panel.append(controls);
   if (gapOwner(index, folder)?.id === folder.id) {
-    const stats = folderGaps(index, folder);
-    const gap = node("span");
-    scores.append(pair("Avg gap", gapLabel(stats.avgGap, false)), pair("Gap", gap));
-    refreshVisiblePage = () => {
-      gap.textContent = gapLabel(gapAt(stats, Date.now()));
-    };
+    refreshVisiblePage = gapFields(scores, folderGaps(index, folder));
     refreshVisiblePage();
   }
   if (scores.children.length) panel.append(scores);
@@ -706,7 +734,7 @@ function navigate() {
     element("library-tools").append(
       node(
         "p",
-        "A positive gap means it’s been longer than usual since the last touch. A dash means fewer than two touches.",
+        "A z-score of +2 means two standard deviations longer than usual since the last touch. A dash means fewer than three touches or no variation in the intervals.",
         "gap-hint",
       ),
     );
@@ -726,7 +754,7 @@ function navigate() {
     renderedList = route;
     element("list-title").textContent = gaps ? "Gaps" : activity?.name ||
       (currentFolder ? currentFolder.name || "Tree" : "Browse");
-    element("sort").title = gaps ? "Change gap order" : "Change date order";
+    element("sort").title = gaps ? "Change z-score order" : "Change date order";
     if (activity?.nid && !item) element("list-title").textContent += " · Note " + activity.nid;
     if (currentFolder?.parent) markTitle(element("list-title"), library, folder?.metadata);
     prepareActivity(library, route, saved?.activity);

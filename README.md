@@ -4,7 +4,7 @@ All home screen actions work offline after installation. Changes save on this de
 
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Contract** draws tasks from your Priority tournaments.
-- **Gaps** lists recurring cards and folders with **One gap** enabled, with the largest gap first. Tap a row to open the card or folder, or tap **Gap** to reverse the order. Entries with fewer than two touches show a dash and stay at the bottom.
+- **Gaps** ranks recurring cards and **One gap** folders by z-score, highest first. Tap **Z-score** to reverse the order or tap a row to see its details. The order updates every minute while the list is visible.
 - **Rate** ranks tournaments by uncertainty, runs A/B comparisons and refits a model after each answer.
 - **Tree** opens your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order.
@@ -28,9 +28,16 @@ Each touch keeps its own note, separate from the card’s **Notes** field. **Vie
 
 On a card, open **View touches** and tap a row. **Edit touch** changes the local date and time, keeping the note and moving any original Score to the corrected time. An unscored touch stays unscored. **Delete touch** asks for confirmation, then removes that touch, its note and any points. Both changes update the card’s gaps and sync to your other devices.
 
-Recurring cards show **Avg gap** and **Gap** below **Last touch**. **Avg gap** is the weighted mean of completed intervals between that card’s touches. Each interval has half the weight of the one six intervals more recent. **Gap** is the time since the last touch minus **Avg gap**. For example, a card usually touched every 3 days that was last touched 5 days ago has a gap of **+2 days**. A negative gap means less time has passed than usual. Both values use the same history as **View touches**, including backdated and unscored touches.
+Recurring cards show four statistics below **Last touch**. They use the same history as **View touches**, including backdated and unscored touches.
 
-In **Tree**, turn on **One gap** to show one folder row in **Gaps** in place of its cards. Xado combines touches from every card in the folder and its subfolders, including one-off cards, then applies the same six-interval weighting to that timeline. The folder shows the combined **Avg gap** and **Gap**. For example, if you touch one card on Monday, another on Wednesday and the first again on Friday at the same time of day, the folder’s average is two days. The first card’s own average is four days.
+- **Avg gap** is the weighted mean of the completed intervals between touches. Each interval has half the weight of the one six intervals more recent.
+- **Gap std dev** measures how much the completed intervals vary. It is the square root of the weighted mean of their squared differences from **Avg gap**, using the same weights.
+- **Gap** is the time since the last touch minus **Avg gap**.
+- **Z-score** is **Gap** divided by **Gap std dev**. A 12-day wait with a 10-day average and a 1-day standard deviation gives **+2.00**. A negative value means less time has passed than usual.
+
+With fewer than three touches or no variation in the intervals, the z-score is undefined. These rows show a dash and stay at the bottom in either sort order.
+
+In **Tree**, turn on **One gap** to show one folder row in **Gaps** in place of its cards. Xado combines touches from every card in the folder and its subfolders, including one-off cards, then calculates all four statistics on that timeline. For example, if you touch one card on Monday, another on Wednesday and the first again on Friday at the same time of day, the folder’s average is two days. The first card’s own average is four days.
 
 The outermost **One gap** folder covers its entire subtree. Subfolders show **N/A** and the name of the folder grouping them. Turning the parent switch off restores any inner groups. The switch leaves individual histories, recurrence and tournament scores unchanged.
 

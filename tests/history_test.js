@@ -156,14 +156,22 @@ Deno.test("moving and deleting a scored touch updates gaps and charts across res
     const corrected = updated.touches.get("1/" + moved);
     assert.deepEqual(corrected, { ...event, id: "1/" + moved, at: moved });
     assert.ok(!updated.touches.has(event.id));
-    assert.deepEqual(cardGaps(updated, updated.notes.get(1)), { last: moved, avgGap: day });
+    assert.deepEqual(cardGaps(updated, updated.notes.get(1)), {
+      last: moved,
+      avgGap: day,
+      stdGap: undefined,
+    });
     const chart = scoreHistory(updated.data.touches, now);
     assert.deepEqual(chart.days.slice(-2).map((d) => d.score), [2.5, 0]);
     assert.deepEqual(chart.recent, [{ touch: corrected, score: 2.5 }]);
     const deleted = await roundTrip(changeTouch(updated, corrected, { delete: true }));
     assert.equal(deleted.touches.size, 0);
     assert.deepEqual(deleted.notes.get(1).touches, [earlier]);
-    assert.deepEqual(cardGaps(deleted, deleted.notes.get(1)), { last: earlier, avgGap: undefined });
+    assert.deepEqual(cardGaps(deleted, deleted.notes.get(1)), {
+      last: earlier,
+      avgGap: undefined,
+      stdGap: undefined,
+    });
     assert.deepEqual(scoreHistory(deleted.data.touches, now), scoreHistory([], now));
   } finally {
     globalThis.indexedDB = previous;
