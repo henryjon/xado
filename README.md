@@ -4,7 +4,7 @@ All home screen actions work offline after installation. Changes save on this de
 
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Contract** draws tasks from your Priority tournaments.
-- **Gaps** ranks recurring cards and **One gap** folders by z-score, highest first. The heading shows how many rows have a z-score out of all rows in the current search. Each grouped folder counts once. Tap **Z-score** to reverse the order or tap a row to see its details. The order and counts update every minute while the list is visible.
+- **Gaps** shows recurring cards and **One gap** folders by percentile, highest first. The heading shows how many rows in the current search have enough data to rank. Each grouped folder counts once. Tap **Percentile** to reverse the order or tap a row to see its details. The order and counts update every minute while the list is visible.
 - **Rate** ranks tournaments by total variance, runs A/B comparisons and refits a model after each answer.
 - **Tree** opens your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
 - **Browse** lists every card by title and creation date, newest first. Use **Search titles** to filter the list or tap **Created** to change the date order.
@@ -34,6 +34,8 @@ Recurring cards show four statistics below **Last touch**. They use the same his
 - **Gap std dev** measures how much those intervals vary. It is the square root of the weighted mean of their squared differences from **Avg gap**, using the same weights.
 - **Gap** is the actual time since the last touch minus **Avg gap**. In the example above, xado subtracts the average from 3 days.
 - **Z-score** is **Gap** divided by **Gap std dev**. A negative value means less time has passed than the estimated average.
+
+The **Gaps** list converts each z-score to a standard normal percentile. A gap at the average shows **50.0%**, and one standard deviation above it shows **84.1%**. The list sorts by the unrounded z-score, which is still available in the item’s details.
 
 The first touch starts the estimate. With fewer than two touches or no variation in the sample, the z-score is undefined. These rows show a dash and stay at the bottom in either sort order.
 

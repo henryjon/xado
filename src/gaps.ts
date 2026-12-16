@@ -63,6 +63,21 @@ export function zScoreLabel(value: number | undefined) {
   return (value < 0 ? "−" : "+") + magnitude;
 }
 
+export function gapPercentileLabel(z: number | undefined) {
+  if (z === undefined) return "—";
+  // Beyond four standard deviations the percentage rounds to an endpoint.
+  if (z <= -4) return "0.0%";
+  if (z >= 4) return "100.0%";
+  // Standard normal CDF: Φ(z) = ½ + φ(z) (z + z³/3 + z⁵/(3·5) + …).
+  let term = z, sum = z;
+  for (let k = 3; Math.abs(term) > Number.EPSILON; k += 2) {
+    term *= z * z / k;
+    sum += term;
+  }
+  const density = Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI);
+  return (100 * (.5 + density * sum)).toFixed(1) + "%";
+}
+
 type GapEntry = ({ note: Note; folder?: never } | { folder: Folder; note?: never }) & {
   title: string;
   history: GapHistory;

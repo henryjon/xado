@@ -4,6 +4,7 @@ import {
   folderGapHistory,
   gapCountLabel,
   gapLabel,
+  gapPercentileLabel,
   gapsAt,
   rankedGaps,
   refreshGapRanking,
@@ -96,6 +97,18 @@ Deno.test("one touch sets the average and two can give a z-score, including righ
   assert.equal(zScoreLabel(-1.238), "−1.24");
   assert.equal(zScoreLabel(-.0001), "0.00");
   assert.equal(zScoreLabel(untouched.zScore), "—");
+});
+
+Deno.test("Gaps displays standard normal percentiles, including negative and missing z-scores", () => {
+  assert.equal(gapPercentileLabel(undefined), "—");
+  assert.equal(gapPercentileLabel(-100), "0.0%");
+  assert.equal(gapPercentileLabel(-2), "2.3%");
+  assert.equal(gapPercentileLabel(-1), "15.9%");
+  assert.equal(gapPercentileLabel(0), "50.0%");
+  assert.equal(gapPercentileLabel(1), "84.1%");
+  assert.equal(gapPercentileLabel(1.96), "97.5%");
+  assert.equal(gapPercentileLabel(2), "97.7%");
+  assert.equal(gapPercentileLabel(100), "100.0%");
 });
 
 Deno.test("Gap uses the card's combined history once, including backdates and unscored touches", () => {

@@ -49,6 +49,7 @@ import {
   folderGapHistory,
   gapCountLabel,
   gapLabel,
+  gapPercentileLabel,
   gapsAt,
   rankedGaps,
   refreshGapRanking,
@@ -119,7 +120,7 @@ function renderList(initialRows?: number) {
   const count = gaps?.length ?? cards.length;
   if (!gaps) element("count").textContent = count.toLocaleString();
   element("count").hidden = !!currentFolder;
-  element("sort").textContent = (gaps ? "Z-score" : "Created") + (descending ? " ↓" : " ↑");
+  element("sort").textContent = (gaps ? "Percentile" : "Created") + (descending ? " ↓" : " ↑");
   element("sort").hidden = !!currentFolder && !currentFolder.cards.length;
   const none = element("none");
   none.hidden = count + folders.length > 0;
@@ -173,10 +174,10 @@ function renderList(initialRows?: number) {
     const showScores = () => {
       element("count").textContent = gapCountLabel(gapRows);
       for (const { value, stats } of gapRows) {
-        const label = zScoreLabel(stats.zScore);
-        if (value.textContent === label) continue;
-        value.textContent = label;
-        value.dataset.positive = String(label.startsWith("+"));
+        const label = gapPercentileLabel(stats.zScore);
+        const positive = String((stats.zScore ?? 0) > 0);
+        if (value.textContent !== label) value.textContent = label;
+        if (value.dataset.positive !== positive) value.dataset.positive = positive;
       }
     };
     showScores();
@@ -805,7 +806,7 @@ function navigate() {
     renderedList = route;
     element("list-title").textContent = gaps ? "Gaps" : activity?.name ||
       (currentFolder ? currentFolder.name || "Tree" : "Browse");
-    element("sort").title = gaps ? "Change z-score order" : "Change date order";
+    element("sort").title = gaps ? "Change percentile order" : "Change date order";
     if (activity?.nid && !item) element("list-title").textContent += " · Note " + activity.nid;
     if (currentFolder?.parent) markTitle(element("list-title"), library, folder?.metadata);
     prepareActivity(library, route, saved?.activity);
