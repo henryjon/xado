@@ -7,11 +7,11 @@ import { folderBranch, folderLabel, itemTitle } from "./tree.ts";
 const halfLifeInGaps = 6;
 const decay = 2 ** (-1 / halfLifeInGaps);
 
-// Only completed intervals contribute. Weighted Welford updates keep the
-// variance accurate even when long intervals differ by just milliseconds.
-function gapsFromTimes(times: number[]) {
+// Summarise the completed intervals once. Their weights start one step
+// back because the current interval always occupies the newest position.
+function gapHistory(times: number[]) {
   times.sort((a, b) => b - a);
-  let average = 0, squaredDeviations = 0, total = 0, weight = 1;
+  let average = 0, squaredDeviations = 0, total = 0, weight = decay;
   for (let i = 1; i < times.length; i++) {
     const interval = times[i - 1] - times[i];
     const delta = interval - average;
@@ -20,38 +20,40 @@ function gapsFromTimes(times: number[]) {
     squaredDeviations += weight * delta * (interval - average);
     weight *= decay;
   }
-  return {
-    last: times.at(0),
-    avgGap: total ? average : undefined,
-    stdGap: times.length >= 3 ? Math.sqrt(squaredDeviations / total) : undefined,
-  };
+  return { last: times.at(0), average, squaredDeviations, total };
 }
 
-export function cardGaps(index: Index, note: Note) {
+export type GapHistory = ReturnType<typeof gapHistory>;
+
+export function cardGapHistory(index: Index, note: Note) {
   if (!itemRecurrence(index, home(index, note), note).recurring) return;
-  return gapsFromTimes(itemTouchTimes(index, note.id));
+  return gapHistory(itemTouchTimes(index, note.id));
 }
 
-export function folderGaps(index: Index, folder: Folder) {
+export function folderGapHistory(index: Index, folder: Folder) {
   // Deduplicate within each card. Two different cards touched at exactly the
   // same instant contribute two events and one zero-length interval.
   const { nodes } = folderBranch(index, folder.id);
-  return gapsFromTimes(
+  return gapHistory(
     nodes.flatMap((node) => node.cards.flatMap((note) => itemTouchTimes(index, note.id))),
   );
 }
 
-export type Gaps = ReturnType<typeof gapsFromTimes>;
-
-export function gapAt(stats: Gaps, now: number) {
-  if (stats.last === undefined || stats.avgGap === undefined) return;
-  return now - stats.last - stats.avgGap;
-}
-
-export function zScoreAt(stats: Gaps, now: number) {
-  const gap = gapAt(stats, now);
-  if (gap === undefined || !stats.stdGap) return;
-  return gap / stats.stdGap;
+// Add the Lindy estimate as one observation of weight 1. Reusing the
+// completed moments makes each clock refresh independent of earlier ones.
+export function gapsAt(history: GapHistory, now: number) {
+  const { last, average, squaredDeviations, total } = history;
+  if (last === undefined) {
+    return { last, avgGap: undefined, stdGap: undefined, gap: undefined, zScore: undefined };
+  }
+  const elapsed = Math.max(0, now - last);
+  const delta = 2 * elapsed - average;
+  const weight = total + 1;
+  const avgGap = average + delta / weight;
+  const variance = (squaredDeviations + delta * delta * total / weight) / weight;
+  const stdGap = total ? Math.sqrt(variance) : undefined;
+  const gap = elapsed - avgGap;
+  return { last, avgGap, stdGap, gap, zScore: stdGap ? gap / stdGap : undefined };
 }
 
 export function zScoreLabel(value: number | undefined) {
@@ -63,25 +65,24 @@ export function zScoreLabel(value: number | undefined) {
 
 type GapEntry = ({ note: Note; folder?: never } | { folder: Folder; note?: never }) & {
   title: string;
-  stats: Gaps;
-  gap?: number;
-  zScore?: number;
+  history: GapHistory;
+  stats: ReturnType<typeof gapsAt>;
 };
 
-// Each z-score grows at a different rate. Reuse the completed intervals
-// while the list is open, updating the values and the order in place.
-export function refreshGapRanking(entries: GapEntry[], descending: boolean, now: number) {
-  for (const entry of entries) {
-    entry.gap = gapAt(entry.stats, now);
-    entry.zScore = zScoreAt(entry.stats, now);
-  }
-  entries.sort((a, b) => {
-    if (a.zScore === undefined && b.zScore !== undefined) return 1;
-    if (b.zScore === undefined && a.zScore !== undefined) return -1;
-    const diff = (a.zScore ?? 0) - (b.zScore ?? 0);
+function compareGaps(descending: boolean) {
+  return (a: GapEntry, b: GapEntry) => {
+    const left = a.stats.zScore, right = b.stats.zScore;
+    if (left === undefined && right !== undefined) return 1;
+    if (right === undefined && left !== undefined) return -1;
+    const diff = (left ?? 0) - (right ?? 0);
     return (descending ? -diff : diff) || a.title.localeCompare(b.title) ||
       (a.note ?? a.folder).id - (b.note ?? b.folder).id;
-  });
+  };
+}
+
+export function refreshGapRanking(entries: GapEntry[], descending: boolean, now: number) {
+  for (const entry of entries) entry.stats = gapsAt(entry.history, now);
+  entries.sort(compareGaps(descending));
 }
 
 export function rankedGaps(
@@ -104,16 +105,16 @@ export function rankedGaps(
       ) continue;
       shown.add(folder.id);
       // Search selects a row, never a subset of the folder's history.
-      entries.push({ folder, title, stats: folderGaps(index, folder) });
+      const history = folderGapHistory(index, folder);
+      entries.push({ folder, title, history, stats: gapsAt(history, now) });
       continue;
     }
     const title = note.title || "Untitled";
     if (!matches(title)) continue;
-    const stats = cardGaps(index, note);
-    if (stats) entries.push({ note, title, stats });
+    const history = cardGapHistory(index, note);
+    if (history) entries.push({ note, title, history, stats: gapsAt(history, now) });
   }
-  refreshGapRanking(entries, descending, now);
-  return entries;
+  return entries.sort(compareGaps(descending));
 }
 
 export function gapLabel(ms: number | undefined, signed = true) {

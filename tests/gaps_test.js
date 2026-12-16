@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import {
-  cardGaps,
-  folderGaps,
-  gapAt,
+  cardGapHistory,
+  folderGapHistory,
   gapLabel,
+  gapsAt,
   rankedGaps,
   refreshGapRanking,
-  zScoreAt,
   zScoreLabel,
 } from "../dist/gaps.js";
 import { indexLibrary, readBackup, updateParameters } from "../dist/storage.js";
@@ -17,62 +16,85 @@ import { fixture, fixtureFolder } from "./fixture.js";
 const day = 86400000;
 const now = day * 100;
 
-function libraryWithIntervals(intervals) {
+function libraryWithIntervals(intervals, elapsed = 3) {
   const data = fixture();
   data.touches = [];
   const card = data.notes[0];
   card.recurring = true;
-  card.touches = [now - 3 * day];
+  card.touches = [now - elapsed * day];
   for (const days of intervals) card.touches.push(card.touches.at(-1) - days * day);
   return indexLibrary(data);
 }
 
-Deno.test("Avg gap halves the weight every six completed intervals, including short histories", () => {
-  const average = (intervals) => {
-    const index = libraryWithIntervals(intervals);
-    return cardGaps(index, index.notes.get(1)).avgGap / day;
-  };
-  assert.equal(average([4]), 4);
-  assert.equal(average([2, 2, 2]), 2);
-  const expected = (1 + 4 * 2 ** (-1 / 6)) / (1 + 2 ** (-1 / 6));
-  assert.ok(Math.abs(average([1, 4]) - expected) < 1e-12);
-  const recent = average([2, 1, 1, 1, 1, 1, 1]) - 1;
-  const older = average([1, 1, 1, 1, 1, 1, 2]) - 1;
-  assert.ok(Math.abs(recent / older - 2) < 1e-12);
-});
+function cardStats(index, at = now) {
+  return gapsAt(cardGapHistory(index, index.notes.get(1)), at);
+}
 
-Deno.test("the standard deviation uses the same six-gap weights as the mean", () => {
-  const intervals = [2, 1, 5, 6, 3, 5, 12, 4];
-  const index = libraryWithIntervals(intervals);
-  const stats = cardGaps(index, index.notes.get(1));
+// Independent two-pass calculation from the whole sample in days.
+function checkStats(stats, elapsed, intervals) {
   const weights = intervals.map((_, i) => 2 ** (-i / 6));
   const total = weights.reduce((sum, w) => sum + w, 0);
   const mean = intervals.reduce((sum, x, i) => sum + weights[i] * x, 0) / total;
   const variance = intervals.reduce((sum, x, i) => sum + weights[i] * (x - mean) ** 2, 0) / total;
+  assert.ok(Math.abs(stats.avgGap / day - mean) < 1e-12);
   assert.ok(Math.abs(stats.stdGap / day - Math.sqrt(variance)) < 1e-12);
-  assert.ok(Math.abs(zScoreAt(stats, now) - (3 - mean) / Math.sqrt(variance)) < 1e-12);
+  assert.ok(Math.abs(stats.gap / day - (elapsed - mean)) < 1e-12);
+  assert.ok(Math.abs(stats.zScore - (elapsed - mean) / Math.sqrt(variance)) < 1e-12);
+}
 
-  const close = libraryWithIntervals([30, 30]);
-  close.notes.get(1).touches[2] -= 1;
-  const sd = cardGaps(close, close.notes.get(1)).stdGap;
-  assert.ok(sd > .49 && sd < .5);
+Deno.test("the doubled wait is the newest observation with a six-gap half-life", () => {
+  const intervals = [2, 1, 5, 6, 3, 5, 12, 4];
+  const index = libraryWithIntervals(intervals);
+  const history = cardGapHistory(index, index.notes.get(1));
+  checkStats(gapsAt(history, now), 3, [6, ...intervals]);
+  checkStats(gapsAt(history, now + 2 * day), 5, [10, ...intervals]);
+  checkStats(gapsAt(history, now), 3, [6, ...intervals]);
+  const recent = cardStats(libraryWithIntervals([1, 1, 1, 1, 1, 1], 1)).avgGap / day - 1;
+  const older = cardStats(libraryWithIntervals([1, 1, 1, 1, 1, 2], .5)).avgGap / day - 1;
+  assert.ok(Math.abs(recent / older - 2) < 1e-12);
 });
 
-Deno.test("z-scores are signed standard deviations from the average completed interval", () => {
-  const stats = { last: now - 12 * day, avgGap: 10 * day, stdGap: day };
-  assert.equal(zScoreAt(stats, now), 2);
-  assert.equal(zScoreAt(stats, now - 2 * day), 0);
-  assert.equal(zScoreAt(stats, now - 4 * day), -2);
+Deno.test("gap variation remains accurate for long intervals differing by a millisecond", () => {
+  const close = libraryWithIntervals([30, 30], 15);
+  close.notes.get(1).touches[2] -= 1;
+  const sd = cardStats(close).stdGap;
+  assert.ok(sd > .45 && sd < .47);
+});
+
+Deno.test("a new touch replaces the estimate with the completed interval and starts a fresh wait", () => {
+  const index = libraryWithIntervals([4, 8]);
+  checkStats(cardStats(index), 3, [6, 4, 8]);
+  const updated = touch(index, 1, now);
+  checkStats(cardStats(updated), 0, [0, 3, 4, 8]);
+  checkStats(cardStats(updated, now + 2 * day), 2, [4, 3, 4, 8]);
+  assert.equal(updated.data.touches.length, 1);
+  assert.deepEqual(updated.notes.get(1).touches, [now, ...index.notes.get(1).touches]);
+});
+
+Deno.test("one touch sets the average and two can give a z-score, including right at a touch", () => {
+  const single = libraryWithIntervals([]);
+  assert.deepEqual(cardStats(single), {
+    last: now - 3 * day,
+    avgGap: 6 * day,
+    stdGap: undefined,
+    gap: -3 * day,
+    zScore: undefined,
+  });
+  checkStats(cardStats(libraryWithIntervals([5])), 3, [6, 5]);
+  checkStats(cardStats(libraryWithIntervals([5], 0)), 0, [0, 5]);
+  for (const intervals of [[6], [6, 6, 6]]) {
+    const stats = cardStats(libraryWithIntervals(intervals));
+    assert.equal(stats.stdGap, 0);
+    assert.equal(stats.zScore, undefined);
+  }
+  const empty = fixture();
+  empty.notes[1].recurring = true;
+  const untouched = gapsAt(cardGapHistory(indexLibrary(empty), empty.notes[1]), now);
+  assert.ok(Object.values(untouched).every((v) => v === undefined));
   assert.equal(zScoreLabel(2), "+2.00");
   assert.equal(zScoreLabel(-1.238), "−1.24");
   assert.equal(zScoreLabel(-.0001), "0.00");
-  for (const intervals of [[], [10], [10, 10], [2, 2, 2, 2]]) {
-    const index = libraryWithIntervals(intervals);
-    const gaps = cardGaps(index, index.notes.get(1));
-    assert.equal(gaps.stdGap, intervals.length < 2 ? undefined : 0);
-    assert.equal(zScoreAt(gaps, now), undefined);
-    assert.equal(zScoreLabel(zScoreAt(gaps, now)), "—");
-  }
+  assert.equal(zScoreLabel(untouched.zScore), "—");
 });
 
 Deno.test("Gap uses the card's combined history once, including backdates and unscored touches", () => {
@@ -84,18 +106,17 @@ Deno.test("Gap uses the card's combined history once, including backdates and un
   data.touches.push(logged(1, 5 * day), logged(2, 8 * day), logged(99, 9 * day));
   const before = structuredClone(data);
   const index = indexLibrary(data);
-  const gaps = cardGaps(index, card);
-  assert.equal(gaps.last, 5 * day);
-  assert.equal(gaps.avgGap, 2 * day);
-  assert.equal(gapAt(gaps, 5 * day), -2 * day);
-  assert.equal(gapAt(gaps, 7 * day), 0);
-  assert.equal(gapAt(gaps, 10 * day), 3 * day);
+  const history = cardGapHistory(index, card);
+  assert.equal(history.last, 5 * day);
+  checkStats(gapsAt(history, 5 * day), 0, [0, 2, 2]);
+  checkStats(gapsAt(history, 7 * day), 2, [4, 2, 2]);
+  checkStats(gapsAt(history, 10 * day), 5, [10, 2, 2]);
   const next = touch(index, 1, 4 * day, 1);
-  const revised = cardGaps(next, next.notes.get(1));
-  assert.equal(revised.last, gaps.last);
-  assert.ok(revised.avgGap > day && revised.avgGap < 4 / 3 * day);
+  const revised = cardStats(next, 7 * day);
+  assert.equal(revised.last, history.last);
+  checkStats(revised, 2, [4, 1, 1, 2]);
   assert.deepEqual(index.data, before);
-  assert.deepEqual(cardGaps(index, card), gaps);
+  assert.deepEqual(cardGapHistory(index, card), history);
 });
 
 Deno.test("Gaps ranks recurring cards by signed z-score and keeps missing values last", () => {
@@ -120,7 +141,7 @@ Deno.test("Gaps ranks recurring cards by signed z-score and keeps missing values
     card(5, []),
     card(6, [50]),
     card(7, [20, 21]),
-    card(8, [25, 26, 27]),
+    card(8, [1, 3, 5]),
   ];
   data.info.count = data.notes.length;
   data.notes[1].live = true;
@@ -128,17 +149,18 @@ Deno.test("Gaps ranks recurring cards by signed z-score and keeps missing values
   const index = indexLibrary(data);
   const entries = rankedGaps(index, data.notes, true, now);
   const order = () => entries.map(({ note }) => note.id);
-  assert.deepEqual(order(), [2, 1, 3, 5, 6, 7, 8]);
-  assert.ok(entries[0].gap < entries[1].gap && entries[0].zScore > entries[1].zScore);
-  assert.ok(entries[2].zScore < 0);
-  assert.ok(entries.slice(3).every((e) => e.zScore === undefined));
+  assert.deepEqual(order(), [1, 2, 7, 3, 5, 6, 8]);
+  const [first, second] = entries.map((e) => e.stats);
+  assert.ok(first.gap < second.gap && first.zScore > second.zScore);
+  assert.ok(entries[3].stats.zScore < 0);
+  assert.ok(entries.slice(4).every((e) => e.stats.zScore === undefined));
   refreshGapRanking(entries, false, now);
-  assert.deepEqual(order(), [3, 1, 2, 5, 6, 7, 8]);
-  assert.equal(cardGaps(index, index.notes.get(4)), undefined);
+  assert.deepEqual(order(), [3, 7, 2, 1, 5, 6, 8]);
+  assert.equal(cardGapHistory(index, index.notes.get(4)), undefined);
   assert.deepEqual(data.notes.map((note) => note.id), [1, 2, 3, 4, 5, 6, 7, 8]);
-  // The less variable third card eventually overtakes the first one.
+  // Card 8 gains a z-score as its current interval diverges from its history.
   refreshGapRanking(entries, true, now + 8 * day);
-  assert.deepEqual(order(), [2, 3, 1, 5, 6, 7, 8]);
+  assert.deepEqual(order(), [2, 8, 1, 3, 7, 5, 6]);
   assert.deepEqual(entries, rankedGaps(index, data.notes, true, now + 8 * day));
 });
 
@@ -191,22 +213,16 @@ Deno.test("One gap pools intervals across all descendants before weighting, sort
   assert.equal(row.folder.id, 2);
   assert.equal(row.title, "Child");
   assert.equal(card.note.id, 3);
-  assert.equal(card.gap, 2 * day);
-  // Combined times are days 10, 9, 5 and 1, giving gaps of 1, 4 and 4.
-  const w = 2 ** (-1 / 6);
-  const avg = (1 + 4 * w + 4 * w * w) / (1 + w + w * w);
-  const std = Math.sqrt(((1 - avg) ** 2 + (4 - avg) ** 2 * (w + w * w)) / (1 + w + w * w));
+  checkStats(card.stats, 4, [8, 2]);
+  // The entire folder has just one open interval, starting on day 10.
   assert.equal(row.stats.last, 10 * day);
-  assert.ok(Math.abs(row.stats.avgGap / day - avg) < 1e-12);
-  assert.ok(Math.abs(row.stats.stdGap / day - std) < 1e-12);
-  assert.ok(Math.abs(row.zScore - (90 - avg) / std) < 1e-12);
-  assert.equal(row.gap, now - 10 * day - row.stats.avgGap);
-  assert.deepEqual(folderGaps(index, row.folder), row.stats);
+  checkStats(row.stats, 90, [180, 1, 4, 4]);
+  assert.deepEqual(gapsAt(folderGapHistory(index, row.folder), now), row.stats);
   assert.deepEqual(rank(index, "Child"), [row]);
   assert.deepEqual(rank(index, "Evening"), [row]);
   assert.deepEqual(rank(index, "missing"), []);
-  assert.equal(cardGaps(index, index.notes.get(1)).avgGap, 8 * day);
-  assert.equal(cardGaps(index, index.notes.get(2)), undefined);
+  checkStats(cardStats(index), 91, [182, 8]);
+  assert.equal(cardGapHistory(index, index.notes.get(2)), undefined);
   assert.deepEqual(rank(group(index, 2, false)), rank(original));
 });
 
@@ -221,9 +237,8 @@ Deno.test("outer gap groups cover nested groups until disabled or moved", () => 
   const restored = readBackup(JSON.stringify(both.data));
   assert.deepEqual(rank(group(restored, 2, false)), rank(inner));
   const moved = indexLibrary(relocateFolder(both, 3, { parentId: 5, name: "Moved" }));
-  assert.deepEqual(rank(moved).map((r) => r.title), ["Child", "Morning", "Other::Moved"]);
-  assert.equal(rank(moved)[2].stats.avgGap, 5 * day);
-  assert.ok(rank(moved).every((row) => row.zScore === undefined));
+  assert.deepEqual(rank(moved).map((r) => r.title), ["Other::Moved", "Child", "Morning"]);
+  checkStats(rank(moved)[0].stats, 90, [180, 5]);
   const changed = editCard(moved, 1, {
     title: "Morning",
     folder: 3,
@@ -241,11 +256,12 @@ Deno.test("One gap updates on backdating, time corrections and deletion, even fo
   data.folders[1].parameters.oneGap = true;
   const base = indexLibrary(data);
   assert.equal(rank(base).length, 1);
-  assert.equal(rank(base)[0].gap, undefined);
+  assert.equal(rank(base)[0].stats.avgGap, 198 * day);
+  assert.equal(rank(base)[0].stats.zScore, undefined);
   const added = touch(base, 2, 4 * day);
-  assert.equal(rank(added)[0].stats.avgGap, 3 * day);
+  checkStats(rank(added)[0].stats, 96, [192, 3]);
   const changed = changeTouch(added, added.data.touches.at(-1), { at: day });
-  assert.equal(rank(changed)[0].stats.avgGap, 0);
+  checkStats(rank(changed)[0].stats, 99, [198, 0]);
   const deleted = changeTouch(changed, changed.data.touches.at(-1), { delete: true });
   assert.deepEqual(rank(deleted), rank(base));
 });

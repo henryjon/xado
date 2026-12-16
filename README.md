@@ -28,16 +28,16 @@ Each touch keeps its own note, separate from the card’s **Notes** field. **Vie
 
 On a card, open **View touches** and tap a row. **Edit touch** changes the local date and time, keeping the note and moving any original Score to the corrected time. An unscored touch stays unscored. **Delete touch** asks for confirmation, then removes that touch, its note and any points. Both changes update the card’s gaps and sync to your other devices.
 
-Recurring cards show four statistics below **Last touch**. They use the same history as **View touches**, including backdated and unscored touches.
+Recurring cards show four statistics below **Last touch**. They use the same history as **View touches**, including backdated and unscored touches. The newest observation is a Lindy estimate of the unfinished interval. For example, if the last touch was 3 days ago, xado includes a 6-day interval in the sample. This estimate updates as time passes. When you record the next touch, the actual completed interval replaces the estimate and a new interval begins at zero.
 
-- **Avg gap** is the weighted mean of the completed intervals between touches. Each interval has half the weight of the one six intervals more recent.
-- **Gap std dev** measures how much the completed intervals vary. It is the square root of the weighted mean of their squared differences from **Avg gap**, using the same weights.
-- **Gap** is the time since the last touch minus **Avg gap**.
-- **Z-score** is **Gap** divided by **Gap std dev**. A 12-day wait with a 10-day average and a 1-day standard deviation gives **+2.00**. A negative value means less time has passed than usual.
+- **Avg gap** is the weighted mean of the current estimate and all completed intervals. Each interval has half the weight of the one six intervals more recent.
+- **Gap std dev** measures how much those intervals vary. It is the square root of the weighted mean of their squared differences from **Avg gap**, using the same weights.
+- **Gap** is the actual time since the last touch minus **Avg gap**. In the example above, xado subtracts the average from 3 days.
+- **Z-score** is **Gap** divided by **Gap std dev**. A negative value means less time has passed than the estimated average.
 
-With fewer than three touches or no variation in the intervals, the z-score is undefined. These rows show a dash and stay at the bottom in either sort order.
+The first touch starts the estimate. With fewer than two touches or no variation in the sample, the z-score is undefined. These rows show a dash and stay at the bottom in either sort order.
 
-In **Tree**, turn on **One gap** to show one folder row in **Gaps** in place of its cards. Xado combines touches from every card in the folder and its subfolders, including one-off cards, then calculates all four statistics on that timeline. For example, if you touch one card on Monday, another on Wednesday and the first again on Friday at the same time of day, the folder’s average is two days. The first card’s own average is four days.
+In **Tree**, turn on **One gap** to show one folder row in **Gaps** in place of its cards. Xado combines touches from every card in the folder and its subfolders, including one-off cards. The folder gets one current estimate, measured from the latest touch anywhere in that combined timeline.
 
 The outermost **One gap** folder covers its entire subtree. Subfolders show **N/A** and the name of the folder grouping them. Turning the parent switch off restores any inner groups. The switch leaves individual histories, recurrence and tournament scores unchanged.
 

@@ -10,7 +10,7 @@ import {
 import { activityPage, selectEvents } from "../dist/activity.js";
 import { deleteComparison, refit } from "../dist/actions.js";
 import { changeTouch, touch } from "../dist/editor.js";
-import { cardGaps } from "../dist/gaps.js";
+import { cardGapHistory, gapsAt } from "../dist/gaps.js";
 import { scoreHistory } from "../dist/statistics.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
@@ -156,21 +156,22 @@ Deno.test("moving and deleting a scored touch updates gaps and charts across res
     const corrected = updated.touches.get("1/" + moved);
     assert.deepEqual(corrected, { ...event, id: "1/" + moved, at: moved });
     assert.ok(!updated.touches.has(event.id));
-    assert.deepEqual(cardGaps(updated, updated.notes.get(1)), {
-      last: moved,
-      avgGap: day,
-      stdGap: undefined,
-    });
+    const stats = gapsAt(cardGapHistory(updated, updated.notes.get(1)), now);
+    assert.equal(stats.last, moved);
+    assert.ok(stats.avgGap > day && stats.avgGap < 2 * day);
+    assert.ok(stats.stdGap > 0 && stats.zScore < 0);
     const chart = scoreHistory(updated.data.touches, now);
     assert.deepEqual(chart.days.slice(-2).map((d) => d.score), [2.5, 0]);
     assert.deepEqual(chart.recent, [{ touch: corrected, score: 2.5 }]);
     const deleted = await roundTrip(changeTouch(updated, corrected, { delete: true }));
     assert.equal(deleted.touches.size, 0);
     assert.deepEqual(deleted.notes.get(1).touches, [earlier]);
-    assert.deepEqual(cardGaps(deleted, deleted.notes.get(1)), {
+    assert.deepEqual(gapsAt(cardGapHistory(deleted, deleted.notes.get(1)), now), {
       last: earlier,
-      avgGap: undefined,
+      avgGap: 4 * day,
       stdGap: undefined,
+      gap: -2 * day,
+      zScore: undefined,
     });
     assert.deepEqual(scoreHistory(deleted.data.touches, now), scoreHistory([], now));
   } finally {

@@ -31,16 +31,15 @@ import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { statisticsView } from "./statistics.ts";
 import {
-  cardGaps,
-  folderGaps,
-  gapAt,
+  cardGapHistory,
+  folderGapHistory,
   gapLabel,
+  gapsAt,
   rankedGaps,
   refreshGapRanking,
-  zScoreAt,
   zScoreLabel,
 } from "./gaps.ts";
-import type { Gaps } from "./gaps.ts";
+import type { GapHistory } from "./gaps.ts";
 
 const dialog = document.querySelector("dialog")!;
 const search = element<HTMLInputElement>("search");
@@ -156,8 +155,8 @@ function renderList(initialRows?: number) {
         : addCardRow(entry.note, value);
       return { ...entry, row, value };
     });
-    const showScore = ({ value, zScore }: typeof gapRows[number]) => {
-      const label = zScoreLabel(zScore);
+    const showScore = ({ value, stats }: typeof gapRows[number]) => {
+      const label = zScoreLabel(stats.zScore);
       if (value.textContent === label) return;
       value.textContent = label;
       value.dataset.positive = String(label.startsWith("+"));
@@ -248,22 +247,21 @@ function fitDetails(index: Index, fit: Fit) {
   return state;
 }
 
-function gapFields(fields: HTMLElement, stats: Gaps) {
+function gapFields(fields: HTMLElement, history: GapHistory) {
+  const average = node("span"), deviation = node("span");
   const gap = node("span"), zScore = node("span");
   fields.append(
-    pair("Avg gap", gapLabel(stats.avgGap, false)),
-    pair("Gap std dev", gapLabel(stats.stdGap, false)),
+    pair("Avg gap", average),
+    pair("Gap std dev", deviation),
     pair("Gap", gap),
     pair("Z-score", zScore),
   );
   return () => {
-    const now = Date.now();
-    gap.textContent = stats.avgGap !== undefined
-      ? gapLabel(gapAt(stats, now))
-      : stats.last === undefined
-      ? "Needs two touches"
-      : "Needs one more touch";
-    zScore.textContent = zScoreLabel(zScoreAt(stats, now));
+    const stats = gapsAt(history, Date.now());
+    average.textContent = gapLabel(stats.avgGap, false);
+    deviation.textContent = gapLabel(stats.stdGap, false);
+    gap.textContent = stats.last === undefined ? "Needs a touch" : gapLabel(stats.gap);
+    zScore.textContent = zScoreLabel(stats.zScore);
   };
 }
 
@@ -280,7 +278,7 @@ function metadataSections(
     : folder;
   const overview = section(isFolder ? "Folder details" : "Card details");
   const fields = node("dl");
-  const gaps = isFolder ? undefined : cardGaps(index, note);
+  const gaps = isFolder ? undefined : cardGapHistory(index, note);
   const last = gaps ? gaps.last : note.touches.at(0);
   if (isFolder) {
     fields.append(pair("Title", itemTitle(index, note)), pair("Folder ID", String(folder.id)));
@@ -505,7 +503,7 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
   }
   panel.append(controls);
   if (gapOwner(index, folder)?.id === folder.id) {
-    refreshVisiblePage = gapFields(scores, folderGaps(index, folder));
+    refreshVisiblePage = gapFields(scores, folderGapHistory(index, folder));
     refreshVisiblePage();
   }
   if (scores.children.length) panel.append(scores);
@@ -734,7 +732,7 @@ function navigate() {
     element("library-tools").append(
       node(
         "p",
-        "A z-score of +2 means two standard deviations longer than usual since the last touch. A dash means fewer than three touches or no variation in the intervals.",
+        "The newest interval is estimated as twice the time since the last touch. A dash means fewer than two touches or no variation in the intervals.",
         "gap-hint",
       ),
     );
