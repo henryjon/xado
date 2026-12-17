@@ -10,6 +10,7 @@ import {
   timeTicks,
 } from "./charts.ts";
 import type { Period } from "./charts.ts";
+import type { TournamentTotals } from "./competitions.ts";
 import type { Comparison } from "./history.ts";
 import { node } from "./ui.ts";
 
@@ -98,9 +99,16 @@ function drawVariance(
 
 export function varianceChart() {
   let period: Period = "today";
-  return (comparisons: Comparison[], current: number, now: number) => {
+  const format = new Intl.NumberFormat("en-GB", {
+    useGrouping: false,
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 10,
+  });
+  return (comparisons: Comparison[], totals: TournamentTotals, now: number) => {
+    const { variance: current, threshold } = totals;
     const { ranges, rangeButtons } = rangeControls("Total variance");
-    const { panel, heading, body } = chartPanel("variance", ranges);
+    const target = node("div", "Badge clears at " + format.format(threshold) + " or below", "sub");
+    const { panel, heading, body } = chartPanel("variance", target, ranges);
     const name = node("div"), total = node("div"), delta = node("span");
     name.append(node("h2", "Total variance"), node("span", "All tournaments"));
     total.append(node("strong", current.toFixed(1)), delta);

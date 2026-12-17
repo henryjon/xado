@@ -22,7 +22,6 @@ import {
   ratingWindowMs,
   totalVariance,
   tournamentCache,
-  variancePerCard,
 } from "./competitions.ts";
 import type { RankedTournament, Result } from "./competitions.ts";
 import { cardLockouts } from "./contract.ts";
@@ -58,7 +57,7 @@ export function rateBadge(tile: HTMLElement, badge: HTMLElement) {
     const { total } = await tournamentRankings(index);
     if (token !== generation) return;
     if (!total) return show(false, "Could not calculate total variance. Open Rate to retry.");
-    const above = total.variance > total.cards * variancePerCard(index);
+    const above = total.variance > total.threshold;
     show(above, above ? "Total variance is above the threshold" : "");
   };
 }
@@ -272,7 +271,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     });
     if (token !== generation || current !== index) return;
     status.hidden = true;
-    if (total) root.append(chart(index.data.comparisons, total.variance, at));
+    if (total) root.append(chart(index.data.comparisons, total, at));
     function start(row: RankedTournament) {
       const folder = index.data.folders.find((f) => f.name === row.tournament)!;
       return startRound(index, row.field, folder.id);

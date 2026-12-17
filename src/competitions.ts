@@ -215,6 +215,12 @@ export type RankedTournament = {
   score: number;
 };
 
+export type TournamentTotals = {
+  variance: number;
+  cards: number;
+  threshold: number;
+};
+
 // Count each competing card or folder once, at its actual touch age.
 export function totalVariance(entries: TournamentSummary["entries"], now: number) {
   return entries.reduce((sum, entry) => {

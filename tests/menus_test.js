@@ -1282,6 +1282,7 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
     assert.ok(root.all.some((el) => el.textContent === "Cards"));
     assert.ok(root.all.some((el) => el.textContent === "Total variance"));
     assert.ok(root.all.some((el) => el.textContent === "92.5"));
+    assert.ok(root.all.some((el) => el.textContent === "Badge clears at 10.0 or below"));
     const recorded = await withTotalVariance(index, { at: Date.now() }, {
       field: "Priority",
       summaries: [10, 12, 14].map((v) => ({
@@ -1343,6 +1344,9 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
       assert.equal(badge.hidden, !visible);
       assert.ok(!badge.textContent);
     }
+    await save("9.254");
+    await competitionsView(root, {})(index);
+    assert.ok(root.all.some((el) => el.textContent === "Badge clears at 92.54 or below"));
     assert.deepEqual(calls, ["Priority", "Frog"]);
     assert.equal(index.data.info.models, undefined);
     const pending = update(index);
@@ -1657,7 +1661,8 @@ Deno.test("Rate chart starts today, changes period and inspects before and after
       rating(now - 48 * hour, 1400, 1390),
     ];
     const render = varianceChart();
-    const root = render(log, 1347, now);
+    const totals = { variance: 1347, cards: 865, threshold: 865 };
+    const root = render(log, totals, now);
     const find = (text) => root.all.find((el) => el.textContent === text);
     const plot = () => root.all.find((el) => el.role === "slider");
     assert.equal(find("Today")["aria-pressed"], "true");
@@ -1677,16 +1682,19 @@ Deno.test("Rate chart starts today, changes period and inspects before and after
     ) {
       find(range).onclick();
       assert.equal(find(range)["aria-pressed"], "true");
+      assert.ok(find("Badge clears at 865.0 or below"));
       assert.ok(find(summary));
     }
-    const refreshed = render(log, 1348, now);
+    const refreshed = render(log, { variance: 1348, cards: 864, threshold: 864 }, now);
     assert.ok(refreshed.all.some((el) => el.textContent === "-1152.0 · 5 ratings"));
-    const empty = render([{ at: now }], 100, now);
+    assert.ok(refreshed.all.some((el) => el.textContent === "Badge clears at 864.0 or below"));
+    const empty = render([{ at: now }], { ...totals, variance: 100 }, now);
+    assert.ok(empty.all.some((el) => el.textContent === "Badge clears at 865.0 or below"));
     assert.ok(
       empty.all.some((el) => el.textContent === "No variance recorded for this period yet."),
     );
     assert.ok(!empty.all.some((el) => el.role === "slider"));
-    const single = render([rating(now, 0, 0)], 0, now);
+    const single = render([rating(now, 0, 0)], { variance: 0, cards: 0, threshold: 0 }, now);
     const path = single.all.find((el) => el.tag === "path");
     assert.ok(path && !/NaN|Infinity/.test(path.d));
   } finally {

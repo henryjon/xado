@@ -1,13 +1,14 @@
 import type { Index } from "./storage.ts";
 import type { Comparison } from "./history.ts";
 import { indexLibrary } from "./storage.ts";
-import type { RankedTournament, Request, Result } from "./competitions.ts";
+import type { RankedTournament, Request, Result, TournamentTotals } from "./competitions.ts";
 import {
   applyFit,
   problem,
   rankTournaments,
   totalVariance,
   tournamentCache,
+  variancePerCard,
 } from "./competitions.ts";
 import { element, node } from "./ui.ts";
 
@@ -113,7 +114,7 @@ export async function tournamentRankings(
   rows: RankedTournament[];
   failures: string[];
   at: number;
-  total?: { variance: number; cards: number };
+  total?: TournamentTotals;
 }> {
   const at = Date.now();
   const { totals, failures, until } = await tournamentSummaries(index, at, progress);
@@ -121,9 +122,11 @@ export async function tournamentRankings(
   const rows = rankTournaments(totals, at);
   // The badge and chart need complete totals, even when Rate can show partial rows.
   if (failures.length) return { rows, failures, at };
+  const cards = rows.reduce((sum, row) => sum + row.cards, 0);
   const total = {
     variance: rows.reduce((sum, row) => sum + row.score, 0),
-    cards: rows.reduce((sum, row) => sum + row.cards, 0),
+    cards,
+    threshold: cards * variancePerCard(index),
   };
   return { rows, failures, at, total };
 }
