@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "../dist/competitions-ui.js";
 import { answer } from "../dist/competitions.js";
-import { tournamentRankings, withTotalVariance } from "../dist/actions.js";
+import { setFitLog, tournamentRankings, withTotalVariance } from "../dist/actions.js";
 import { renderActivity } from "../dist/activity.js";
 import { cardScore } from "../dist/contract.js";
 import { contractView, renderLiveCards, tournamentTablesPage } from "../dist/contract-ui.js";
@@ -1948,6 +1948,97 @@ Deno.test("card Rate follows the card into a new tournament after an edit", asyn
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Rate can stop, leave or retry a stalled pair search without losing or duplicating a rating", async () => {
+  const { document, scrollTo, Worker, setTimeout, clearTimeout } = globalThis;
+  const log = [];
+  setFitLog((line, issue) => log.push({ line, issue }));
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  const timers = new Map(), jobs = [];
+  globalThis.setTimeout = (fn, ms) => {
+    timers.set(fn, ms);
+    return fn;
+  };
+  globalThis.clearTimeout = (fn) => timers.delete(fn);
+  class SilentWorker {
+    postMessage() {
+      jobs.push(this);
+    }
+    phase(phase) {
+      this.onmessage({ data: { phase } });
+    }
+    terminate() {
+      this.stopped = true;
+    }
+  }
+  globalThis.Worker = SilentWorker;
+  function expire(ms) {
+    assert.deepEqual([...timers.values()], [ms]);
+    timers.keys().next().value();
+  }
+  try {
+    const data = fixture();
+    data.notes[0].title = "Private title";
+    let index = indexLibrary(data);
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const actions = { save: async (_, apply) => index = await apply() };
+    const render = competitionsView(root, actions, 1);
+    render(index);
+    const first = find("Priority").onclick();
+    await find("Stop").onclick();
+    await first;
+    assert.ok(jobs[0].stopped && find("Priority") && !find("Retry"));
+    assert.equal(timers.size, 0);
+
+    const second = find("Priority").onclick();
+    render.dispose();
+    await second;
+    assert.ok(jobs[1].stopped);
+    assert.equal(timers.size, 0);
+
+    const view = competitionsView(root, actions, 1);
+    view(index);
+    const silent = find("Priority").onclick();
+    expire(10000);
+    await silent;
+    assert.ok(jobs[2].stopped && find("Retry"));
+    assert.match(log.at(-1).line, /timed out while starting the worker/);
+    assert.equal(log.at(-1).issue, true);
+
+    const choosing = find("Retry").onclick();
+    jobs[3].phase("fitting");
+    jobs[3].phase("choosing");
+    expire(60000);
+    await choosing;
+    assert.ok(jobs[3].stopped && find("Timed out while choosing a pair. Try again."));
+    assert.match(log.at(-1).line, /timed out while choosing a pair/);
+    assert.equal(timers.size, 0);
+
+    globalThis.Worker = Worker;
+    await find("Retry").onclick();
+    assert.equal(timers.size, 0);
+    globalThis.Worker = SilentWorker;
+    const stalledSave = find("Draw").onclick();
+    jobs[4].phase("fitting");
+    expire(60000);
+    await stalledSave;
+    assert.ok(jobs[4].stopped && find("Timed out while fitting the model. Try again."));
+    assert.ok(find("Draw"));
+    assert.equal(index.data.comparisons.length, 0);
+
+    Object.assign(globalThis, { Worker, setTimeout, clearTimeout });
+    const save = find("Draw").onclick();
+    view.dispose();
+    await save;
+    assert.equal(index.data.comparisons.length, 1);
+    assert.ok(!JSON.stringify(log).includes("Private title"));
+  } finally {
+    setFitLog(undefined);
+    Object.assign(globalThis, { document, scrollTo, Worker, setTimeout, clearTimeout });
   }
 });
 

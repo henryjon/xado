@@ -212,6 +212,13 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
   let current: Index;
   let saving = false;
   let generation = 0;
+  let pendingPair: AbortController | undefined;
+
+  function cancelPair() {
+    generation++;
+    pendingPair?.abort();
+    pendingPair = undefined;
+  }
 
   function startRound(index: Index, field: string, id: number) {
     active = field;
@@ -319,7 +326,9 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     variance = { total, change };
   }
   async function ask(index: Index, skip?: Question) {
-    const token = ++generation;
+    cancelPair();
+    const token = generation;
+    pendingPair = new AbortController();
     const tournament = index.folders.get(tournamentId)!.name;
     roundComplete = false;
     progress = "Fitting " + active + " and choosing a pair in " +
@@ -329,26 +338,26 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     variance = undefined;
     render(index);
     try {
-      const ignore = skip ? [...excluded, skip.key] : excluded;
+      if (skip) excluded = [...excluded, skip.key];
       const now = Date.now();
       const result = await fit({
         field: active,
         tournament,
         requiredNid,
         input: problem(index, active, undefined, now),
-        exclude: ignore,
+        exclude: excluded,
         ask: true,
-      });
+      }, pendingPair.signal);
       if (token !== generation) return;
       // Starting Rate from a card can bypass both the badge and tournament list.
       const { fields } = tournamentCache(index, now);
       if (!fields.has(active)) fields.set(active, Promise.resolve(result.summaries));
-      excluded = ignore;
       showFit(result, tournament, now);
     } catch (e) {
       if (token === generation) error = message(e);
     }
     if (token === generation) {
+      pendingPair = undefined;
       progress = "";
       render(index);
     }
@@ -404,7 +413,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     }
   }
   function reset() {
-    generation++;
+    cancelPair();
     count = 0;
     active = "";
     tournamentId = 0;
@@ -567,5 +576,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     }
     root.append(diagnostics);
   }
-  return render;
+  // Only an unanswered pair belongs to this view. A save must finish even
+  // if the user goes Home before its refit completes.
+  return Object.assign(render, { dispose: cancelPair });
 }

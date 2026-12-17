@@ -278,7 +278,9 @@ Keep the key file private and save a recovery copy in a password manager. Anyone
 
 Keep xado installed and leave website data intact. Open the installed app online so it can check for an update. Each release has its own JavaScript directory. The offline installer checks the downloaded scripts against the release before switching over. The updater runs independently of the card library.
 
-If startup fails or takes over 15 seconds, expand **Startup diagnostics** and use **Copy log**. Then try **Reload xado**. After a successful start, the same log is in **Data & sync → Startup diagnostics**. It includes the release, launch steps, offline file checks and the most recent saved issue. The log stays on the device and excludes card contents and sync keys.
+If startup fails or takes over 15 seconds, expand **Diagnostics** and use **Copy log**. Then try **Reload xado**. After a successful start, the same log is in **Data & sync → Diagnostics**. It includes the release, launch steps, offline file checks and the most recent saved issue. The log stays on the device and excludes card contents and sync keys.
+
+If Rate gets stuck choosing a pair, **Stop** cancels the calculation. Select the tournament again to retry. If the worker never starts, Rate offers a retry after 10 seconds. Model fitting and pair selection each have a separate 60-second timeout. The log shows where the calculation stopped and how long it ran. If the problem recurs, use **Data & sync → Diagnostics → Copy log** before restarting xado.
 
 ### If xado cannot open the database
 

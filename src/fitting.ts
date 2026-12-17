@@ -4,6 +4,7 @@ import type { Request, Result } from "./competitions.ts";
 
 export function runFit(
   { field, input, exclude, ask, previous, tournament, requiredNid }: Request,
+  beforeSelection?: () => void,
 ): Result {
   const model = fitModel(input);
   const { draw, count, loss, gradient } = model;
@@ -29,6 +30,8 @@ export function runFit(
       },
     };
   });
+  const updated = previous ? afterAnswer(model, previous) : undefined;
+  if (ask) beforeSelection?.();
   return {
     field,
     fits,
@@ -37,7 +40,7 @@ export function runFit(
     count,
     loss,
     gradient,
-    updated: previous ? afterAnswer(model, previous) : undefined,
+    updated,
     question: ask ? selectQuestion(model, exclude, tournament, requiredNid) : null,
   };
 }

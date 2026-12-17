@@ -16,20 +16,66 @@ export interface Actions {
   save: (from: Index, change: () => Index | Promise<Index>, refit?: string[]) => Promise<Index>;
 }
 
-export function fit(request: Request): Promise<Result> {
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL("./fit-worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }) => {
-      worker.terminate();
-      if (data.error) reject(new Error(data.error));
-      else resolve(data.result);
-    };
-    worker.onerror = worker.onmessageerror = () => {
-      worker.terminate();
-      reject(new Error("The fitting worker could not run. Check Ready offline and reopen xado."));
-    };
-    worker.postMessage(request);
-  });
+let fitLog: ((line: string, issue: boolean) => void) | undefined;
+export function setFitLog(log: typeof fitLog) {
+  fitLog = log;
+}
+
+export async function fit(request: Request, signal?: AbortSignal): Promise<Result> {
+  signal?.throwIfAborted();
+  const started = performance.now();
+  let stage = "starting the worker", failure = "failed";
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  let cancel: (() => void) | undefined;
+  let worker: Worker | undefined;
+
+  function report(status: string, issue = false) {
+    // Field names can come from the library. Only log built-in names and timings.
+    const field = ["Mint", "Frog", "Capacity", "Priority"].includes(request.field)
+      ? request.field
+      : "model";
+    const ms = Math.round(performance.now() - started);
+    fitLog?.(`Rate · ${field} · ${status} · ${ms} ms`, issue);
+  }
+
+  try {
+    const result = await new Promise<Result>((resolve, reject) => {
+      worker = new Worker(new URL("./fit-worker.ts", import.meta.url), { type: "module" });
+      // Starting a local worker is normally quick. Allow more time for large
+      // tournaments on a phone, with a fresh deadline for each calculation.
+      function waitForStep(ms: number) {
+        clearTimeout(deadline);
+        deadline = setTimeout(() => {
+          failure = "timed out";
+          reject(new Error("Timed out while " + stage + ". Try again."));
+        }, ms);
+      }
+      cancel = () => reject(signal?.reason);
+      signal?.addEventListener("abort", cancel, { once: true });
+      worker.onmessage = ({ data }) => {
+        if (data?.phase === "fitting" || data?.phase === "choosing") {
+          stage = data.phase === "fitting" ? "fitting the model" : "choosing a pair";
+          waitForStep(60000);
+        } else if (data?.result) resolve(data.result);
+        else reject(new Error(data?.error || "No fitting result received. Try again."));
+      };
+      worker.onerror = worker.onmessageerror = () => {
+        reject(new Error("The fitting worker could not run. Check Ready offline and reopen xado."));
+      };
+      waitForStep(10000);
+      worker.postMessage(request);
+    });
+    if (request.ask) report("pair search complete");
+    return result;
+  } catch (error) {
+    if (signal?.aborted) report("stopped while " + stage);
+    else report(failure + " while " + stage, true);
+    throw error;
+  } finally {
+    clearTimeout(deadline);
+    if (cancel) signal?.removeEventListener("abort", cancel);
+    worker?.terminate();
+  }
 }
 
 // Recover the joint uncertainty in the worker without writing to the library.

@@ -34,7 +34,7 @@ import {
 } from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
-import { button, details, message, refit, switchControl } from "./actions.ts";
+import { button, details, message, refit, setFitLog, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { cardActions, cardViews, edit, historyButtons, newFolder } from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
@@ -654,12 +654,14 @@ const workflows = [
   ...settingsSections,
   rateParametersRoute,
 ];
-let view: { route: string; id: string; render: (index: Index) => void } | undefined;
+type WorkspaceRenderer = ((index: Index) => void) & { dispose?: () => void };
+let view: { route: string; id: string; render: WorkspaceRenderer } | undefined;
 document.addEventListener("keydown", (event) => {
   if (view && ratePage(view.route)) rateShortcut(work, event);
 });
 function showWorkspace(route: string, index: Index) {
   if (view?.route !== route || view.id !== index.data.info.id) {
+    view?.render.dispose?.();
     const root = node("div");
     work.replaceChildren(root);
     const rate = ratePage(route);
@@ -709,6 +711,7 @@ function navigate() {
   element("list").hidden = workflow || !browsing || !library;
   work.hidden = !workflow || !library;
   if (work.hidden) {
+    view?.render.dispose?.();
     work.replaceChildren();
     view = undefined;
   }
@@ -1220,6 +1223,7 @@ remove.onclick = () => {
 };
 
 export async function main(log: StartupLog) {
+  setFitLog(log);
   const loading = element("loading");
   function progress(text: string) {
     loading.textContent = text;
