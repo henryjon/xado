@@ -4,7 +4,7 @@ import { answer } from "../dist/competitions.js";
 import { tournamentRankings } from "../dist/actions.js";
 import { renderActivity } from "../dist/activity.js";
 import { cardScore } from "../dist/contract.js";
-import { contractView, tournamentTablesPage } from "../dist/contract-ui.js";
+import { contractView, renderLiveCards, tournamentTablesPage } from "../dist/contract-ui.js";
 import { cardActions, cardViews, edit, newFolder } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsView } from "../dist/statistics.js";
@@ -55,6 +55,12 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
   );
   assert.equal(html.match(/id="browse"/g).length, 1);
   assert.match(html, /Today’s score <strong id="today-score">0\.0000</);
+  const home = html.split('aria-label="Home"')[1].split("</nav>")[0];
+  assert.match(
+    home,
+    /<details id="home-live">\s*<summary>Live cards<span class="live-mark" aria-hidden="true">/,
+  );
+  assert.match(home, /<span id="live-count">0<\/span><\/summary>\s*<div id="live-list">/);
   assert.ok(!html.includes('id="back"'));
   assert.match(html, /<button id="competitions"[^>]*>\s*<img [^>]+>Rate\s*<span id="rate-badge"/);
   assert.deepEqual(buttons("Data"), ["tables", "comparisons"]);
@@ -2051,7 +2057,7 @@ Deno.test("New contract draws fresh choices with the same preset after a touch",
     await click("New contract");
     assert.ok(drew() && find("Choose A") && find("Choose B"));
     assert.ok(find("Strong priority") && !find("Choose a preset") && !find("Weak priority"));
-    assert.ok(!find("Live cards · 0"));
+    assert.ok(!root.all.some((el) => el.textContent?.startsWith("Live cards")));
     assert.ok(find("Touched in the last 48 hours · 1"));
   } finally {
     globalThis.document = previous;
@@ -2478,9 +2484,8 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
     };
     for (const [side, letter] of ["A", "B"].entries()) {
       contractView(root, actions)(index);
-      assert.equal(root.children[1].children[0].textContent, "Live cards · 0");
+      assert.ok(!root.all.some((el) => el.textContent?.startsWith("Live cards")));
       await find("Strong priority").onclick();
-      assert.ok(!find("Live cards · 0"));
       const box = root.all.find((el) => el.className === "choices").children[side];
       const title = box.all.find((el) => el.tag === "h2").textContent;
       const note = index.data.notes.find((note) => note.title === title);
@@ -2497,10 +2502,10 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       assert.deepEqual(index.data, before);
       await find("New contract").onclick();
       assert.ok(find("Choose a preset"));
-      const live = root.children[1];
-      assert.equal(live.tag, "details");
-      assert.equal(live.children[0].tag, "summary");
-      assert.equal(live.children[0].textContent, "Live cards · 1");
+      assert.ok(!root.all.some((el) => el.textContent?.startsWith("Live cards")));
+      const count = new Element("span"), live = new Element("div");
+      renderLiveCards(count, live, saves.at(-1), actions);
+      assert.equal(count.textContent, "1");
       const table = live.all.find((el) => el.tag === "table");
       assert.deepEqual(table.all.filter((el) => el.tag === "th").map((el) => el.textContent), [
         "Title",
@@ -2514,7 +2519,7 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       await link.onclick();
       assert.equal(routes.pop(), "#card/" + note.id);
       await find("Strong priority").onclick();
-      assert.ok(!find("Live cards · 1"));
+      assert.ok(!root.all.some((el) => el.textContent?.startsWith("Live cards")));
       const choices = root.all.find((el) => el.className === "choices");
       assert.equal(choices.children.length, 1);
       assert.ok(!choices.all.some((el) => el.textContent === title));
@@ -2526,7 +2531,7 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
   }
 });
 
-Deno.test("Live cards count only eligible items and collapse on starting a new contract", async () => {
+Deno.test("Home counts only unlocked Live cards and clears the table with the library", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
@@ -2536,26 +2541,23 @@ Deno.test("Live cards count only eligible items and collapse on starting a new c
     for (const note of data.notes) note.live = true;
     data.notes[0].title = "Available";
     data.info.lockouts = [{ kind: "note", id: 2, until: Date.now() + 60000 }];
-    const render = contractView(root, {});
-    render(indexLibrary(data));
-    const section = root.children[1];
-    assert.equal(section.tag, "details");
-    assert.ok(!section.open);
-    assert.equal(section.children[0].tag, "summary");
-    assert.equal(section.children[0].textContent, "Live cards · 1");
-    assert.equal(section.all.find((c) => c.tag === "button").textContent, "Available");
-    section.open = true;
+    const count = new Element("span"), list = new Element("div");
+    const index = indexLibrary(data);
+    renderLiveCards(count, list, index, {});
+    assert.equal(count.textContent, "1");
+    assert.equal(list.all.find((c) => c.tag === "button").textContent, "Available");
+    contractView(root, {})(index);
     const find = (text) => root.all.find((el) => el.textContent === text);
     await find("Strong priority").onclick();
-    assert.ok(!find("Live cards · 1"));
     assert.ok(!find("Set live") && !find("Choose A"));
     assert.ok(root.all.some((el) => el.textContent?.startsWith("No eligible cards.")));
-    contractView(root, {})(indexLibrary(data));
-    assert.ok(find("Live cards · 1"));
-    assert.ok(!root.children[1].open);
+    renderLiveCards(count, list, null, {});
+    assert.equal(count.textContent, "0");
+    assert.ok(!list.all.some((el) => el.tag === "table"));
     data.info.lockouts.push({ kind: "note", id: 1, until: Date.now() + 60000 });
-    contractView(root, {})(indexLibrary(data));
-    assert.equal(root.children[1].children[0].textContent, "Live cards · 0");
+    renderLiveCards(count, list, indexLibrary(data), {});
+    assert.equal(count.textContent, "0");
+    assert.equal(list.children[0].textContent, "No eligible live cards.");
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -2625,8 +2627,7 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
     ];
     const index = indexLibrary(data);
     const views = cardViews(index, {}, first);
-    const details = views.lockouts, root = new Element("section");
-    const render = contractView(root, {});
+    const details = views.lockouts, count = new Element("span"), live = new Element("div");
     const check = (elapsed, sources, titles) => {
       now = start + elapsed;
       views.refresh();
@@ -2644,15 +2645,12 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
         ]),
         sources,
       );
-      render(index);
-      const live = root.children[1];
-      assert.equal(live.children[0].textContent, "Live cards · " + titles.length);
+      renderLiveCards(count, live, index, {});
+      assert.equal(count.textContent, String(titles.length));
       assert.deepEqual(
         live.all.filter((c) => c.tag === "button").map((b) => b.textContent).sort(),
         titles,
       );
-      if (elapsed) assert.ok(live.open);
-      live.open = true;
     };
     const parent = ["Folder · Child", 4000], card = ["This card", 3000];
     check(0, [parent, card, ["Folder · Child::Inside", 1000], ["All cards", 500]], []);
@@ -2660,7 +2658,7 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
     check(2000, [parent, card], ["Outside"]);
     check(3000, [parent], ["Outside"]);
     check(4000, [], ["Filtered", "Outside"]);
-    const rows = root.children[1].all.find((el) => el.tag === "tbody").children;
+    const rows = live.all.find((el) => el.tag === "tbody").children;
     const folders = rows.map((
       { children: [title, folder] },
     ) => [

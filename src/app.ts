@@ -39,7 +39,7 @@ import type { Actions } from "./actions.ts";
 import { cardActions, cardViews, edit, historyButtons, newFolder } from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { rateParametersRoute, settingsPage } from "./requirements-ui.ts";
-import { contractView, tournamentTablesPage } from "./contract-ui.ts";
+import { contractView, renderLiveCards, tournamentTablesPage } from "./contract-ui.ts";
 import { cardScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
@@ -436,13 +436,13 @@ function renderCard(note: Note, index: Index) {
 
 // Expiry changes eligibility even offline, without a write or a sync.
 let unlockTimer: number | undefined;
-function refreshOnUnlock(index: Index, update: () => void, earlyBy = 0) {
+function refreshOnUnlock(index: Index, update: () => void, windows = [0]) {
   const now = Date.now();
-  const next = nextUnlockAt(index, now, earlyBy);
+  const next = Math.min(...windows.map((ms) => nextUnlockAt(index, now, ms)));
   if (Number.isFinite(next)) {
     // Browser timers have a signed 32-bit delay, shorter than a month.
     unlockTimer = setTimeout(
-      () => refreshOnUnlock(index, update, earlyBy),
+      () => refreshOnUnlock(index, update, windows),
       Math.min(next - now, 2147483647),
     );
   }
@@ -730,15 +730,20 @@ function navigate() {
 
   if (!browsing || !library) {
     if (menu || browsing) showPath();
-    else if (library) {
+    else {
+      let liveUntil = 0;
       refreshVisiblePage = () => {
-        element("today-score").textContent = todayScoreLabel(library.data.touches);
+        element("today-score").textContent = todayScoreLabel(library?.data.touches ?? []);
+        // Keep the open table's scroll position and keyboard focus between unlocks.
+        const now = Date.now();
+        if (now >= liveUntil) {
+          renderLiveCards(element("live-count"), element("live-list"), library, actions);
+          liveUntil = library ? nextUnlockAt(library, now) : Infinity;
+        }
         void updateRateBadge(library);
       };
-      refreshOnUnlock(library, refreshVisiblePage, ratingWindowMs(library));
-    } else {
-      element("today-score").textContent = todayScoreLabel([]);
-      void updateRateBadge(null);
+      if (library) refreshOnUnlock(library, refreshVisiblePage, [0, ratingWindowMs(library)]);
+      else refreshVisiblePage();
     }
     scrollTo(0, 0);
     return;
@@ -765,7 +770,7 @@ function navigate() {
       refreshOnUnlock(
         library,
         () => showWorkspace(route, library),
-        rate ? ratingWindowMs(library) : 0,
+        [rate ? ratingWindowMs(library) : 0],
       );
     } else showWorkspace(route, library);
     scrollTo(0, 0);

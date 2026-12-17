@@ -2,6 +2,8 @@
 
 All home screen actions work offline after installation. Changes save on this device first. **Today’s score** above **Add** shows the total earned since local midnight to four decimal places. It sums the same full-precision values as today’s bar in Statistics.
 
+On Home, tap **Live cards** beside the orange dot to see titles and folder paths. Tap a title to open its card. The list and count exclude cards locked directly or through a parent folder until all their lockouts expire. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
+
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Contract** draws tasks from your Priority tournaments.
 - **Gaps** shows recurring cards and **One gap** folders by percentile, highest first. The heading shows how many rows in the current search have enough data to rank. Each grouped folder counts once. Tap **Percentile** to reverse the order or tap a row to see its details. The order and counts update every minute while the list is visible.
@@ -88,8 +90,6 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
 Settings are part of your library. Changes work offline and sync with linked devices. To recover settings, sync from a device that has them or restore a complete backup that includes them. Keep backups, tournament exports and your sync key private.
 
 ## Contract
-
-**Live cards** shows the number of eligible live cards at the top of the preset list. Expand the table to see titles and folder paths. Tap a title to open the card. Locking a card or a parent folder hides it from the list and count while leaving **Live** on. It returns when eligible again. The list disappears when you choose a preset. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
 Tap any preset row to draw up to two distinct cards. The table shows the eligible card count, beta, achieved entropy in bits and a highlighted **E[score]** column. Live cards are already chosen, so xado excludes them before computing probabilities. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the folder hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
 

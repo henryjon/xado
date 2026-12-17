@@ -120,15 +120,22 @@ header {
   padding-block: 1.5rem;
 }
 #home { min-height: calc(85svh - var(--bar)); align-content: center; }
+.home-overview { grid-column: 1 / -1; }
 .home-score {
-  grid-column: 1 / -1;
+  float: right;
+  max-width: calc(100% - 9.5rem);
+  min-height: 44px;
   display: flex;
-  justify-content: center;
-  align-items: baseline;
-  gap: .55rem;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-content: center;
+  align-items: center;
+  column-gap: .55rem;
   color: var(--muted);
   font-weight: 550;
 }
+#home-live summary { width: fit-content; }
+#live-list { clear: both; }
 .home-score strong {
   color: var(--action-text);
   font-size: 1.35rem;
@@ -136,7 +143,7 @@ header {
 }
 .submenu h1 { margin-top: .5rem; }
 .submenu .tiles button { font-size: clamp(.94rem, 4vw, 1.27rem); }
-.tiles button {
+.tiles > button {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -186,6 +193,8 @@ header {
 }
 @media (max-width: 680px) {
   #home { padding-block: .7rem; gap: .65rem; }
+  .home-score { font-size: .88rem; column-gap: .35rem; }
+  .home-score strong { font-size: 1.15rem; }
   #home .paper {
     min-height: clamp(5.5rem, 16svh, 9.5rem);
     padding-block: .55rem;
@@ -345,7 +354,7 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
 time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 @media (hover:hover) {
   .row:hover, #manage:hover { background: var(--action-bg); color: var(--action-text); }
-  .tiles button:hover { border-color: var(--action-border); color: var(--blue); box-shadow: 0 8px 24px #204b9d12; }
+  .tiles > button:hover { border-color: var(--action-border); color: var(--blue); box-shadow: 0 8px 24px #204b9d12; }
   summary:hover, #path button:hover { text-decoration: underline; }
 }
 #title { margin-top: .4rem; overflow-wrap: anywhere; outline: none; }
@@ -558,7 +567,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .higher small { color: var(--green); }
 .event-details { margin: 0 1.45rem 1rem; padding: .35rem 1rem; background: var(--page); border-radius: .7rem; font-size: .94rem; }
 @media (max-width: 680px) {
-  .tiles button { font-size: clamp(.94rem, 4.35vw, 1.18rem); min-width: 0; gap: .6rem; }
+  .tiles > button { font-size: clamp(.94rem, 4.35vw, 1.18rem); min-width: 0; gap: .6rem; }
   .tiles img { width: clamp(3rem, 14vw, 4rem); }
   .one-switches + .one-switches { margin-top: .3rem; }
   .event > summary { padding: .9rem; }
@@ -574,7 +583,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 #workspace h1 { margin: .5rem 0 1.25rem; }
 #workspace h2 { margin: .55rem 0; }
 #workspace p { margin: .45rem 0 .7rem; }
-#workspace summary, #edit-dialog summary {
+#workspace summary, #edit-dialog summary, #home-live summary {
   min-height: 44px; padding-block: .75rem; font-weight: 550; font-size: .96rem;
 }
 #workspace > div > details { margin-block: .3rem; border-bottom: 1px solid var(--line); }

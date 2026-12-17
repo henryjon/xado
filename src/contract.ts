@@ -57,6 +57,22 @@ export function lockoutScopes(index: Index, now: number) {
   return { lockedFolders, lockedCards, locked };
 }
 
+export function unlockedLiveCards(index: Index, now = Date.now()) {
+  const { lockedFolders, lockedCards } = lockoutScopes(index, now);
+  const live: { note: Note; folder: Folder }[] = [];
+  function visit(node: FolderNode) {
+    if (lockedFolders.has(node.id)) return;
+    for (const note of node.cards) {
+      if (note.live && !lockedCards.has(note.id)) {
+        live.push({ note, folder: index.folders.get(node.id)! });
+      }
+    }
+    for (const child of node.children) visit(child);
+  }
+  visit(index.tree.root);
+  return live;
+}
+
 export function cardLockouts(index: Index, note: Note, now = Date.now()) {
   const folders = new Set<number>();
   for (let f: FolderNode | null = cardFolder(index.tree, note); f; f = f.parent) folders.add(f.id);
@@ -172,21 +188,25 @@ export function fitBeta(root: Table, tables: Table[], target: number) {
   return test(best.beta);
 }
 
-export function distribution(
-  s: Selection,
-  preset: Preset,
-  session: Session,
-  excluded = new Set<number>(),
-) {
-  const { index, rules, items } = s;
-  const states = context(
-    rules,
+export function requirementStates(s: Selection, session: Session, preset?: Preset) {
+  return context(
+    s.rules,
     preset,
     session.overrides,
     new Date(s.now),
     session.laptop,
     session.nearHome,
   );
+}
+
+export function distribution(
+  s: Selection,
+  preset: Preset,
+  session: Session,
+  excluded = new Set<number>(),
+) {
+  const { index, items } = s;
+  const states = requirementStates(s, session, preset);
   const bounds = preset.bounds.map((b) => {
     const ref = items.get(b.nid);
     if (!ref) {
@@ -220,7 +240,7 @@ function priorityDistribution(
   excluded?: ReadonlySet<number>,
 ) {
   const { index, items, folders, lockedFolders, lockedCards } = s;
-  const tables: Table[] = [], leaves: Entry[] = [], live: Item[] = [];
+  const tables: Table[] = [], leaves: Entry[] = [];
   function walk(node: typeof index.tree.root, parent?: Table) {
     if (lockedFolders.has(node.id)) return;
     const folder = index.folders.get(node.id)!;
@@ -232,15 +252,9 @@ function priorityDistribution(
     const t: Table = !parent || group ? { folder, entries: [] } : parent;
     if (t !== parent) tables.push(t);
     for (const note of node.cards) {
-      if (lockedCards.has(note.id) || excluded?.has(note.id)) continue;
+      if (note.live || lockedCards.has(note.id) || excluded?.has(note.id)) continue;
       const item = items.get(note.id)!;
       if (!allows(item)) continue;
-      // Keep the Live panel subject to the same locks and filters, but keep
-      // these cards out of both the draw and the Score baseline before fitting β.
-      if (note.live) {
-        live.push(item);
-        continue;
-      }
       const entry = { item, log: 0 };
       t.entries.push(entry);
       leaves.push(entry);
@@ -250,7 +264,7 @@ function priorityDistribution(
   }
   walk(index.tree.root);
   const result = tables.length ? fitBeta(tables[0], tables, target) : { beta: 0, entropy: 0 };
-  return { ...result, leaves, tables, live };
+  return { ...result, leaves, tables };
 }
 export type Distribution = ReturnType<typeof distribution>;
 

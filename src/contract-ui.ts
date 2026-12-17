@@ -1,7 +1,15 @@
 import { bar, button, details, message, modal, panel, toggle } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import type { Index } from "./storage.ts";
-import { defaultPresets, distribution, offer, prepare, presetScores } from "./contract.ts";
+import type { Folder, Index } from "./storage.ts";
+import {
+  defaultPresets,
+  distribution,
+  offer,
+  prepare,
+  presetScores,
+  requirementStates,
+  unlockedLiveCards,
+} from "./contract.ts";
 import type { Distribution, Item, Selection, Session } from "./contract.ts";
 import { atHome } from "./rules.ts";
 import type { Context, Rule } from "./rules.ts";
@@ -160,30 +168,34 @@ function cardTable(label: string, style: string, columns: string[]) {
   return { wrap, body };
 }
 
-function folderCell(index: Index, item: Item) {
-  const [first, ...rest] = folderLabel(index, item.folder).split("::");
+function folderCell(index: Index, source: Folder) {
+  const [first, ...rest] = folderLabel(index, source).split("::");
   const folder = node("td", first);
   for (const part of rest) folder.append("::", node("wbr"), part);
   return folder;
 }
 
-function liveCards(index: Index, live: Item[], actions: Actions) {
-  const section = details("Live cards · " + live.length);
-  if (!live.length) {
-    section.append(node("p", "No eligible live cards.", "sub"));
-    return section;
+export function renderLiveCards(
+  count: HTMLElement,
+  list: HTMLElement,
+  index: Index | null,
+  actions: Actions,
+) {
+  const live = index ? unlockedLiveCards(index) : [];
+  count.textContent = String(live.length);
+  if (!index || !live.length) {
+    list.replaceChildren(node("p", "No eligible live cards.", "sub"));
+    return;
   }
   const { wrap, body } = cardTable("Live cards", "live-cards", ["Title", "Folder"]);
-  for (const item of live) {
-    const { note } = item;
+  for (const { note, folder } of live) {
     const link = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
     const row = node("tr"), title = node("td");
     title.append(markTitle(link, index, note));
-    row.append(title, folderCell(index, item));
+    row.append(title, folderCell(index, folder));
     body.append(row);
   }
-  section.append(wrap);
-  return section;
+  list.replaceChildren(wrap);
 }
 
 function recentTouches({ index, items, now }: Selection) {
@@ -204,7 +216,11 @@ function recentTouches({ index, items, now }: Selection) {
     time.dateTime = new Date(at).toISOString();
     when.append(time);
     if (score !== undefined) when.append(scoreLabel(score, "Score at touch"));
-    row.append(node("td", title || item.note.title || "Untitled"), folderCell(index, item), when);
+    row.append(
+      node("td", title || item.note.title || "Untitled"),
+      folderCell(index, item.folder),
+      when,
+    );
     body.append(row);
   }
   section.append(wrap);
@@ -216,7 +232,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
   let selected = "";
   // Keep the eligible choices when edits or filters refresh this draw.
   let offered: number[] = [];
-  let livePanel: HTMLDetailsElement | undefined;
   let locationStatus = "";
   let choosing = false;
   let completed:
@@ -225,8 +240,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
   let current: Index;
   return function render(index: Index) {
     current = index;
-    const liveOpen = livePanel?.open ?? false;
-    livePanel = undefined;
     lastContract.delete(index);
     root.replaceChildren(node("h1", "Contract"));
     const { settings } = index.data.info;
@@ -265,14 +278,9 @@ export function contractView(root: HTMLElement, actions: Actions) {
     const s = prepare(index);
     const { presets, metrics, errors } = presetResults(s, filters);
     const preset = presets.find((p) => p.label === selected && !errors.has(p.label));
-    // Show the exact same decisions used to filter cards for this draw.
-    const currentDraw = metrics.get(selected) ?? distribution(s, defaultPresets[0], filters);
     if (!preset) {
       selected = "";
       offered = [];
-      livePanel = liveCards(index, currentDraw.live, actions);
-      livePanel.open = liveOpen;
-      root.append(livePanel);
     }
     if (!settings) {
       root.append(
@@ -312,7 +320,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
     }
     if (locationStatus) root.append(node("p", locationStatus, "sub"));
     if (s.rules.length) {
-      root.append(requirementSummary(s.rules, currentDraw.states, filters, refresh));
+      const states = metrics.get(selected)?.states ?? requirementStates(s, filters);
+      root.append(requirementSummary(s.rules, states, filters, refresh));
     }
     for (const [field, limit] of filters.limits) {
       root.append(node("p", field + " < " + limit.toFixed(4), "sub"));
