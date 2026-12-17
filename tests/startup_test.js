@@ -78,7 +78,7 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   db.close();
   await import(new URL("../dist/" + entry, import.meta.url).href);
   const { get } = env;
-  for (let i = 0; i < 250 && get("rate-badge").textContent !== "0"; i++) {
+  for (let i = 0; i < 250 && get("competitions")["aria-label"] !== "Rate"; i++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   const log = get("startup-log").textContent;
@@ -86,7 +86,8 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   assert.equal(get("loading").hidden, true);
   assert.equal(get("total").textContent, "2");
   assert.equal(get("live-count").textContent, "1");
-  assert.equal(get("rate-badge").textContent, "0");
+  assert.equal(get("competitions")["aria-label"], "Rate");
+  assert.equal(get("rate-badge").hidden, true);
   assert.equal(get("result").previous, get("diagnostics"));
   assert.match(log, /database 10/);
   assert.match(log, /Ready/);

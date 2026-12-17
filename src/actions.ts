@@ -109,11 +109,23 @@ async function tournamentSummaries(index: Index, now: number, progress?: (field:
 export async function tournamentRankings(
   index: Index,
   progress?: (field: string) => void,
-): Promise<{ rows: RankedTournament[]; failures: string[]; at: number }> {
+): Promise<{
+  rows: RankedTournament[];
+  failures: string[];
+  at: number;
+  total?: { variance: number; cards: number };
+}> {
   const at = Date.now();
   const { totals, failures, until } = await tournamentSummaries(index, at, progress);
   if (Date.now() >= until) return tournamentRankings(index, progress);
-  return { rows: rankTournaments(totals, at), failures, at };
+  const rows = rankTournaments(totals, at);
+  // The badge and chart need complete totals, even when Rate can show partial rows.
+  if (failures.length) return { rows, failures, at };
+  const total = {
+    variance: rows.reduce((sum, row) => sum + row.score, 0),
+    cards: rows.reduce((sum, row) => sum + row.cards, 0),
+  };
+  return { rows, failures, at, total };
 }
 
 // Evaluate both sides at the answer time. A refit can change other tournaments

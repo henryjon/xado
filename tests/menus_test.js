@@ -1163,7 +1163,7 @@ Deno.test("Parameters opens Rate in its own folder and keeps Score on the parent
     assert.deepEqual(names(), [
       "ratingsPerRound",
       "ratingPower",
-      "rateBadgeThreshold",
+      "variancePerCard",
       "ratingLockoutWindowDays",
       "comparisonHalfLifeDays",
     ]);
@@ -1241,7 +1241,7 @@ Deno.test("Rate defaults to p=2 and accepts fractional powers from 1", async () 
   }
 });
 
-Deno.test("Home and Rate use total variance for every pair selection power with the same cached fits", async () => {
+Deno.test("Home compares total variance with the sum of the Cards column and reuses Rate fits", async () => {
   const previous = globalThis.document, worker = globalThis.Worker;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   const calls = [];
@@ -1249,10 +1249,10 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
     terminate() {}
     postMessage({ field }) {
       calls.push(field);
-      const scores = field === "Priority" ? [20, 20.54, 25] : [19];
-      const summaries = scores.map((variance, i) => ({
+      const scores = field === "Priority" ? [[12, 16], [20.54, 0], [25, 0]] : [[4, 5, 6, 4]];
+      const summaries = scores.map((variances, i) => ({
         tournament: i ? "xado::Group" + i : "xado",
-        entries: (variance === 20 ? [12, 16] : [variance, 0]).map((v) => ({
+        entries: variances.map((v) => ({
           recurring: false,
           cov: [[v]],
         })),
@@ -1262,6 +1262,8 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
   };
   try {
     const data = fixture();
+    // A saved per-tournament limit must never become the per-card setting.
+    data.info.rateBadgeThreshold = 20;
     data.info.fields.Frog = {};
     for (const folder of data.folders) folder.parameters.one.Frog = false;
     for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
@@ -1270,11 +1272,12 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
     const update = rateBadge(tile, badge);
     const root = new Element("section");
     const loading = update(index);
+    assert.ok(badge.hidden);
     competitionsView(root, {})(index);
     await loading;
-    assert.equal(badge.textContent, "3");
+    assert.ok(!badge.textContent);
     assert.equal(badge.hidden, false);
-    assert.match(tile["aria-label"], /3 tournaments.*20/);
+    assert.match(tile["aria-label"], /Total variance is above/);
     assert.equal(root.all.filter((el) => el.className === "uncertainty-row").length, 4);
     assert.ok(root.all.some((el) => el.textContent === "Cards"));
     assert.ok(root.all.some((el) => el.textContent === "Total variance"));
@@ -1291,7 +1294,7 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
     assert.ok(!root.all.some((el) => el.tag === "sup"));
     const show = () =>
       settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters/rate");
-    const amount = () => root.all.find((el) => el.name === "rateBadgeThreshold");
+    const amount = () => root.all.find((el) => el.name === "variancePerCard");
     const save = async (value, input = amount()) => {
       input.value = value;
       input.oninput();
@@ -1301,6 +1304,7 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
     const firstScore = () =>
       root.all.find((el) => el.className === "uncertainty-row").children[2].textContent;
     const rows = root.all.filter((el) => el.className === "uncertainty-row");
+    assert.deepEqual(rows.map((row) => row.children[3].textContent), ["2", "2", "2", "4"]);
     assert.deepEqual(rows.map((row) => row.children[2].textContent), [
       "28.0",
       "25.0",
@@ -1316,27 +1320,28 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
     };
     await changePower("1");
     assert.equal(firstScore(), "28.0");
-    assert.equal(badge.textContent, "3");
+    assert.equal(badge.hidden, false);
     await changePower("2");
     assert.equal(firstScore(), "28.0");
-    assert.equal(badge.textContent, "3");
+    assert.equal(badge.hidden, false);
     show();
-    assert.equal(amount().value, "20");
+    assert.equal(amount().value, "1");
     for (const value of ["", "-1", "Infinity"]) {
       await save(value);
-      assert.equal(index.data.info.rateBadgeThreshold, undefined);
+      assert.equal(index.data.info.variancePerCard, undefined);
       assert.ok(
-        root.all.some((el) => el.role === "alert" && /badge threshold/.test(el.textContent)),
+        root.all.some((el) => el.role === "alert" && /Variance per card/.test(el.textContent)),
       );
     }
-    // The displayed 20.5 still clears the threshold at full precision (20.54).
-    for (const [value, expected] of [["20.5", "3"], ["0", "4"], ["28", "0"]]) {
+    // The displayed 92.5 is really 92.54 over 10 entries. At 10 per card,
+    // three tournaments exceed their own allowance but the combined total is below it.
+    for (const [value, visible] of [["9.25", true], ["9.254", false], ["10", false], ["0", true]]) {
       await save(value);
       show();
       assert.equal(amount().value, value);
       await update(index);
-      assert.equal(badge.textContent, expected);
-      assert.equal(badge.className === "above-threshold", expected !== "0");
+      assert.equal(badge.hidden, !visible);
+      assert.ok(!badge.textContent);
     }
     assert.deepEqual(calls, ["Priority", "Frog"]);
     assert.equal(index.data.info.models, undefined);
@@ -1368,15 +1373,16 @@ Deno.test("Rate badge retries a failed fit and constant ratings stay unchanged a
   };
   try {
     const index = indexLibrary(fixture());
-    const badge = new Element("span");
-    const update = rateBadge(new Element("button"), badge);
+    const tile = new Element("button"), badge = new Element("span");
+    const update = rateBadge(tile, badge);
     await update(index);
-    assert.equal(badge.textContent, "!");
+    assert.ok(badge.hidden);
+    assert.match(tile.title, /retry/);
     await update(index);
-    assert.equal(badge.textContent, "1");
+    assert.equal(badge.hidden, false);
     now = midnight;
     await update(index);
-    assert.equal(badge.textContent, "1");
+    assert.equal(badge.hidden, false);
     assert.equal(attempts, 2);
   } finally {
     globalThis.Worker = worker;
@@ -1412,6 +1418,9 @@ Deno.test("Rate measures both totals at answer time and never saves a partial su
     for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
     const index = indexLibrary(data);
     assert.equal(await withTotalVariance(index, entry, result), entry);
+    const partial = await tournamentRankings(index);
+    assert.ok(partial.rows.length && partial.failures.length);
+    assert.equal(partial.total, undefined);
     fails = false;
     const logged = await withTotalVariance(index, entry, result);
     assert.deepEqual(logged.totalVariance, { before: 19, after: 12 });
@@ -1800,19 +1809,19 @@ Deno.test("Rate refreshes cached rankings and both card pickers as a lockout ent
     };
     await refresh("No tournament");
     await updateBadge(index);
-    assert.equal(badge.textContent, "0");
+    assert.ok(badge.hidden);
     assert.ok(first.find("Priority").disabled);
     assert.ok(second.find("Locked out. Available in Rate from") && !second.find("Choose a field"));
     now++;
     await updateBadge(index);
-    assert.equal(badge.textContent, "1");
+    assert.equal(badge.hidden, false);
     await refresh("Start highest");
     assert.ok(first.find("Overall · 1 opponent") && second.find("Overall · 1 opponent"));
     await second.find("Priority").onclick();
     assert.ok(second.find("Draw"));
     const changed = indexLibrary({ ...data, info: { ...data.info, ratingLockoutWindowDays: 0 } });
     await updateBadge(changed);
-    assert.equal(badge.textContent, "0");
+    assert.ok(badge.hidden);
     second.update(changed);
     assert.ok(!second.find("Draw") && second.find("Locked out."));
   } finally {

@@ -82,7 +82,7 @@ export interface Library extends HistoryData {
     settings?: Settings;
     ratingsPerRound?: number;
     ratingPower?: number;
-    rateBadgeThreshold?: number;
+    variancePerCard?: number;
     ratingLockoutWindowDays?: number;
     comparisonHalfLifeDays?: number;
     scoreEntropy?: number;
@@ -157,7 +157,7 @@ function validate(data: Library) {
   const {
     ratingsPerRound,
     ratingPower,
-    rateBadgeThreshold,
+    variancePerCard,
     ratingLockoutWindowDays,
     comparisonHalfLifeDays,
     scoreEntropy,
@@ -171,10 +171,10 @@ function validate(data: Library) {
     throw new Error("Rating power p must be at least 1.");
   }
   if (
-    rateBadgeThreshold !== undefined &&
-    (!Number.isFinite(rateBadgeThreshold) || rateBadgeThreshold < 0)
+    variancePerCard !== undefined &&
+    (!Number.isFinite(variancePerCard) || variancePerCard < 0)
   ) {
-    throw new Error("Rate badge threshold must be zero or a positive number.");
+    throw new Error("Variance per card must be zero or a positive number.");
   }
   if (
     ratingLockoutWindowDays !== undefined &&

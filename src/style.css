@@ -177,13 +177,10 @@ header {
 }
 #competitions { position: relative; }
 #rate-badge {
-  position: absolute; top: .65rem; right: .65rem;
-  min-width: 1.65rem; padding: 0 .45rem; border-radius: 2rem;
-  font-size: .9rem; line-height: 1.65rem; font-weight: 700;
-  font-variant-numeric: tabular-nums; letter-spacing: 0;
-  background: var(--soft); color: var(--muted);
+  position: absolute; top: .8rem; right: .8rem;
+  width: .9rem; height: .9rem; border-radius: 50%;
+  background: #d6374d;
 }
-#rate-badge.above-threshold { background: #c33246; color: white; }
 @media (min-width: 681px) {
   #home { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(100%, 55rem); }
   .submenu .tiles { width: min(100%, 55rem); }

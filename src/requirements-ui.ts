@@ -2,11 +2,11 @@ import { indexLibrary } from "./storage.ts";
 import type { Index } from "./storage.ts";
 import {
   comparisonHalfLifeDays,
-  rateBadgeThreshold,
   ratingLockoutWindowDays,
   ratingPower,
   ratingsPerRound,
   setRatePreference,
+  variancePerCard,
 } from "./competitions.ts";
 import { baselineEntropy } from "./contract.ts";
 import { home } from "./editor.ts";
@@ -204,11 +204,12 @@ const parameters = {
     description:
       "At 1, Rate seeks the largest expected reduction in total variance. Higher powers favour pairs that improve individual ratings by more. This only affects pair selection. The default is 2.",
   },
-  rateBadgeThreshold: {
+  variancePerCard: {
     title: "Rate badge",
-    label: "Total variance threshold",
-    read: rateBadgeThreshold,
-    description: "The badge on Home counts tournaments with total variance above this value.",
+    label: "Variance per card",
+    read: variancePerCard,
+    description:
+      "Home shows a dot when total variance across all tournaments exceeds this value × the sum of the Cards column. The default is 1.",
   },
   ratingLockoutWindowDays: {
     title: "Locked cards",
@@ -270,7 +271,7 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
     const setting = value();
     try {
       await actions.save(index, () => {
-        if (key === "rateBadgeThreshold" || key === "ratingPower") {
+        if (key === "variancePerCard" || key === "ratingPower") {
           return setRatePreference(index, key, setting);
         }
         const updated = indexLibrary({ ...index.data, info: { ...info, [key]: setting } });
@@ -354,7 +355,7 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
       node("h1", "Rate"),
       parameterPanel(index, actions, "ratingsPerRound"),
       parameterPanel(index, actions, "ratingPower"),
-      parameterPanel(index, actions, "rateBadgeThreshold"),
+      parameterPanel(index, actions, "variancePerCard"),
       parameterPanel(index, actions, "ratingLockoutWindowDays"),
       parameterPanel(index, actions, "comparisonHalfLifeDays"),
     );

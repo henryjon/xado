@@ -17,12 +17,12 @@ import {
   applyFit,
   cardTournament,
   problem,
-  rateBadgeThreshold,
   ratingPool,
   ratingsPerRound,
   ratingWindowMs,
   totalVariance,
   tournamentCache,
+  variancePerCard,
 } from "./competitions.ts";
 import type { RankedTournament, Result } from "./competitions.ts";
 import { cardLockouts } from "./contract.ts";
@@ -48,22 +48,18 @@ export function rateBadge(tile: HTMLElement, badge: HTMLElement) {
   let generation = 0;
   return async (index: Index | null) => {
     const token = ++generation;
-    function show(text: string, description: string, highlight = false) {
-      badge.hidden = !text;
-      badge.textContent = text;
-      badge.className = highlight ? "above-threshold" : "";
+    function show(visible: boolean, description = "") {
+      badge.hidden = !visible;
       tile.title = description;
       tile.setAttribute("aria-label", description ? "Rate, " + description : "Rate");
     }
-    if (!index) return show("", "");
-    show("…", "Calculating tournament uncertainty");
-    const { rows, failures } = await tournamentRankings(index);
+    if (!index) return show(false);
+    show(false, "Calculating total variance");
+    const { total } = await tournamentRankings(index);
     if (token !== generation) return;
-    if (failures.length) return show("!", "Could not count all tournaments. Open Rate to retry.");
-    const threshold = rateBadgeThreshold(index);
-    const count = rows.filter((row) => row.score > threshold).length;
-    const noun = count === 1 ? "tournament" : "tournaments";
-    show(String(count), count + " " + noun + " with total variance above " + threshold, count > 0);
+    if (!total) return show(false, "Could not calculate total variance. Open Rate to retry.");
+    const above = total.variance > total.cards * variancePerCard(index);
+    show(above, above ? "Total variance is above the threshold" : "");
   };
 }
 
@@ -271,15 +267,12 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     const status = node("p");
     status.setAttribute("role", "status");
     root.append(status);
-    const { rows, failures, at } = await tournamentRankings(index, (field) => {
+    const { rows, failures, at, total } = await tournamentRankings(index, (field) => {
       status.textContent = "Calculating tournament uncertainty · " + field + "…";
     });
     if (token !== generation || current !== index) return;
     status.hidden = true;
-    if (!failures.length) {
-      const total = rows.reduce((sum, row) => sum + row.score, 0);
-      root.append(chart(index.data.comparisons, total, at));
-    }
+    if (total) root.append(chart(index.data.comparisons, total.variance, at));
     function start(row: RankedTournament) {
       const folder = index.data.folders.find((f) => f.name === row.tournament)!;
       return startRound(index, row.field, folder.id);

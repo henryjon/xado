@@ -18,8 +18,8 @@ export function ratingPower(index: Index) {
   return index.data.info.ratingPower ?? defaultRatingPower;
 }
 
-export function rateBadgeThreshold(index: Index) {
-  return index.data.info.rateBadgeThreshold ?? 20;
+export function variancePerCard(index: Index) {
+  return index.data.info.variancePerCard ?? 1;
 }
 
 export function comparisonHalfLifeDays(index: Index) {
@@ -262,7 +262,7 @@ export function tournamentCache(index: Index, now: number) {
 // Ranking and question preferences can reuse the same fitted model.
 export function setRatePreference(
   index: Index,
-  key: "ratingPower" | "rateBadgeThreshold",
+  key: "ratingPower" | "variancePerCard",
   value: number,
 ) {
   const { data } = index;
