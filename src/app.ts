@@ -1,4 +1,5 @@
 import { currentFormat, loadLocal, readBackup, updateParameters, writeLocal } from "./storage.ts";
+import type { StartupLog } from "./startup.ts";
 import type { Fit, Folder, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, openSyncedLibrary, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
@@ -19,7 +20,6 @@ import {
   itemTitle,
   tournamentLabel,
 } from "./tree.ts";
-import { startOffline } from "./offline.ts";
 import {
   cardScoreFormat,
   detailFields,
@@ -1219,18 +1219,29 @@ remove.onclick = () => {
   }
 };
 
-async function main() {
+export async function main(log: StartupLog) {
   const loading = element("loading");
   function progress(text: string) {
     loading.textContent = text;
     element("sync-state").textContent = text;
   }
   progress("Opening your cards…");
+  let stage = "Opening the database";
   try {
+    log(stage);
     db = await openSyncedLibrary(progress);
-    display(await loadLocal(db));
+    stage = "Reading local data";
+    log(stage + " · database " + db.version);
+    const saved = await loadLocal(db);
+    stage = "Displaying the app";
+    log(stage);
+    display(saved);
+    element("result").before(element("diagnostics"));
+    log("Ready");
   } catch (error) {
+    log(stage + " failed", error);
     db?.close();
+    loading.hidden = false;
     progress(
       error instanceof SyncError
         ? error.message
@@ -1238,11 +1249,13 @@ async function main() {
     );
     const retry = () => {
       globalThis.removeEventListener("online", retry);
-      void main();
+      void main(log);
     };
     loading.append(node("br"), button("Retry", retry, "action primary"));
     globalThis.addEventListener("online", retry, { once: true });
     return;
+  } finally {
+    element("startup-retry").hidden = true;
   }
   function refresh() {
     if (document.hidden) return;
@@ -1254,6 +1267,3 @@ async function main() {
   setInterval(refresh, 60000);
   if (!document.hidden && navigator.onLine !== false) void synchronize();
 }
-
-void startOffline();
-void main();

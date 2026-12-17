@@ -37,7 +37,7 @@ function worker(fetchFile, script = source) {
       let result;
       await fire("message", {
         data: "check-files",
-        ports: [{ postMessage: (value) => result = value }],
+        ports: [{ postMessage: (value) => result = value.result }],
       });
       return result;
     },
@@ -59,6 +59,13 @@ function online(url) {
 
 function offline() {
   throw new Error("Network disabled");
+}
+
+async function* assets(dir = "") {
+  for await (const file of Deno.readDir("dist/" + dir)) {
+    if (file.isDirectory) yield* assets(dir + file.name + "/");
+    else if (file.name !== "sw.js") yield dir + file.name;
+  }
 }
 
 Deno.test("startup uses the last theme before painting and tolerates blocked storage", async () => {
@@ -94,11 +101,10 @@ Deno.test("offline restart, missing file, repair and interrupted update", async 
     const [cache] = await store.keys();
     const cold = worker(offline);
     assert.equal(await cold.ready(), true);
-    for await (const file of Deno.readDir("dist")) {
-      if (file.name === "sw.js") continue;
-      const response = await cold.request(file.name);
-      assert.ok(response?.ok, file.name);
-      assert.deepEqual(await response.bytes(), await Deno.readFile("dist/" + file.name));
+    for await (const file of assets()) {
+      const response = await cold.request(file);
+      assert.ok(response?.ok, file);
+      assert.deepEqual(await response.bytes(), await Deno.readFile("dist/" + file));
     }
     assert.match(await (await cold.request("/?launch=1")).text(), /id="rows"/);
     assert.equal(cold.request("https://other.test/"), undefined);
@@ -108,10 +114,33 @@ Deno.test("offline restart, missing file, repair and interrupted update", async 
 
     await (await store.open(cache)).delete(root + "plane.svg");
     assert.equal(await cold.ready(), false);
-    assert.equal(await worker(online).ready(), true);
+    assert.equal(await worker(online).ready(), "repaired");
+    assert.equal(await cold.ready(), true);
+
+    const folder = cache.replace("xado-shell-", "js-");
+    const actions = root + folder + "/actions.js";
+    const page = await (await cold.request("/")).text();
+    assert.ok(page.includes("./" + folder + "/startup.js"));
+    assert.equal(cold.request("/actions.js"), undefined);
+    assert.equal(cold.request("/js-previous/actions.js"), undefined);
+    // A cached HTTP 200 from before withTotalVariance was exported used to
+    // pass verification but stop the entire module graph from loading.
+    const stale = () => new Response("export function button() {}");
+    await (await store.open(cache)).put(actions, stale());
+    assert.equal(await cold.ready(), false);
+    assert.equal(await worker(online).ready(), "repaired");
+    assert.match(
+      await (await cold.request(actions)).text(),
+      /export async function withTotalVariance/,
+    );
     assert.equal(await cold.ready(), true);
 
     const changed = source.replace(cache, "xado-shell-next");
+    const mixed = worker((url) => url === actions ? stale() : online(url), changed);
+    await assert.rejects(mixed.install(), /actions\.js/);
+    assert.equal(await cold.ready(), true);
+    const oldPage = worker((url) => url === root ? new Response("Old home") : online(url), changed);
+    await assert.rejects(oldPage.install(), /Could not download/);
     const broken = worker(
       (url) =>
         url.endsWith("style.css")

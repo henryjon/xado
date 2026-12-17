@@ -14,7 +14,7 @@
     <link rel="icon" type="image/png" href="./icon-192.png">
     <script src="./theme.js"></script>
     <link rel="stylesheet" href="./style.css">
-    <script type="module" src="./app.js"></script>
+    <script type="module" src="./startup.js"></script>
   </head>
   <body>
     <header>
@@ -34,7 +34,13 @@
       </div>
     </header>
     <main class="frame">
-      <p id="loading" role="status">Opening your cards…</p>
+      <p id="loading" role="status">Starting xado…</p>
+      <p id="startup-retry" hidden><button type="button" class="action primary">Reload xado</button></p>
+      <details id="diagnostics" hidden>
+        <summary>Startup diagnostics</summary>
+        <pre id="startup-log"></pre>
+        <button type="button" id="copy-log" class="action">Copy log</button>
+      </details>
       <noscript>Turn on JavaScript to open your cards.</noscript>
       <nav id="home" class="tiles" aria-label="Home" hidden>
         <div class="home-overview">

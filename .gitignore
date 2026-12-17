@@ -1,4 +1,5 @@
 /dist/
+/.test-imports.json
 /xado.zip
 .DS_Store
 .env

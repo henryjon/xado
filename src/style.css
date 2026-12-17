@@ -237,6 +237,12 @@ header {
   margin: 0 .45rem 0 .2rem;
 }
 #empty, #loading, #none { text-align: center; padding-block: 3rem; }
+#startup-retry { text-align: center; }
+#startup-log {
+  padding: .8rem; background: var(--soft); border-radius: .6rem;
+  white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem;
+  max-height: 35svh; overflow: auto; user-select: text;
+}
 #empty { padding-top: clamp(3rem, 20vh, 12rem); }
 #empty img { margin-bottom: 1.3rem; filter: drop-shadow(0 10px 10px #2764cd25); }
 h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); letter-spacing: -.045em; line-height: 1.18; }

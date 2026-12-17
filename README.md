@@ -274,6 +274,12 @@ Use the installed apps for [xado.hjgiles001.workers.dev](https://xado.hjgiles001
 
 Keep the key file private and save a recovery copy in a password manager. Anyone with this key can read and replace the synced library. Paste it only in your own trusted xado app. A connected device remembers the key in IndexedDB and can copy it again. The app cannot recover a lost key from the server.
 
+### If xado gets stuck starting up
+
+Keep xado installed and leave website data intact. Open the installed app online so it can check for an update. Each release has its own JavaScript directory. The offline installer checks the downloaded scripts against the release before switching over. The updater runs independently of the card library.
+
+If startup fails or takes over 15 seconds, expand **Startup diagnostics** and use **Copy log**. Then try **Reload xado**. After a successful start, the same log is in **Data & sync → Startup diagnostics**. It includes the release, launch steps, offline file checks and the most recent saved issue. The log stays on the device and excludes card contents and sync keys.
+
 ### If xado cannot open the database
 
 Keep xado installed and leave its website data intact. **Ready offline** checks the app files. **Last synced** in **Data & sync** confirms a data sync.

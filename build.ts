@@ -26,6 +26,7 @@ const files = [
   "parameters.svg",
   "appearance.svg",
   "settings.svg",
+  "startup.ts",
   "offline.ts",
   "storage.ts",
   "parameters-ui.ts",
@@ -60,25 +61,57 @@ const files = [
 ];
 const sw = await Deno.readTextFile("src/sw.js");
 const hash = createHash("sha256").update(sw);
-const paths: string[] = [];
-await Deno.mkdir("dist", { recursive: true });
-
+const output = new Map<string, Uint8Array>();
+const encoder = new TextEncoder();
 for (const file of files) {
   const name = file.replace(/\.ts$/, ".js");
   const bytes = file.endsWith(".ts")
-    ? new TextEncoder().encode(
+    ? encoder.encode(
       stripTypeScriptTypes(await Deno.readTextFile("src/" + file), {
         mode: "transform",
       }).replaceAll('.ts"', '.js"'),
     )
     : await Deno.readFile("src/" + file);
-  await Deno.writeFile("dist/" + name, bytes);
-  paths.push(name === "index.html" ? "./" : "./" + name);
+  output.set(name, bytes);
   hash.update(name).update(bytes);
 }
 
-// Changing any app file changes sw.js, triggering the browser's update process.
+// Version the whole module graph together. Relative imports and the fitting
+// worker stay inside this directory, even across a service worker handover.
 const revision = hash.digest("hex").slice(0, 16);
-const config = `const CACHE = "xado-shell-${revision}";\nconst FILES = ${JSON.stringify(paths)};\n`;
+const directory = "js-" + revision;
+await Deno.mkdir("dist/" + directory, { recursive: true });
+const paths: string[] = [];
+const scripts: Record<string, string> = {};
+const imports: Record<string, string> = {};
+for (const [file, bytes] of output) {
+  const module = file.endsWith(".js") && file !== "theme.js";
+  const name = module ? directory + "/" + file : file;
+  const content = file === "index.html"
+    ? encoder.encode(
+      new TextDecoder().decode(bytes).replace("./startup.js", "./" + directory + "/startup.js"),
+    )
+    : bytes;
+  await Deno.writeFile("dist/" + name, content);
+  paths.push(name === "index.html" ? "./" : "./" + name);
+  if (module) {
+    scripts[name] = createHash("sha256").update(bytes).digest("hex");
+    imports["./dist/" + file] = "./dist/" + name;
+  }
+}
+
+// Tests import the exact release files through stable module names.
+await Deno.writeTextFile(".test-imports.json", JSON.stringify({ imports }));
+const config =
+  `const CACHE = "xado-shell-${revision}";\nconst FILES = ${JSON.stringify(paths)};\n` +
+  `const SCRIPTS = ${JSON.stringify(scripts)};\n`;
 await Deno.writeTextFile("dist/sw.js", config + sw);
+
+// Only remove files produced by previous builds.
+for await (const file of Deno.readDir("dist")) {
+  if (file.isDirectory && /^js-[0-9a-f]{16}$/.test(file.name) && file.name !== directory) {
+    await Deno.remove("dist/" + file.name, { recursive: true });
+  }
+  if (file.isFile && imports["./dist/" + file.name]) await Deno.remove("dist/" + file.name);
+}
 console.log(`Built xado ${revision}.`);
