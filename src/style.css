@@ -598,6 +598,9 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   font-variant-numeric: tabular-nums;
 }
 .score-chart.intraday { --accent: var(--green); }
+.score-chart.variance { --accent: var(--purple); }
+.variance .chart-ranges { margin-block: .8rem; }
+.variance .chart-plot { grid-template-rows: clamp(7rem, 17svh, 10rem) auto; }
 .touch-history > summary { padding-inline: 1.25rem; }
 .touch-history > summary::before {
   content: ""; display: inline-block; vertical-align: middle;

@@ -1,7 +1,14 @@
 import type { Index } from "./storage.ts";
+import type { Comparison } from "./history.ts";
 import { indexLibrary } from "./storage.ts";
 import type { RankedTournament, Request, Result } from "./competitions.ts";
-import { applyFit, problem, rankTournaments, tournamentCache } from "./competitions.ts";
+import {
+  applyFit,
+  problem,
+  rankTournaments,
+  totalVariance,
+  tournamentCache,
+} from "./competitions.ts";
 import { element, node } from "./ui.ts";
 
 export interface Actions {
@@ -27,14 +34,7 @@ export function fit(request: Request): Promise<Result> {
 
 // Recover the joint uncertainty in the worker without writing to the library.
 // Run fields sequentially to bound memory, especially on phones.
-export async function tournamentRankings(
-  index: Index,
-  progress?: (field: string) => void,
-): Promise<{
-  rows: RankedTournament[];
-  failures: string[];
-}> {
-  const now = Date.now();
+async function tournamentSummaries(index: Index, now: number, progress?: (field: string) => void) {
   const { fields, until } = tournamentCache(index, now);
   const totals = new Map<string, Result["summaries"]>();
   const failures: string[] = [];
@@ -57,8 +57,34 @@ export async function tournamentRankings(
       failures.push(field + " · " + message(e));
     }
   }
+  return { totals, failures, until };
+}
+
+export async function tournamentRankings(
+  index: Index,
+  progress?: (field: string) => void,
+): Promise<{ rows: RankedTournament[]; failures: string[]; at: number }> {
+  const at = Date.now();
+  const { totals, failures, until } = await tournamentSummaries(index, at, progress);
   if (Date.now() >= until) return tournamentRankings(index, progress);
-  return { rows: rankTournaments(totals, now), failures };
+  return { rows: rankTournaments(totals, at), failures, at };
+}
+
+// Evaluate both sides at the answer time. A refit can change other tournaments
+// in the same field, while every other field keeps its cached covariance.
+export async function withTotalVariance(index: Index, entry: Comparison, result: Result) {
+  const { totals, failures } = await tournamentSummaries(index, entry.at);
+  // A failure in an unrelated field must not lose the answer or log a partial sum.
+  if (failures.length) return entry;
+  const sum = (summaries: Result["summaries"]) =>
+    summaries.reduce((v, t) => v + totalVariance(t.entries, entry.at), 0);
+  let unchanged = 0;
+  for (const [field, summaries] of totals) {
+    if (field !== result.field) unchanged += sum(summaries);
+  }
+  const before = unchanged + sum(totals.get(result.field)!);
+  const after = unchanged + sum(result.summaries);
+  return { ...entry, totalVariance: { before, after } };
 }
 
 export async function refit(index: Index, fields: string[]) {

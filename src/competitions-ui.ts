@@ -10,6 +10,7 @@ import {
   refit,
   select,
   tournamentRankings,
+  withTotalVariance,
 } from "./actions.ts";
 import {
   answer,
@@ -21,6 +22,7 @@ import {
   ratingsPerRound,
   ratingWindowMs,
   totalVariance,
+  tournamentCache,
 } from "./competitions.ts";
 import type { RankedTournament, Result } from "./competitions.ts";
 import { cardLockouts } from "./contract.ts";
@@ -29,6 +31,7 @@ import type { Question } from "./questions.ts";
 import { edit } from "./edit-ui.ts";
 import { home } from "./editor.ts";
 import { modelTables } from "./tables.ts";
+import { varianceChart } from "./rate-chart.ts";
 import type { Index, Note } from "./storage.ts";
 import { folderLabel, itemNotes, itemTitle, tournamentLabel } from "./tree.ts";
 import { markTitle, node, timestamp } from "./ui.ts";
@@ -201,6 +204,7 @@ function fieldTables(index: Index, refitAll: () => Promise<void>) {
 }
 
 export function competitionsView(root: HTMLElement, actions: Actions, requiredNid?: number) {
+  const chart = varianceChart();
   let active = "", tournamentId = 0, roundComplete = false, count = 0, excluded: string[] = [];
   let feedback = "", progress = "", error = "";
   let question: Question | null = null;
@@ -260,11 +264,15 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     const status = node("p");
     status.setAttribute("role", "status");
     root.append(status);
-    const { rows, failures } = await tournamentRankings(index, (field) => {
+    const { rows, failures, at } = await tournamentRankings(index, (field) => {
       status.textContent = "Calculating tournament uncertainty · " + field + "…";
     });
     if (token !== generation || current !== index) return;
     status.hidden = true;
+    if (!failures.length) {
+      const total = rows.reduce((sum, row) => sum + row.score, 0);
+      root.append(chart(index.data.comparisons, total, at));
+    }
     function start(row: RankedTournament) {
       const folder = index.data.folders.find((f) => f.name === row.tournament)!;
       return startRound(index, row.field, folder.id);
@@ -332,6 +340,9 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
         ask: true,
       });
       if (token !== generation) return;
+      // Starting Rate from a card can bypass both the badge and tournament list.
+      const { fields } = tournamentCache(index, now);
+      if (!fields.has(active)) fields.set(active, Promise.resolve(result.summaries));
       excluded = ignore;
       showFit(result, tournament, now);
     } catch (e) {
@@ -365,7 +376,8 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
           ask: more,
           previous: q,
         });
-        return applyFit(index, result, entry);
+        const logged = await withTotalVariance(index, entry, result);
+        return applyFit(index, result, logged);
       });
       roundComplete = !more;
       current = next;
@@ -379,6 +391,9 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
         !!next.data.info.fields[field].selected_is_lower,
         choice,
       );
+      if (!next.comparisons.get(entry.id)?.totalVariance) {
+        feedback += "\nA field failed to fit, so the total variance could not be logged.";
+      }
     } catch (e) {
       error = message(e);
       if (current !== index) question = null;
@@ -449,7 +464,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       return;
     }
     if (!active) {
-      if (requiredNid === undefined) void showTournaments(index);
+      if (requiredNid === undefined) return showTournaments(index);
       else if (target) showFields(index, target);
       else root.append(node("p", "This card no longer exists."));
       return;
@@ -461,7 +476,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       node("strong", active + " · " + count + " answered"),
       button("End session", () => {
         reset();
-        render(index);
+        return render(index);
       }),
     );
     session.className = "tools rate-session";

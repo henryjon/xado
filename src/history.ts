@@ -25,6 +25,7 @@ export interface Comparison {
   second: Participant;
   outcome: "first" | "second" | "draw";
   archived: boolean;
+  totalVariance?: { before: number; after: number };
   originalRatings?: Record<string, string>;
 }
 
@@ -57,6 +58,10 @@ function validNumber(n: number) {
   return Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000;
 }
 
+function validVariance(n: number) {
+  return Number.isFinite(n) && n >= 0;
+}
+
 function participant(p: Participant) {
   return p && validNumber(p.nid) && typeof p.title === "string" &&
     (p.days === null || (Number.isFinite(p.days) && p.days >= 0));
@@ -87,6 +92,8 @@ export function checkHistory(data: HistoryData) {
       typeof c.field !== "string" || !c.field || !participant(c.first) || !participant(c.second) ||
       !["first", "second", "draw"].includes(c.outcome) || typeof c.archived !== "boolean" ||
       c.id !== [c.field, c.at, c.first.nid, c.second.nid].join("/") || comparisons.has(c.id) ||
+      (c.totalVariance !== undefined &&
+        (!validVariance(c.totalVariance?.before) || !validVariance(c.totalVariance?.after))) ||
       (c.originalRatings !== undefined &&
         (!c.originalRatings || typeof c.originalRatings !== "object" ||
           Array.isArray(c.originalRatings) || Object.values(c.originalRatings).some((v) =>

@@ -271,6 +271,10 @@ Deno.test("restore rejects standalone card and history files, invalid events and
       (f) => f.comparisons.push(f.comparisons[0]),
       (f) => f.comparisons[0].timestamp = "invalid",
       (f) => f.comparisons[0].archived = null,
+      (f) => f.comparisons[0].totalVariance = null,
+      (f) => f.comparisons[0].totalVariance = { before: 12 },
+      (f) => f.comparisons[0].totalVariance = { before: -1, after: 12 },
+      (f) => f.comparisons[0].totalVariance = { before: 5, after: "3" },
     ]
   ) {
     const file = exampleBackup();
@@ -361,7 +365,9 @@ Deno.test("history persists through offline restart, encrypted transfer, simulta
   const start = { secret, checked: 0, pending: true, revision: 0 };
   const base = indexLibrary(fixture());
   const old = await syncOnce(base, start, undefined, host.fetch);
-  const library = readBackup(JSON.stringify(exampleBackup()));
+  const data = exampleBackup();
+  data.comparisons[0].totalVariance = { before: 1357.299961, after: 1318.916761 };
+  const library = readBackup(JSON.stringify(data));
   globalThis.indexedDB = database();
   try {
     const db = await openLibrary();
@@ -377,6 +383,10 @@ Deno.test("history persists through offline restart, encrypted transfer, simulta
     assert.equal(new TextDecoder().decode(payload).includes("Before rename"), false);
     const phone = await syncOnce(base, old.link, undefined, host.fetch);
     assert.deepEqual(phone.library.data, library.data);
+    assert.deepEqual(
+      phone.library.data.comparisons[0].totalVariance,
+      data.comparisons[0].totalVariance,
+    );
     const changed = structuredClone(library.data);
     changed.comparisons[0].outcome = "draw";
     const conflict = await syncOnce(indexLibrary(changed), restored.link, undefined, host.fetch);

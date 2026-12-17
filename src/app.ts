@@ -756,12 +756,15 @@ function navigate() {
       back.onclick = () => backTo("#card/" + rate.nid);
       element("path").append(back);
     }
-    if (route === "#statistics") {
+    if (route === "#statistics" || route === "#competitions") {
       let midnight = new Date().setHours(0, 0, 0, 0);
       refreshVisiblePage = () => {
         // Keep the inspected point steady, but never leave Today on yesterday's data.
         const today = new Date().setHours(0, 0, 0, 0);
-        if (today === midnight && work.querySelector(".chart-plot:focus")) return;
+        if (rate) {
+          // Leave an active round alone. Its next visit to the list uses the new day.
+          if (today === midnight || !work.querySelector(".variance")) return;
+        } else if (today === midnight && work.querySelector(".chart-plot:focus")) return;
         midnight = today;
         showWorkspace(route, library);
       };

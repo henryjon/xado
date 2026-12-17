@@ -114,6 +114,10 @@ Each choice shows the card’s own **Score**, calculated the same way as on the 
 
 Open **Rate** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
 
+The **Total variance** chart sums every tournament in the list at full precision. It opens on **Today** (from local midnight). Choose **2d** for 48 hours, **7d** for seven days or **1m** for one calendar month. The signed change compares the current total with the value just before the first recorded rating in that period. Eligible cards and touch ages can change between ratings.
+
+Tap, drag or use the arrow keys to inspect the field and the before and after totals for a rating. Every answer, including a draw or a rating started from a card, saves both totals with the comparison. They work offline and travel with backups and encrypted sync. Deleting a comparison removes its point. Earlier comparisons without recorded totals remain part of the model.
+
 To rate one card, open it and tap **Rate**. Choose a field to start a round of the usual length. Every pair includes that card and an eligible opponent in its tournament. A shared field lists the folder that owns it. You can only rate fields the card owns and that have an opponent. If you run out of distinct questions, the session stops offering pairs. **End session** returns to the field picker and **Card** takes you back to the card.
 
 Live cards sit out every Rate tournament. Locked cards return to Rate when their last applicable lockout has seven days or less remaining by default. This includes lockouts on parent folders. Change the window in **Settings → Parameters → Rate**. Contract draws and the Score baseline always wait for all lockouts to expire.

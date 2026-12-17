@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "../dist/competitions-ui.js";
 import { answer } from "../dist/competitions.js";
-import { tournamentRankings } from "../dist/actions.js";
+import { tournamentRankings, withTotalVariance } from "../dist/actions.js";
 import { renderActivity } from "../dist/activity.js";
 import { cardScore } from "../dist/contract.js";
 import { contractView, renderLiveCards, tournamentTablesPage } from "../dist/contract-ui.js";
 import { cardActions, cardViews, edit, newFolder } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsView } from "../dist/statistics.js";
+import { varianceChart } from "../dist/rate-chart.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { editCard, editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
 import {
@@ -1277,6 +1278,16 @@ Deno.test("Home and Rate use total variance for every pair selection power with 
     assert.equal(root.all.filter((el) => el.className === "uncertainty-row").length, 4);
     assert.ok(root.all.some((el) => el.textContent === "Cards"));
     assert.ok(root.all.some((el) => el.textContent === "Total variance"));
+    assert.ok(root.all.some((el) => el.textContent === "92.5"));
+    const recorded = await withTotalVariance(index, { at: Date.now() }, {
+      field: "Priority",
+      summaries: [10, 12, 14].map((v) => ({
+        entries: Array(2).fill({ recurring: false, cov: [[v / 2]] }),
+      })),
+    });
+    // Include all tournaments in the refitted field and the untouched Frog field.
+    assert.ok(Math.abs(recorded.totalVariance.before - 92.54) < 1e-10);
+    assert.equal(recorded.totalVariance.after, 55);
     assert.ok(!root.all.some((el) => el.tag === "sup"));
     const show = () =>
       settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters/rate");
@@ -1370,6 +1381,43 @@ Deno.test("Rate badge retries a failed fit and constant ratings stay unchanged a
   } finally {
     globalThis.Worker = worker;
     Date.now = clock;
+  }
+});
+
+Deno.test("Rate measures both totals at answer time and never saves a partial sum", async () => {
+  const worker = globalThis.Worker;
+  const at = Date.now() - 3 * 86400000;
+  const cov = labels.map((_, i) => labels.map((_, j) => i === 1 && j === 1 ? 10 : 0));
+  const recurring = { recurring: true, cov, lastTouch: at };
+  const fixed = { recurring: false, cov: [[3]] };
+  const summaries = (a, b) => [{ tournament: "xado", entries: [a, b] }];
+  const result = { field: "Priority", summaries: summaries(fixed, fixed) };
+  const entry = { at, field: "Priority" };
+  let fails = true;
+  globalThis.Worker = class {
+    terminate() {}
+    postMessage({ field }) {
+      const data = field === "Priority"
+        ? { result: { summaries: summaries(recurring, fixed) } }
+        : fails
+        ? { error: "Unavailable" }
+        : { result: { summaries: summaries(fixed, fixed) } };
+      queueMicrotask(() => this.onmessage({ data }));
+    }
+  };
+  try {
+    const data = fixture();
+    data.info.fields.Frog = {};
+    for (const folder of data.folders) folder.parameters.one.Frog = false;
+    for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
+    const index = indexLibrary(data);
+    assert.equal(await withTotalVariance(index, entry, result), entry);
+    fails = false;
+    const logged = await withTotalVariance(index, entry, result);
+    assert.deepEqual(logged.totalVariance, { before: 19, after: 12 });
+    assert.equal(entry.totalVariance, undefined);
+  } finally {
+    globalThis.Worker = worker;
   }
 });
 
@@ -1578,9 +1626,71 @@ Deno.test("an open Rate session follows a renamed recursive folder by ID", async
   }
 });
 
+Deno.test("Rate chart starts today, changes period and inspects before and after each rating", () => {
+  const previous = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    createElementNS: (_, tag) => new Element(tag),
+  };
+  try {
+    const now = new Date(2026, 2, 31, 12).getTime(), hour = 3600000;
+    const midnight = new Date(now).setHours(0, 0, 0, 0);
+    const month = new Date(2026, 1, 28, 12).getTime();
+    const rating = (at, before, after) => ({ at, field: "Frog", totalVariance: { before, after } });
+    const log = [
+      rating(now - hour, 1345.25, 1346),
+      rating(now + 1, 5, 6),
+      { at: now - 2 * hour },
+      rating(month - 1, 9000, 9001),
+      rating(month, 2500, 2400),
+      rating(midnight, 1370, 1350),
+      rating(now - 7 * 24 * hour, 1800, 1750),
+      rating(now - 48 * hour, 1400, 1390),
+    ];
+    const render = varianceChart();
+    const root = render(log, 1347, now);
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const plot = () => root.all.find((el) => el.role === "slider");
+    assert.equal(find("Today")["aria-pressed"], "true");
+    assert.ok(find("-23.0 · 2 ratings") && find("1370.0 → 1347.0"));
+    const graph = plot().all.find((el) => el.tag === "svg");
+    graph.getBoundingClientRect = () => ({ left: 20, width: 300 });
+    plot().onpointermove({ clientX: 20 });
+    assert.ok(find("1370.0 → 1350.0"));
+    plot().onkeydown({ key: "ArrowRight", preventDefault() {} });
+    assert.match(plot()["aria-valuetext"], /Frog, 1345.3 → 1346.0/);
+    for (
+      const [range, summary] of [
+        ["2d", "-53.0 · 3 ratings"],
+        ["7d", "-453.0 · 4 ratings"],
+        ["1m", "-1153.0 · 5 ratings"],
+      ]
+    ) {
+      find(range).onclick();
+      assert.equal(find(range)["aria-pressed"], "true");
+      assert.ok(find(summary));
+    }
+    const refreshed = render(log, 1348, now);
+    assert.ok(refreshed.all.some((el) => el.textContent === "-1152.0 · 5 ratings"));
+    const empty = render([{ at: now }], 100, now);
+    assert.ok(
+      empty.all.some((el) => el.textContent === "No variance recorded for this period yet."),
+    );
+    assert.ok(!empty.all.some((el) => el.role === "slider"));
+    const single = render([rating(now, 0, 0)], 0, now);
+    const path = single.all.find((el) => el.tag === "path");
+    assert.ok(path && !/NaN|Infinity/.test(path.d));
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Rate shows the tournament total and change after each saved answer, including the last", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
-  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    createElementNS: (_, tag) => new Element(tag),
+  };
   globalThis.scrollTo = () => {};
   try {
     const data = fixture();
@@ -1593,12 +1703,16 @@ Deno.test("Rate shows the tournament total and change after each saved answer, i
     let before = Number(initialTotal);
     assert.equal(total(), before.toFixed(1));
     await find("Skip").onclick();
+    assert.equal(saved.length, 0);
     assert.equal(total(), before.toFixed(1));
     assert.equal(metric().children.length, 2);
     for (const key of ["A", "Space"]) {
       await root.all.find((el) => el["aria-keyshortcuts"] === key).onclick();
       const { rows } = await tournamentRankings(saved.at(-1));
       assert.equal(total(), rows[0].score.toFixed(1));
+      const { totalVariance } = saved.at(-1).data.comparisons.at(-1);
+      assert.equal(totalVariance.before.toFixed(1), before.toFixed(1));
+      assert.equal(totalVariance.after, rows[0].score);
       const change = rows[0].score - before;
       const sign = change > 0 ? "+" : "";
       assert.equal(metric().children[2].textContent, "(" + sign + change.toFixed(1) + ")");
@@ -1609,6 +1723,9 @@ Deno.test("Rate shows the tournament total and change after each saved answer, i
     assert.equal(metric().children.length, 2);
     await find("End session").onclick();
     assert.equal(metric(), undefined);
+    assert.ok(find("All tournaments"));
+    assert.ok(root.all.some((el) => el.textContent?.endsWith(" · 2 ratings")));
+    assert.ok(root.all.some((el) => el.role === "slider"));
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -1771,6 +1888,8 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
       assert.equal(index.fits.get("Priority/10").state.tournament, "xado");
       const { rows } = await tournamentRankings(index);
       const child = rows.find((row) => row.tournament === "xado::Child");
+      assert.equal(rows.length, 2);
+      assert.equal(event.totalVariance.after, rows.reduce((sum, row) => sum + row.score, 0));
       const metric = root.all.find((el) => el.className === "rate-variance");
       assert.equal(metric.children[1].textContent, child.score.toFixed(1));
     }
