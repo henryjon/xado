@@ -3,7 +3,7 @@ import { bar, button, deleteComparison, input } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { touchActions } from "./edit-ui.ts";
 import type { Comparison, Participant, Touch } from "./history.ts";
-import { itemTouchTimes } from "./history.ts";
+import { bountyOf, earnedScore, itemTouchTimes, needsClaim } from "./history.ts";
 import { ageLabel } from "./questions.ts";
 import { folderPath, itemTitle } from "./tree.ts";
 import { element, node, pair, raw, scoreLabel, timestamp } from "./ui.ts";
@@ -87,7 +87,18 @@ function eventDetails(event: Event, index: Index, actions: Actions, nid?: number
       pair("Source", event.source),
       pair("Time (UTC)", new Date(event.at).toISOString()),
     );
-    if (event.score !== undefined) fields.append(pair("Score at touch", String(event.score)));
+    if (event.score !== undefined) {
+      const bounty = bountyOf(event);
+      fields.append(
+        pair("Score at touch", String(event.score)),
+        pair("Bounty", bounty === null ? "Pending" : String(bounty)),
+      );
+      if (event.claimedAt !== undefined) {
+        fields.append(pair("Claim time", timestamp.format(event.claimedAt)));
+      }
+      const earned = earnedScore(event);
+      if (earned !== undefined) fields.append(pair("Points earned", String(earned)));
+    }
   } else {
     const side = (name: string, p: Participant) => {
       fields.append(
@@ -155,11 +166,14 @@ function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
   time.dateTime = new Date(event.at).toISOString();
   if ("nid" in event) {
     line.append(node("span", event.source, "event-label"));
-    if (event.score !== undefined) line.append(scoreLabel(event.score));
+    const earned = earnedScore(event);
+    if (needsClaim(event)) line.append(node("span", "Awaiting claim", "sub"));
+    else if (earned !== undefined) line.append(scoreLabel(earned));
     line.append(time);
     const title = eventTitle(index, event);
     summary.append(line, node("span", title.replace(/<br\s*\/?>/gi, " "), "event-title"));
     if (event.note) summary.append(node("span", event.note, "touch-note"));
+    if (event.claimNote) summary.append(node("span", "Claim · " + event.claimNote, "touch-note"));
   } else {
     line.append(node("span", event.field, "event-label"));
     if (event.archived) line.append(node("span", "Archived", "archived"));
@@ -215,7 +229,8 @@ export function selectEvents(
     !!index.sources.get(n.nid)?.title.toLocaleLowerCase().includes(query);
   const events: Event[] = page.touches
     ? (page.nid === undefined ? index.data.touches : itemTouches(index, page.nid)).filter((t) =>
-      matches(t) || t.note?.toLocaleLowerCase().includes(query)
+      matches(t) || t.note?.toLocaleLowerCase().includes(query) ||
+      t.claimNote?.toLocaleLowerCase().includes(query)
     )
     : index.data.comparisons.filter((c) =>
       involves(c, page.nid) && (!field || field === c.field) &&
@@ -289,7 +304,7 @@ export function touchHistory(actions: Actions) {
   const summary = node("summary", "Touches");
   const search = input("", "Search titles, notes or IDs");
   search.type = "search";
-  search.setAttribute("aria-label", "Search touches by title, touch note or note ID");
+  search.setAttribute("aria-label", "Search touches by title, touch note, claim note or note ID");
   const box = node("label", undefined, "search");
   box.append(search);
   const rows = node("div");

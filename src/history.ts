@@ -6,8 +6,33 @@ export interface Touch {
   at: number;
   score?: number;
   note?: string;
+  bounty?: number | null;
+  claimedAt?: number;
+  claimNote?: string;
   title: string;
   source: "Review" | "Pythonista" | "Library" | "Xado";
+}
+
+// Vienna midnight is one instant on all devices, even when travelling.
+// Touches from an earlier app version can fall on either side of the cutoff.
+const claimsStart = Date.parse("2026-12-19T00:00:00+01:00");
+
+export function bountyOf(touch: Touch) {
+  if (touch.score === undefined) return undefined;
+  return touch.bounty ?? (touch.at < claimsStart ? 1 : null);
+}
+
+export function earnedScore(touch: Touch) {
+  const bounty = bountyOf(touch);
+  return bounty == null || touch.score === undefined ? undefined : touch.score * bounty;
+}
+
+export function needsClaim(touch: Touch): touch is Touch & { score: number } {
+  return bountyOf(touch) === null;
+}
+
+export function validBounty(value: number) {
+  return Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
 export interface Participant {
@@ -62,6 +87,13 @@ function validVariance(n: number) {
   return Number.isFinite(n) && n >= 0;
 }
 
+function validClaim(t: Touch) {
+  if (t.bounty == null) return t.claimedAt === undefined && t.claimNote === undefined;
+  return t.score !== undefined && validBounty(t.bounty) &&
+    t.claimedAt !== undefined && validNumber(t.claimedAt) &&
+    (t.claimNote === undefined || typeof t.claimNote === "string");
+}
+
 function participant(p: Participant) {
   return p && validNumber(p.nid) && typeof p.title === "string" &&
     (p.days === null || (Number.isFinite(p.days) && p.days >= 0));
@@ -78,6 +110,7 @@ export function checkHistory(data: HistoryData) {
       !validNumber(t.nid) || !validNumber(t.at) || typeof t.title !== "string" ||
       (t.note !== undefined && typeof t.note !== "string") ||
       (t.score !== undefined && (!Number.isFinite(t.score) || t.score <= 0)) ||
+      !validClaim(t) ||
       !["Review", "Pythonista", "Library", "Xado"].includes(t.source) ||
       t.id !== t.nid + "/" + t.at || touches.has(t.id)
     ) {

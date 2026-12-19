@@ -48,7 +48,7 @@ Deno.test("Home matches today's Statistics total and resets at local midnight", 
 });
 
 Deno.test("Home rounds the total once to exactly four decimal places", () => {
-  const at = Date.now();
+  const at = new Date(2026, 11, 18, 12).getTime();
   assert.equal(todayScoreLabel([], at), "0.0000");
   assert.equal(todayScoreLabel([{ at, score: 12.12344 }, { at, score: .00004 }], at), "12.1235");
   assert.equal(todayScoreLabel([{ at, score: 1e-8 }], at), "0.0000");

@@ -15,6 +15,7 @@ import { atHome } from "./rules.ts";
 import type { Context, Rule } from "./rules.ts";
 import { edit, timingButtons, touchWithNoteButton } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
+import { earnedScore, needsClaim } from "./history.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel, itemNotes } from "./tree.ts";
 import { markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
@@ -209,13 +210,19 @@ function recentTouches({ index, items, now }: Selection) {
     return section;
   }
   const { wrap, body } = cardTable(label, "recent-touches", ["Title", "Folder", "Touched"]);
-  for (const { nid, title, at, score } of history) {
+  for (const event of history) {
+    const { nid, title, at } = event;
     const item = items.get(nid)!;
     const row = node("tr"), when = node("td");
     const time = node("time", timestamp.format(at));
     time.dateTime = new Date(at).toISOString();
     when.append(time);
-    if (score !== undefined) when.append(scoreLabel(score, "Score at touch"));
+    if (needsClaim(event)) {
+      when.append(scoreLabel(event.score, "Score at touch"), node("span", "Awaiting claim", "sub"));
+    } else {
+      const earned = earnedScore(event);
+      if (earned !== undefined) when.append(scoreLabel(earned, "Earned"));
+    }
     row.append(
       node("td", title || item.note.title || "Untitled"),
       folderCell(index, item.folder),
@@ -251,6 +258,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
       );
       if (score !== undefined) {
         result.append(scoreLabel(score, "Score at touch"));
+        result.append(node("p", "Open Claim on Home to earn points for this touch.", "sub"));
       } else result.append(node("p", "No touch recorded", "sub"));
       if (completed.url) {
         const url = node("p");

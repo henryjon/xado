@@ -11,6 +11,7 @@ import {
 import { atHome, context, matches } from "../dist/rules.js";
 import {
   addFolder,
+  claimTouch,
   deleteCard,
   duration,
   editCard,
@@ -196,7 +197,8 @@ Deno.test("manual touches score a Live card against the other cards before clear
 });
 
 Deno.test("backdating updates history without changing daily or cumulative scores", () => {
-  const index = touch(configured(), 1);
+  const pending = touch(configured(), 1);
+  const index = claimTouch(pending, pending.data.touches.at(-1).id, { bounty: .5 });
   const now = Date.now();
   const before = scoreHistory(index.data.touches, now);
   assert.ok(before.recent.at(-1).score > 0);

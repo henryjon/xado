@@ -1,6 +1,6 @@
 import { cardScore } from "./contract.ts";
 import { indexLibrary } from "./storage.ts";
-import { itemTouchTimes } from "./history.ts";
+import { itemTouchTimes, needsClaim, validBounty } from "./history.ts";
 import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { itemRecurrence, recurrenceAt, resolveParameter } from "./parameters.ts";
@@ -302,11 +302,45 @@ function saveTouches(index: Index, note: Note, times: number[], touches: Touch[]
   });
 }
 
+export interface Claim {
+  bounty: number;
+  note?: string;
+}
+
+function claimed(event: Touch, claim: Claim, now: number): Touch {
+  if (!needsClaim(event)) throw new Error("This touch is not waiting for a claim.");
+  if (!validBounty(claim.bounty)) throw new Error("Enter a bounty between 0 and 1.");
+  const claimNote = claim.note?.trim();
+  return { ...event, bounty: claim.bounty, claimedAt: now, ...(claimNote ? { claimNote } : {}) };
+}
+
+export function claimTouch(index: Index, id: string, claim: Claim) {
+  const event = index.touches.get(id);
+  if (!event) throw new Error("This touch no longer exists.");
+  const updated = claimed(event, claim, Date.now());
+  return indexLibrary({
+    ...index.data,
+    touches: index.data.touches.map((t) => t === event ? updated : t),
+  });
+}
+
 export function touch(
   index: Index,
   nid: number,
   backdatedAt?: number,
   touchNote?: string,
+) {
+  return recordTouch(index, nid, { backdatedAt, touchNote });
+}
+
+export function touchAndClaim(index: Index, nid: number, claim: Claim) {
+  return recordTouch(index, nid, { claim });
+}
+
+function recordTouch(
+  index: Index,
+  nid: number,
+  { backdatedAt, touchNote, claim }: { backdatedAt?: number; touchNote?: string; claim?: Claim },
 ) {
   const now = Date.now();
   const at = backdatedAt ?? now;
@@ -318,12 +352,13 @@ export function touch(
   if (backdatedAt === undefined) {
     // Score the current library before the touch changes any recurring Priority.
     event.score = cardScore(index, note, now);
+    event.bounty = null;
   }
   const text = touchNote?.trim();
   if (text) event.note = text;
   return saveTouches(index, { ...note, live: false }, [at, ...note.touches], [
     ...index.data.touches,
-    event,
+    claim ? claimed(event, claim, now) : event,
   ]);
 }
 

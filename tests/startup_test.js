@@ -26,6 +26,9 @@ class Element {
   before(element) {
     this.previous = element;
   }
+  get all() {
+    return [this, ...(this.children ?? []).flatMap((child) => child.all ?? [])];
+  }
 }
 
 function browser() {
@@ -49,7 +52,17 @@ function browser() {
     },
     navigator: { onLine: false },
     location: { hash: "", reload: () => state.reloads++ },
-    history: {},
+    history: {
+      pushState(state, _, route) {
+        this.state = state;
+        location.hash = route;
+      },
+      go(offset) {
+        location.hash = this.state.trail.at(offset);
+        this.state = null;
+        dispatchEvent(new Event("popstate"));
+      },
+    },
     localStorage: { setItem: (k, v) => storage.set(k, v), getItem: (k) => storage.get(k) },
     scrollTo() {},
     getComputedStyle: () => ({ backgroundColor: "white" }),
@@ -73,6 +86,11 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   const data = fixture();
   data.notes[0].live = true;
   data.notes[0].title = "Private card";
+  const at = Date.parse("2026-12-19T10:00:00+01:00");
+  const clock = Date.now;
+  using _restoreClock = { [Symbol.dispose]: () => Date.now = clock };
+  Date.now = () => at + 1000;
+  data.touches.push({ at, id: "2/" + at, title: "Test", source: "Xado", nid: 2, score: 1 });
   const db = await openLibrary();
   await writeLocal(db, await loadLocal(db), indexLibrary(data), null);
   db.close();
@@ -88,10 +106,26 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   assert.equal(get("live-count").textContent, "1");
   assert.equal(get("competitions")["aria-label"], "Rate");
   assert.equal(get("rate-badge").hidden, true);
+  assert.equal(get("claim-badge").hidden, false);
+  assert.equal(get("today-score").textContent, "0.0000");
   assert.equal(get("result").previous, get("diagnostics"));
   assert.match(log, /database 10/);
   assert.match(log, /Ready/);
   assert.ok(!log.includes("Private card"));
+
+  get("claim").onclick();
+  assert.equal(location.hash, "#claim");
+  const page = get("workspace");
+  await page.all.find((el) => el.textContent === "50%").onclick();
+  await page.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+  assert.ok(page.all.some((el) => el.textContent === "No touches waiting to be claimed."));
+  get("brand").onclick();
+  assert.equal(get("home").hidden, false);
+  assert.equal(get("claim-badge").hidden, true);
+  assert.equal(get("today-score").textContent, "0.5000");
+  for (let i = 0; i < 250 && get("competitions")["aria-label"] !== "Rate"; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 });
 
 Deno.test("a missing export leaves offline repair and private diagnostics working", async () => {

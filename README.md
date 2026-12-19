@@ -5,6 +5,7 @@ All home screen actions work offline after installation. Changes save on this de
 On Home, tap **Live cards** beside the orange dot to see titles and folder paths. Tap a title to open its card. The list and count exclude cards locked directly or through a parent folder until all their lockouts expire. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
+- **Claim** shows one outstanding touch at a time, oldest first. A red dot appears while any touches need a bounty.
 - **Contract** draws tasks from your Priority tournaments.
 - **Gaps** shows recurring cards and **One gap** folders by percentile, highest first. The heading shows how many rows in the current search have enough data to rank. Each grouped folder counts once. Tap **Percentile** to reverse the order or tap a row to see its details. The order and counts update every minute while the list is visible.
 - **Rate** ranks tournaments by total variance, runs A/B comparisons and refits a model after each answer.
@@ -24,9 +25,13 @@ Use **Lockout** to temporarily exclude the card or one of its parent folders fro
 
 Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
-Only real-time touches earn points, whether **Live** is on or off. **Touch now** calculates the Score immediately before recording the touch and turns **Live** off. **Touch with note** does the same when you tap **Record touch** in the popup. **Backdate** saves the earlier time and optional note with the Score left blank. Future Priority changes leave recorded Scores intact.
+**Touch now** saves the Score immediately before the touch and turns **Live** off. The touch updates Priority and gaps right away. Its bounty starts empty, so it earns no points until you claim it. **Backdate** saves the earlier time and optional note with no Score and never enters Claim.
 
-Each touch keeps its own note, separate from the card’s **Notes** field. **View touches** and **Statistics → Touches** show the first two lines. Tap the row to read the full note, or search for a word anywhere in it.
+To claim an existing touch, open **Claim** on Home. Enter a factor from 0 to 1 or tap a percentage, add an optional claim note and tap **Claim**. Choose **Later** to move on without claiming the touch. Multiple touches of the same card are independent. If you have already done the work and want to record a **new** touch, use **Claim** on the card and confirm **Touch and claim**.
+
+**Points = Score at touch × bounty.** For example, a Score of 4 and a bounty of 0.75 earn 3 points. A bounty of 0 closes the claim with zero points. If you touch on Monday and claim on Tuesday, the points go to Monday. Scored touches before midnight at the start of 19 December 2026 in Vienna count at 100% automatically. Later touches made before installing the update also appear in Claim.
+
+**View touches** and **Statistics → Touches** keep the original touch note and the claim note separate from each other and from the card’s **Notes**. Search either note, or expand the touch to read both notes, the original Score, bounty, claim time and earned points.
 
 On a card, open **View touches** and tap a row. **Edit touch** changes the local date and time, keeping the note and moving any original Score to the corrected time. An unscored touch stays unscored. **Delete touch** asks for confirmation, then removes that touch, its note and any points. Both changes update the card’s gaps and sync to your other devices.
 
@@ -67,7 +72,7 @@ Open **Statistics** from Home. Hover, tap or drag on a chart to inspect a value.
 - **Daily Score** shows today’s score by default. Select any bar to see the score earned on that local calendar day alone. Days with no scored touches show zero. The straight line is a least-squares fit to all 30 daily totals, including today’s total so far. The equation uses the first date as day 0. The intercept is the fitted Score on that date and the slope is the estimated change in Score per day.
 - **Touches** starts collapsed below both charts. Tap it to see the full history, including unscored touches and touches on deleted cards. Tap a row for the note ID, source, exact time and full-precision **Score at touch** when available.
 
-Both graphs count every saved Score, including past scores on deleted cards. Backdating a touch leaves both graphs unchanged. The charts work offline.
+Both graphs count earned points at the touch time, including claims on deleted cards. Pending and backdated touches leave the graphs unchanged. The charts work offline.
 
 Both **Touches** and **Comparisons** start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 

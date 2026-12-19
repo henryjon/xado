@@ -15,6 +15,7 @@ import type { Period } from "./charts.ts";
 import type { Actions } from "./actions.ts";
 import { eventTitle, touchHistory } from "./activity.ts";
 import type { Touch } from "./history.ts";
+import { earnedScore } from "./history.ts";
 import type { Index } from "./storage.ts";
 import { homeScoreFormat, node } from "./ui.ts";
 
@@ -61,7 +62,8 @@ function dailyTotals(
   }));
   const daily = new Map(days.map((day) => [day.at, day]));
   for (const touch of touches) {
-    const { at, score } = touch;
+    const { at } = touch;
+    const score = earnedScore(touch);
     if (score === undefined || at > now) continue;
     // A calendar month can extend beyond the 30 daily bars.
     if (cumulative && at >= cumulative.start) cumulative.recent.push({ touch, score });

@@ -24,6 +24,7 @@ import {
   switchControl,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
+import { claimNowButton } from "./claim-ui.ts";
 import { cardLockouts } from "./contract.ts";
 import type { Touch } from "./history.ts";
 import { itemRecurrence, recurrenceAt } from "./parameters.ts";
@@ -531,12 +532,10 @@ export function cardViews(index: Index, actions: Actions, note: Note) {
 
 export function cardActions(index: Index, actions: Actions, note: Note) {
   const folder = home(index, note);
-  const record = (text?: string) =>
-    actions.save(index, () => touch(index, note.id, undefined, text));
   return bar(
     button("Edit card", () => edit(index, actions, folder, note), "action primary"),
-    button("Touch now", () => record()),
-    touchWithNoteButton(note, record),
+    button("Touch now", () => actions.save(index, () => touch(index, note.id))),
+    claimNowButton(index, actions, note),
     ...timingButtons(index, actions, note, folder),
     button("Rate", () => actions.go("#competitions/" + note.id)),
     deleteCardButton(index, actions, note),

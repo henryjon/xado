@@ -40,6 +40,8 @@ import { cardActions, cardViews, edit, historyButtons, newFolder } from "./edit-
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { rateParametersRoute, settingsPage } from "./requirements-ui.ts";
 import { contractView, renderLiveCards, tournamentTablesPage } from "./contract-ui.ts";
+import { claimView } from "./claim-ui.ts";
+import { needsClaim } from "./history.ts";
 import { cardScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
@@ -648,6 +650,7 @@ const menus = [
 ];
 const workflows = [
   "#contract",
+  "#claim",
   "#competitions",
   "#tables",
   "#statistics",
@@ -667,6 +670,8 @@ function showWorkspace(route: string, index: Index) {
     const rate = ratePage(route);
     const render = route === "#contract"
       ? contractView(root, actions)
+      : route === "#claim"
+      ? claimView(root, actions)
       : rate
       ? competitionsView(root, actions, rate.nid)
       : route === "#tables"
@@ -734,6 +739,9 @@ function navigate() {
   if (!browsing || !library) {
     if (menu || browsing) showPath();
     else {
+      const pending = library?.data.touches.some(needsClaim) ?? false;
+      element("claim-badge").hidden = !pending;
+      element("claim").setAttribute("aria-label", pending ? "Claim, touches waiting" : "Claim");
       let liveUntil = 0;
       refreshVisiblePage = () => {
         element("today-score").textContent = todayScoreLabel(library?.data.touches ?? []);
@@ -870,6 +878,7 @@ for (
     "#browse",
     "#tree",
     "#contract",
+    "#claim",
     "#competitions",
     "#statistics",
     "#gaps",

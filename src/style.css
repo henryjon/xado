@@ -162,27 +162,30 @@ header {
   height: auto;
   filter: drop-shadow(0 4px 4px #25437817);
 }
-#home #add {
-  grid-column: 1 / -1;
+#home :is(#add, #claim) {
   flex-direction: row;
   gap: .5rem;
   min-height: 3.5rem;
   padding: .75rem;
-  background: var(--primary);
-  color: white;
   font-size: 1.2rem;
 }
+#home #add {
+  background: var(--primary);
+  color: white;
+}
+#home #claim { color: var(--green); background: var(--green-bg); }
 #home #contract {
   background: linear-gradient(115deg, var(--action-bg), var(--surface)); color: var(--action-text);
 }
-#competitions { position: relative; }
-#rate-badge {
+#competitions, #claim { position: relative; }
+#rate-badge, #claim-badge {
   position: absolute; top: .8rem; right: .8rem;
   width: .9rem; height: .9rem; border-radius: 50%;
   background: #d6374d;
 }
 @media (min-width: 681px) {
   #home { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(100%, 55rem); }
+  #home :is(#add, #claim) { grid-column: span 2; }
   .submenu .tiles { width: min(100%, 55rem); }
 }
 @media (min-width: 900px) {
@@ -808,7 +811,13 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 }
 .preset-line button { grid-column: 2; grid-row: 1/3; }
 #edit-dialog { width: min(36rem, 95vw); padding: 1.25rem; }
-#edit-dialog fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
+#edit-dialog fieldset, .claim-view fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
+.claim-view { max-width: 35rem; margin-inline: auto; }
+.claim-view .control { margin-block: .8rem; }
+.bounty-options { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; }
+.bounty-options .action { padding: .25rem; font-size: .9rem; }
+.bounty-options [aria-pressed=true] { color: white; background: var(--primary); }
+.bounty-options + output { display: block; min-height: 1.4em; margin-top: .5rem; }
 #edit-dialog .segmented-options { width: 100%; font-size: .9rem; font-weight: 550; }
 #edit-dialog .tools { position: sticky; bottom: 0; padding-block: .6rem; background: var(--surface); margin-bottom: 0; }
 .control { display: grid; gap: .35rem; font-size: .9rem; font-weight: 550; min-width: 0; }

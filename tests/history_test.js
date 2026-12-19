@@ -9,9 +9,10 @@ import {
 } from "../dist/storage.js";
 import { activityPage, selectEvents } from "../dist/activity.js";
 import { deleteComparison, refit } from "../dist/actions.js";
-import { changeTouch, touch } from "../dist/editor.js";
+import { changeTouch, claimTouch, touch, touchAndClaim } from "../dist/editor.js";
+import { bountyOf, earnedScore, needsClaim } from "../dist/history.js";
 import { cardGapHistory, gapsAt } from "../dist/gaps.js";
-import { scoreHistory } from "../dist/statistics.js";
+import { scoreHistory, todayScoreLabel } from "../dist/statistics.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { fixture } from "./fixture.js";
@@ -62,6 +63,105 @@ Deno.test("opening a library preserves the touch log independently of reviews an
   assert.equal(base.touches.size, 1);
   assert.equal(base.touches.get("1/86400000").source, "Library");
   assert.deepEqual(base.notes.get(2).touches, [12345]);
+});
+
+Deno.test("the claim cutoff uses Vienna midnight even for earlier versions of the app", () => {
+  const start = Date.parse("2026-12-19T00:00:00+01:00");
+  const data = fixture();
+  const scored = (at) => ({ ...data.touches[0], at, id: "1/" + at, score: 2 });
+  const old = scored(start - 1), pending = scored(start);
+  const unscored = { ...pending, score: undefined, at: start + 1, id: "1/" + (start + 1) };
+  data.touches = [unscored, pending, old];
+  const index = readBackup(JSON.stringify(data));
+  assert.deepEqual(index.data.touches.filter(needsClaim), [pending]);
+  assert.equal(earnedScore(unscored), undefined);
+  assert.equal(earnedScore(pending), undefined);
+  assert.equal(bountyOf(old), 1);
+  assert.equal(earnedScore(old), 2);
+  assert.deepEqual(scoreHistory(data.touches, start + 2, "2d").recent, [{ touch: old, score: 2 }]);
+  for (const t of [unscored, old]) {
+    assert.throws(() => claimTouch(index, t.id, { bounty: 1 }), /not waiting/);
+  }
+  const zero = claimTouch(index, pending.id, { bounty: 0 });
+  assert.ok(!zero.data.touches.some(needsClaim));
+  assert.equal(earnedScore(zero.touches.get(pending.id)), 0);
+  assert.throws(() => claimTouch(zero, pending.id, { bounty: 1 }), /not waiting/);
+  assert.throws(() => claimTouch(index, "missing", { bounty: 1 }), /no longer exists/);
+  for (const bounty of [-.01, 1.01, NaN, Infinity, "1", null]) {
+    assert.throws(() => claimTouch(index, pending.id, { bounty }), /between 0 and 1/);
+  }
+  for (
+    const bad of [
+      { bounty: -.1, claimedAt: start },
+      { bounty: 1.01, claimedAt: start },
+      { bounty: 1 },
+      { bounty: null, claimedAt: start },
+      { claimNote: "No claim" },
+      { bounty: .2, claimedAt: 0 },
+      { bounty: 0, claimedAt: start, claimNote: 1 },
+      { score: undefined, bounty: 1, claimedAt: start },
+    ]
+  ) {
+    assert.throws(() => readBackup(JSON.stringify({ ...data, touches: [{ ...pending, ...bad }] })));
+  }
+});
+
+Deno.test("claiming credits the original touch day and survives restart, backup and sync", async () => {
+  const original = globalThis.indexedDB, clock = Date.now;
+  const monday = new Date(2026, 11, 21, 12).getTime(), tuesday = monday + 86400000;
+  globalThis.indexedDB = database();
+  try {
+    Date.now = () => monday;
+    const pending = touch(indexLibrary(fixture()), 1, undefined, "Plan");
+    const event = pending.data.touches.at(-1);
+    assert.equal(event.bounty, null);
+    assert.equal(event.claimedAt, undefined);
+    assert.equal(todayScoreLabel(pending.data.touches, monday), "0.0000");
+    assert.deepEqual(scoreHistory(pending.data.touches, monday).recent, []);
+    const db = await openLibrary();
+    const local = await writeLocal(db, await loadLocal(db), pending, null);
+    const secret = "1c".repeat(24);
+    using host = await server(secret);
+    const start = { secret, revision: 0, pending: true, checked: 0 };
+    const mac = await syncOnce(pending, start, undefined, host.fetch);
+    const phone = await syncOnce(null, { ...start, pending: false }, undefined, host.fetch);
+    assert.ok(needsClaim(phone.library.touches.get(event.id)));
+    Date.now = () => tuesday;
+    const claimed = claimTouch(phone.library, event.id, { bounty: .375, note: "  Result  " });
+    const saved = claimed.touches.get(event.id);
+    assert.deepEqual(saved, { ...event, bounty: .375, claimedAt: tuesday, claimNote: "Result" });
+    assert.ok(needsClaim(event));
+    assert.equal(claimed.data.notes, phone.library.data.notes);
+    assert.deepEqual(selectEvents(claimed, "#touches/1", "result", true, "", ""), [saved]);
+    await syncOnce(claimed, { ...phone.link, pending: true }, undefined, host.fetch);
+    const received = await syncOnce(pending, mac.link, undefined, host.fetch);
+    await writeLocal(db, local, received.library, received.link);
+    db.close();
+    const reopened = await openLibrary();
+    const { library } = await loadLocal(reopened);
+    reopened.close();
+    assert.deepEqual(library.data, claimed.data);
+    assert.deepEqual(readBackup(JSON.stringify(library.data)).data, claimed.data);
+    const earned = event.score * .375;
+    assert.equal(todayScoreLabel(library.data.touches, tuesday), "0.0000");
+    const stats = scoreHistory(library.data.touches, tuesday, "2d");
+    assert.deepEqual(stats.days.slice(-2).map((d) => d.score), [earned, 0]);
+    assert.deepEqual(stats.recent, [{ touch: saved, score: earned }]);
+    const moved = changeTouch(library, saved, { at: monday + 1 });
+    const corrected = moved.touches.get("1/" + (monday + 1));
+    assert.equal(corrected.claimedAt, tuesday);
+    assert.equal(earnedScore(corrected), earned);
+    const removed = changeTouch(moved, corrected, { delete: true });
+    assert.deepEqual(scoreHistory(removed.data.touches, tuesday, "2d").recent, []);
+    const immediate = touchAndClaim(library, 1, { bounty: 1 });
+    assert.equal(immediate.touches.size, library.touches.size + 1);
+    assert.equal(immediate.touches.get(event.id), library.touches.get(event.id));
+    assert.equal(immediate.data.touches.at(-1).claimedAt, tuesday);
+    assert.equal(earnedScore(immediate.data.touches.at(-1)), immediate.data.touches.at(-1).score);
+  } finally {
+    Date.now = clock;
+    globalThis.indexedDB = original;
+  }
 });
 
 Deno.test("item touches combine exact note timestamps and logged events once, newest first", () => {

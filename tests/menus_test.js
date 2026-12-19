@@ -9,6 +9,7 @@ import { cardActions, cardViews, edit, newFolder } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsView } from "../dist/statistics.js";
 import { varianceChart } from "../dist/rate-chart.js";
+import { claimView } from "../dist/claim-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { editCard, editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
 import {
@@ -37,6 +38,7 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
   };
   assert.deepEqual(buttons("Home"), [
     "add",
+    "claim",
     "contract",
     "gaps",
     "competitions",
@@ -64,6 +66,7 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
   assert.match(home, /<span id="live-count">0<\/span><\/summary>\s*<div id="live-list">/);
   assert.ok(!html.includes('id="back"'));
   assert.match(html, /<button id="competitions"[^>]*>\s*<img [^>]+>Rate\s*<span id="rate-badge"/);
+  assert.match(home, /Claim\s*<span id="claim-badge" aria-hidden="true" hidden>/);
   assert.deepEqual(buttons("Data"), ["tables", "comparisons"]);
   assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters", "appearance"]);
   assert.match(html, /src="\.\/settings\.svg"/);
@@ -2805,7 +2808,7 @@ Deno.test("card view buttons share a separate row and open the current card’s 
     assert.deepEqual(main.children.map((b) => b.textContent), [
       "Edit card",
       "Touch now",
-      "Touch with note",
+      "Claim",
       "Backdate",
       "Lockout",
       "Rate",
@@ -3299,7 +3302,90 @@ Deno.test("card page and editor confirm deletion, warn about presets and keep hi
   }
 });
 
-Deno.test("Touch with note saves once, keeps card Notes separate and supports cancellation", async () => {
+Deno.test("Claim walks through individual touches, including on deleted cards, and keeps failed drafts", async () => {
+  const previous = globalThis.document;
+  const elements = new Map();
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, new Element("div"));
+      return elements.get(id);
+    },
+  };
+  try {
+    const data = fixture();
+    const at = Date.parse("2026-12-19T13:00:00+01:00");
+    const item = (nid, time, title) => ({
+      nid,
+      title,
+      at: time,
+      id: nid + "/" + time,
+      score: 4,
+      source: "Xado",
+      bounty: null,
+    });
+    const first = { ...item(1, at, "First"), note: "Original plan" };
+    const last = item(99, at + 2, "Deleted");
+    data.touches.push(last, first, item(1, at + 1, "Second"));
+    let index = indexLibrary(data), fail = true;
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const field = (tag) => root.all.find((el) => el.tag === tag);
+    const submit = () => field("form").onsubmit({ preventDefault() {} });
+    const render = claimView(root, {
+      save: (from, apply) => {
+        assert.equal(from, index);
+        if (fail) throw new Error("Try later");
+        index = apply();
+        render(index);
+      },
+    });
+    render(index);
+    assert.ok(find("3 remaining") && find("First") && find("Original plan") && !find("Second"));
+    field("textarea").value = "Draft before Later";
+    await find("Later").onclick();
+    assert.ok(find("Second") && !find("Original plan"));
+    assert.equal(field("textarea").value, "");
+    await find("0%").onclick();
+    await submit();
+    assert.ok(find("Try later") && find("Second"));
+    assert.equal(field("input").value, "0");
+    fail = false;
+    await submit();
+    assert.ok(find("2 remaining") && find("First"));
+    assert.equal(field("textarea").value, "Draft before Later");
+    assert.equal(field("input").value, "");
+    field("input").value = "0.375";
+    field("input").oninput();
+    field("textarea").value = "Some progress";
+    assert.ok(find("Points · 1.5000"));
+    render(index);
+    assert.equal(field("textarea").value, "Some progress");
+    await submit();
+    assert.ok(find("1 remaining") && find("Deleted") && !find("Later"));
+    assert.equal(field("textarea").value, "");
+    await find("100%").onclick();
+    await submit();
+    assert.ok(find("No touches waiting to be claimed.") && !field("form"));
+    assert.equal(index.touches.size, data.touches.length);
+    assert.equal(index.touches.get(last.id).bounty, 1);
+    assert.equal(index.touches.get(first.id).note, "Original plan");
+    assert.equal(index.touches.get(first.id).claimNote, "Some progress");
+    renderActivity(index, "#touches/1", "progress", true);
+    const [row] = elements.get("rows").children;
+    assert.ok(row.all.some((el) => el.textContent === "Score 1.5"));
+    assert.ok(row.all.some((el) => el.textContent === "Claim · Some progress"));
+    row.open = true;
+    row.ontoggle();
+    for (const name of ["Claim time", "Bounty", "Score at touch", "Points earned"]) {
+      assert.ok(row.all.some((el) => el.textContent === name));
+    }
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Claim on a card records one new touch and claim together, or cancels both", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
   dialog.showModal = () => dialog.open = true;
@@ -3321,21 +3407,29 @@ Deno.test("Touch with note saves once, keeps card Notes separate and supports ca
     };
     const submit = () =>
       dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
-    const cancelled = await open("Touch with note");
+    const cancelled = await open("Claim");
     assert.ok(dialog.open);
     cancelled.value = "Discard this";
     await dialog.all.find((el) => el.textContent === "Cancel").onclick();
     assert.ok(!dialog.open && index.notes.get(1).live);
     assert.equal(index.data.touches.length, 1);
 
-    const text = await open("Touch with note");
+    const text = await open("Claim");
     assert.equal(text.value, "");
     text.value = "  First line\nSecond line  ";
+    await submit();
+    assert.ok(dialog.open && index.notes.get(1).live);
+    assert.equal(index.data.touches.length, 1);
+    await dialog.all.find((el) => el.textContent === "75%").onclick();
+    assert.ok(dialog.all.some((el) => el.textContent === "Points · 0.7500"));
     await submit();
     assert.ok(!dialog.open);
     assert.equal(index.data.touches.length, 2);
     const event = index.data.touches.at(-1);
-    assert.equal(event.note, "First line\nSecond line");
+    assert.equal(event.note, undefined);
+    assert.equal(event.claimNote, "First line\nSecond line");
+    assert.equal(event.claimedAt, event.at);
+    assert.equal(event.bounty, .75);
     assert.equal(event.score, 1);
     assert.equal(index.notes.get(1).live, false);
     assert.equal(index.notes.get(1).fields.Notes, "Permanent card notes");
@@ -3349,7 +3443,7 @@ Deno.test("Touch with note saves once, keeps card Notes separate and supports ca
     assert.equal(backdated.note, "Earlier visit");
     assert.ok(!("score" in backdated));
     assert.ok(backdated.at < event.at);
-    assert.equal(index.touches.get(event.id).note, event.note);
+    assert.equal(index.touches.get(event.id).claimNote, event.claimNote);
     assert.equal(index.data.touches.length, 3);
   } finally {
     globalThis.document = previous;
@@ -3396,6 +3490,7 @@ Deno.test("card details separate a past touch from locking the card or its folde
     }
     await open("Touch now");
     assert.equal(index.data.touches.at(-1).score, 1);
+    assert.equal(index.data.touches.at(-1).bounty, null);
   } finally {
     globalThis.document = previous;
   }
