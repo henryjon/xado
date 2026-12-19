@@ -75,7 +75,7 @@ export function tournamentTablesPage(root: HTMLElement, index: Index, actions: A
     root.append(button("Edit Contract presets", () => actions.go("#presets")));
   }
   const sort = recent?.selected || metrics.keys().next().value || "";
-  root.append(samplingTables(index, metrics, sort, unrestricted, actions.go));
+  root.append(samplingTables(s, metrics, sort, unrestricted, actions.go));
 }
 
 function editRequirements(rules: Rule[], filters: Session, refresh: () => void) {

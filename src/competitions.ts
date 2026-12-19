@@ -58,9 +58,9 @@ export function ratingPool(index: Index, now = Date.now()) {
   return eligible;
 }
 
-// Use the same current membership for the card field picker and model fitting.
+// The tables, card field picker and fitting share one definition of a participant.
 // Historical participants stay in the model but cannot be offered as opponents.
-function* participants(index: Index, field: string, eligible: Set<number>) {
+export function* participants(index: Index, field: string, eligible: Set<number>) {
   const layout = index.layouts.get(field)!;
   for (const note of index.data.notes) {
     if (!eligible.has(note.id)) continue;

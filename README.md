@@ -62,8 +62,10 @@ Choose **View touches** for that card’s touch times or **View comparisons** fo
 
 Tap **Data** on the home screen. Use **Data** above any of these views to return to the menu. The database icon in the header still opens **Data & sync** for backups and device sync.
 
-- **Tournament tables** shows each entry’s scores and the natural log of its overall sampling probability for each preset. Folder probabilities include all eligible descendants. Tap anywhere on a row to open the card or folder. Choose a tournament or export all tables to one CSV. If you just left Contract, the tables use its temporary filters and sort by the selected preset. **Reset table view** clears those choices. They also clear when the library changes or you restart xado.
+- **Tournament tables** opens on **Priority**. Choose **Overall** or the tournament for a Recursive folder. Uniform folders appear once in their parent tournament. **Frog**, **Capacity** and **Mint** each have one Overall tournament. A folder that shares the selected field represents its cards in one row. Tap any row to open that card or folder.
 - **Comparisons** shows the result and the touch age used for each participant. **Just touched** means zero days and **Constant** means the question used no touch age. Filter by field or choose **Current model** or **Archived**. Tap a row for the exact values in days, both note IDs, the original timestamp and any earlier rating details.
+
+In **Tournament tables**, the selected field appears beside the title. Each **ln P** column shows the natural log of the entry’s overall sampling probability for that preset. A folder’s probability is the sum for its eligible cards. **Export all as CSV** exports all tournaments for the selected field. If you just left Contract, the tables use its temporary filters and sort by the selected preset. **Reset table view** clears those choices. They also clear when the library changes or you restart xado.
 
 To delete one comparison, open it in **Data → Comparisons** or an item’s **View comparisons** list. Tap **Delete comparison** and confirm. This removes the result from both participants’ histories and syncs the deletion. For a current comparison, xado refits the affected field and saves both changes together. If the fit fails, the comparison stays in place. Archived comparisons have no effect on the model.
 

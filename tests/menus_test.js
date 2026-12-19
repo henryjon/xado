@@ -823,6 +823,22 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
   }
 });
 
+async function openTournamentTables(page, index) {
+  const root = new Element("section");
+  const visited = [];
+  const actions = { go: (route) => visited.push(route) };
+  if (page === "Data") tournamentTablesPage(root, index, actions);
+  else {
+    await competitionsView(root, actions)(index);
+    const section = root.all.find((el) =>
+      el.tag === "details" && el.children[0].textContent === "Tournament tables and model fits"
+    );
+    section.open = true;
+    section.ontoggle();
+  }
+  return { root, visited };
+}
+
 Deno.test("Data and Rate tournament rows open their folder or card after switching tournaments", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -834,18 +850,7 @@ Deno.test("Data and Rate tournament rows open their folder or card after switchi
     const index = ensureFolder(base, base.folders.get(2));
     assert.notEqual(index.folders.get(2).metadata.id, 2);
     for (const page of ["Data", "Rate"]) {
-      const root = new Element("section");
-      const visited = [];
-      const actions = { go: (route) => visited.push(route) };
-      if (page === "Data") tournamentTablesPage(root, index, actions);
-      else {
-        await competitionsView(root, actions)(index);
-        const section = root.all.find((el) =>
-          el.tag === "details" && el.children[0].textContent === "Tournament tables and model fits"
-        );
-        section.open = true;
-        section.ontoggle();
-      }
+      const { root, visited } = await openTournamentTables(page, index);
       const rows = () => root.all.filter((el) => el.tag === "tr");
       const [header, folder] = rows();
       assert.equal(header.onclick, undefined);
@@ -864,6 +869,86 @@ Deno.test("Data and Rate tournament rows open their folder or card after switchi
         row.onclick({ target: title });
       }
       assert.deepEqual(visited.slice(1).sort(), ["#card/1", "#card/2"]);
+    }
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("tournament fields share Rate's grouping and sum Contract probabilities for each shared entry", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.folders.push(
+      fixtureFolder(3, 2, "xado::Child::Group"),
+      fixtureFolder(4, 3, "xado::Child::Group::Shared"),
+    );
+    data.folders[1].parameters.branch = "recursive";
+    data.folders[2].parameters.branch = "one";
+    data.notes = ["A", "B", "C", "D"].map((title, i) => {
+      const note = structuredClone(data.notes[1]);
+      note.id = i + 1;
+      note.ratings.Priority = { source: null, atExport: null };
+      note.title = title;
+      note.schedules[0].folderId = [4, 4, 2, 1][i];
+      return note;
+    });
+    data.states = [];
+    data.info.count = data.notes.length;
+    for (const field of ["Frog", "Capacity", "Mint"]) {
+      data.info.fields[field] = {};
+      for (const folder of data.folders) folder.parameters.one[field] = false;
+      for (const note of data.notes) note.ratings[field] = { source: null, atExport: null };
+    }
+    data.folders[1].parameters.one.Frog = true;
+    data.folders[3].parameters.one.Mint = true;
+    let index = indexLibrary(data);
+    for (const id of [2, 3, 4]) index = ensureFolder(index, index.folders.get(id));
+    for (const page of ["Data", "Rate"]) {
+      const { root, visited } = await openTournamentTables(page, index);
+      const picker = (name) =>
+        root.all.find((el) => el.tag === "label" && el.textContent === name).children[0];
+      const choose = (name, value) => {
+        const control = picker(name);
+        control.value = value;
+        control.onchange();
+      };
+      const tournaments = () => picker("Tournament").children.map((el) => el.textContent);
+      const rows = () => root.all.filter((el) => el.className === "tournament-entry");
+      const title = (row) => row.all.find((el) => el.tag === "button").textContent;
+      const titles = () => rows().map(title).sort();
+      assert.deepEqual(tournaments(), ["Overall", "Child"]);
+      assert.deepEqual(titles(), ["Child", "D"]);
+      choose("Tournament", "xado::Child");
+      assert.deepEqual(titles(), ["C", "Group"]);
+      for (
+        const [field, expected] of [
+          ["Frog", ["Child", "D"]],
+          ["Capacity", ["A", "B", "C", "D"]],
+          ["Mint", ["C", "D", "Shared"]],
+        ]
+      ) {
+        choose("Field", field);
+        assert.deepEqual(tournaments(), ["Overall"]);
+        assert.ok(picker("Tournament").disabled);
+        assert.deepEqual(titles(), expected);
+        if (page === "Data") {
+          assert.equal(root.all.filter((el) => el.tag === "th")[1].textContent, field);
+          const total = rows().reduce(
+            (p, row) => p + Math.exp(Number(row.children.at(-1).textContent)),
+            0,
+          );
+          assert.ok(Math.abs(total - 1) < .0001);
+        }
+      }
+      const shared = rows().find((row) => title(row) === "Shared");
+      if (page === "Data") assert.equal(shared.children.at(-1).textContent, "-1.3863");
+      shared.onclick();
+      assert.deepEqual(visited, ["#tree/4"]);
+      choose("Field", "Priority");
+      assert.deepEqual(tournaments(), ["Overall", "Child"]);
+      assert.deepEqual(titles(), ["Child", "D"]);
     }
   } finally {
     globalThis.document = previous;

@@ -1,8 +1,8 @@
 import type { Index, Note } from "./storage.ts";
 import { estimate } from "./storage.ts";
 import { modeFor } from "./parameters.ts";
-import { problem } from "./competitions.ts";
-import type { Distribution, Item } from "./contract.ts";
+import { participants, ratingPool } from "./competitions.ts";
+import type { Distribution, Selection } from "./contract.ts";
 import { bar, button, label, select } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { itemRoute, markTitle, node } from "./ui.ts";
@@ -40,6 +40,7 @@ function tables(index: Index, headers: string[], groups: Groups, go: Actions["go
   const options = [...groups.keys()].sort((a, b) => a.localeCompare(b));
   if (!options.length) return node("p", "No participants.");
   const picker = select(options.map((name) => [name, tournamentLabel(index, name)]), options[0]);
+  picker.disabled = options.length === 1;
   const wrap = node("div", undefined, "table-view");
   function draw() {
     const table = node("table"), head = node("tr");
@@ -76,69 +77,110 @@ function tables(index: Index, headers: string[], groups: Groups, go: Actions["go
   draw();
   return root;
 }
+function groupedParticipants(index: Index, field: string, eligible: Set<number>) {
+  const groups = new Map<string, Note[]>();
+  for (const { nid, tournament } of participants(index, field, eligible)) {
+    const name = index.folders.get(tournament)!.name;
+    const group = groups.get(name) ?? [];
+    group.push(index.sources.get(nid)!);
+    groups.set(name, group);
+  }
+  return groups;
+}
+
+function samplingLogs(index: Index, field: string, d: Distribution) {
+  const weights = new Map<number, number>();
+  if (field === "Priority") {
+    // Contract already computes the mass of each branch in its parent tournament.
+    for (const table of d.tables) {
+      for (const { item, log } of table.entries) weights.set(item.note.id, log);
+    }
+  } else {
+    // A shared field can span several Priority tournaments. Sum only the leaf
+    // probabilities, once per card, and stay in log space for rare outcomes.
+    const { inheritedFrom } = index.layouts.get(field)!;
+    for (const { item, log } of d.leaves) {
+      const owner = inheritedFrom.get(item.folder.id);
+      const nid = owner === undefined ? item.note.id : index.folders.get(owner)?.metadata?.id;
+      if (nid === undefined || !Number.isFinite(log)) continue;
+      const previous = weights.get(nid);
+      weights.set(
+        nid,
+        previous === undefined
+          ? log
+          : Math.max(previous, log) + Math.log1p(Math.exp(-Math.abs(previous - log))),
+      );
+    }
+  }
+  return weights;
+}
+
 export function samplingTables(
-  index: Index,
+  { index, items }: Selection,
   results: Map<string, Distribution>,
   sort: string,
   unrestricted: Distribution,
   go: Actions["go"],
 ) {
-  const fields = Object.keys(index.data.info.fields);
+  const fields = [...index.layouts.keys()];
+  if (!fields.length) return node("p", "No fields.");
+  const picker = select(
+    fields.map((f) => [f, f]),
+    index.layouts.has("Priority") ? "Priority" : fields[0],
+  );
+  const root = node("div"), view = node("div");
   const columns = [...results.keys()];
-  const items = new Map<string, Map<number, Item>>();
-  const logs = new Map<string, Map<number, number>>();
-  for (const [name, d] of new Map([["", unrestricted], ...results])) {
-    const weights = new Map<number, number>();
-    logs.set(name, weights);
-    for (const t of d.tables) {
-      if (!t.entries.length) continue;
-      const rows = items.get(t.folder.name) ?? new Map<number, Item>();
-      items.set(t.folder.name, rows);
-      for (const { item, log } of t.entries) {
-        rows.set(item.note.id, item);
-        weights.set(item.note.id, log);
-      }
+  function show() {
+    const field = picker.value;
+    const ordered = [field, ...fields.filter((f) => f !== field)];
+    const logs = new Map<string, Map<number, number>>();
+    const eligible = new Set<number>();
+    for (const [name, d] of new Map([["", unrestricted], ...results])) {
+      const weights = samplingLogs(index, field, d);
+      logs.set(name, weights);
+      for (const nid of weights.keys()) eligible.add(nid);
     }
+    const value = (note: Note, name: string) => logs.get(name)?.get(note.id) ?? -Infinity;
+    const groups: Groups = new Map();
+    for (const [name, rows] of groupedParticipants(index, field, eligible)) {
+      rows.sort((a, b) =>
+        value(b, sort) - value(a, sort) ||
+        itemTitle(index, a).localeCompare(itemTitle(index, b))
+      );
+      groups.set(
+        name,
+        rows.map((note) => {
+          const i = items.get(note.id)!;
+          return [
+            note,
+            ...ordered.map((f) => !i.isFolder || modeFor(index, i.folder, f) ? i.values[f] : ""),
+            ...columns.map((c) => Number.isFinite(value(note, c)) ? value(note, c) : "−∞"),
+          ];
+        }),
+      );
+    }
+    const headers = ["Title", ...ordered, ...columns.map((c) => "ln P · " + c)];
+    view.replaceChildren(tables(index, headers, groups, go));
   }
-  const value = (i: Item, name: string) => logs.get(name)?.get(i.note.id) ?? -Infinity;
-  const groups: Groups = new Map();
-  for (const [name, rows] of items) {
-    const sorted = [...rows.values()].sort((a, b) =>
-      value(b, sort) - value(a, sort) ||
-      itemTitle(index, a.note).localeCompare(itemTitle(index, b.note))
-    );
-    groups.set(
-      name,
-      sorted.map((i) => [
-        i.note,
-        ...fields.map((f) => !i.isFolder || modeFor(index, i.folder, f) ? i.values[f] : ""),
-        ...columns.map((c) => Number.isFinite(value(i, c)) ? value(i, c) : "−∞"),
-      ]),
-    );
-  }
-  return tables(index, ["Title", ...fields, ...columns.map((c) => "ln P · " + c)], groups, go);
+  picker.onchange = show;
+  root.append(bar(label("Field", picker)), view);
+  show();
+  return root;
 }
 export function modelTables(index: Index, field: string, go: Actions["go"]) {
   const groups: Groups = new Map();
-  for (const player of problem(index, field).players) {
-    if (!player.tournament) continue;
-    const rows = groups.get(player.tournament) ?? [];
-    const fit = index.fits.get(field + "/" + player.nid);
-    const value = fit && estimate(fit, 0);
-    rows.push([
-      0,
-      value?.mean ?? "—",
-      value?.sigma ?? "—",
-      index.sources.get(player.nid)!,
-    ]);
-    groups.set(player.tournament, rows);
-  }
-  for (const rows of groups.values()) {
+  for (const [name, notes] of groupedParticipants(index, field, ratingPool(index))) {
+    const rows = notes.map((note) => {
+      const fit = index.fits.get(field + "/" + note.id);
+      const value = fit && estimate(fit, 0);
+      return [0, value?.mean ?? "—", value?.sigma ?? "—", note];
+    });
     rows.sort((a, b) =>
       Number(b[1]) - Number(a[1]) ||
       cellText(index, a[3]).localeCompare(cellText(index, b[3]))
     );
     rows.forEach((row, i) => row[0] = i + 1);
+    groups.set(name, rows);
   }
   return tables(index, ["Rank", "Mu", "Sigma", "Title"], groups, go);
 }
