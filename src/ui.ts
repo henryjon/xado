@@ -54,6 +54,22 @@ export function markTitle<T extends HTMLElement>(target: T, index: Index, note?:
   return target;
 }
 
+export function cardTable(label: string, style: string, columns: string[]) {
+  const wrap = node("div", undefined, "table-view");
+  const table = node("table", undefined, style);
+  table.setAttribute("aria-label", label);
+  const head = node("thead"), headers = node("tr"), body = node("tbody");
+  for (const name of columns) {
+    const header = node("th", name);
+    header.scope = "col";
+    headers.append(header);
+  }
+  head.append(headers);
+  table.append(head, body);
+  wrap.append(table);
+  return { wrap, body };
+}
+
 export function pair(label: string, value: string | HTMLElement) {
   const line = node("div");
   const dd = node("dd");

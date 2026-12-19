@@ -93,11 +93,12 @@ function eventDetails(event: Event, index: Index, actions: Actions, nid?: number
         pair("Score at touch", String(event.score)),
         pair("Bounty", bounty === null ? "Pending" : String(bounty)),
       );
-      if (event.claimedAt !== undefined) {
-        fields.append(pair("Claim time", timestamp.format(event.claimedAt)));
-      }
       const earned = earnedScore(event);
       if (earned !== undefined) fields.append(pair("Points earned", String(earned)));
+    }
+    if (event.claimedAt !== undefined) {
+      if (event.score === undefined) fields.append(pair("Bounty", "No bounty"));
+      fields.append(pair("Claim time", timestamp.format(event.claimedAt)));
     }
   } else {
     const side = (name: string, p: Participant) => {
@@ -130,7 +131,7 @@ function eventDetails(event: Event, index: Index, actions: Actions, nid?: number
     panel.append(raw("Original ratings and titles", event.originalRatings));
   }
   if ("nid" in event) {
-    if (nid === event.nid && index.notes.has(nid)) {
+    if (nid === event.nid && index.sources.has(nid)) {
       panel.append(touchActions(index, actions, event, eventTitle(index, event)));
     }
   } else {
@@ -169,6 +170,7 @@ function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
     const earned = earnedScore(event);
     if (needsClaim(event)) line.append(node("span", "Awaiting claim", "sub"));
     else if (earned !== undefined) line.append(scoreLabel(earned));
+    else if (event.claimedAt !== undefined) line.append(node("span", "No bounty", "sub"));
     line.append(time);
     const title = eventTitle(index, event);
     summary.append(line, node("span", title.replace(/<br\s*\/?>/gi, " "), "event-title"));

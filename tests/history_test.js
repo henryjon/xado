@@ -106,13 +106,29 @@ Deno.test("the claim cutoff uses Vienna midnight even for earlier versions of th
   }
 });
 
+Deno.test("No bounty closes a pending touch with no score and keeps both notes after restore", () => {
+  const pending = touch(indexLibrary(fixture()), 1, "Planned");
+  const { id } = pending.data.touches.at(-1);
+  const closed = claimTouch(pending, id, { noBounty: true, note: "Cancelled" });
+  const restored = readBackup(JSON.stringify(closed.data));
+  const event = restored.touches.get(id);
+  assert.ok(!("bounty" in event) && !("score" in event));
+  assert.equal(earnedScore(event), undefined);
+  assert.equal(needsClaim(event), false);
+  assert.ok(event.claimedAt >= event.at);
+  assert.equal(event.note, "Planned");
+  assert.equal(event.claimNote, "Cancelled");
+  assert.deepEqual(restored.notes.get(1).touches, pending.notes.get(1).touches);
+  assert.throws(() => claimTouch(restored, id, { bounty: 1 }), /not waiting/);
+});
+
 Deno.test("claiming credits the original touch day and survives restart, backup and sync", async () => {
   const original = globalThis.indexedDB, clock = Date.now;
   const monday = new Date(2026, 11, 21, 12).getTime(), tuesday = monday + 86400000;
   globalThis.indexedDB = database();
   try {
     Date.now = () => monday;
-    const pending = touch(indexLibrary(fixture()), 1, undefined, "Plan");
+    const pending = touch(indexLibrary(fixture()), 1, "Plan");
     const event = pending.data.touches.at(-1);
     assert.equal(event.bounty, null);
     assert.equal(event.claimedAt, undefined);
@@ -190,7 +206,7 @@ Deno.test("touch corrections handle times saved on the card, in the log or both"
   for (const at of [0, NaN, Date.now() + 86400000, logged.at, onlyOnCard.at]) {
     assert.throws(() => changeTouch(index, both, { at }));
   }
-  assert.throws(() => touch(index, 1, onlyOnCard.at), /already/);
+  assert.throws(() => touchAndClaim(index, 1, { noBounty: true }, onlyOnCard.at), /already/);
   assert.equal(changeTouch(index, both, { at: both.at }), index);
   const times = (i) => selectEvents(i, "#touches/1", "", true, "", "").map((t) => t.at);
   const first = changeTouch(index, onlyOnCard, { at: 1234 });

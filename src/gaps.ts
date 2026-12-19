@@ -31,11 +31,15 @@ export function cardGapHistory(index: Index, note: Note) {
 }
 
 export function folderGapHistory(index: Index, folder: Folder) {
-  // Deduplicate within each card. Two different cards touched at exactly the
+  // Deduplicate within each item. Two different items touched at exactly the
   // same instant contribute two events and one zero-length interval.
   const { nodes } = folderBranch(index, folder.id);
   return gapHistory(
-    nodes.flatMap((node) => node.cards.flatMap((note) => itemTouchTimes(index, note.id))),
+    nodes.flatMap((node) => {
+      const metadata = index.folders.get(node.id)?.metadata;
+      const times = node.cards.flatMap((note) => itemTouchTimes(index, note.id));
+      return metadata ? times.concat(itemTouchTimes(index, metadata.id)) : times;
+    }),
   );
 }
 

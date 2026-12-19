@@ -3,9 +3,9 @@ import { competitionsView, rateBadge, ratePage, rateShortcut } from "../dist/com
 import { answer } from "../dist/competitions.js";
 import { setFitLog, tournamentRankings, withTotalVariance } from "../dist/actions.js";
 import { renderActivity } from "../dist/activity.js";
-import { cardScore } from "../dist/contract.js";
+import { itemScore } from "../dist/contract.js";
 import { contractView, renderLiveCards, tournamentTablesPage } from "../dist/contract-ui.js";
-import { cardActions, cardViews, edit, newFolder } from "../dist/edit-ui.js";
+import { cardActions, cardViews, edit, newFolder, touchButtons } from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsView } from "../dist/statistics.js";
 import { varianceChart } from "../dist/rate-chart.js";
@@ -2383,7 +2383,7 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
       assert.ok(find("Touch saved"));
       const touched = saved.data.touches.at(-1);
       assert.equal(touched.score, value);
-      assert.equal(touched.score, cardScore(index, index.notes.get(touched.nid), touched.at));
+      assert.equal(touched.score, itemScore(index, index.notes.get(touched.nid), touched.at));
       assert.notEqual(value, rounded);
       assert.equal(find("Score at touch " + rounded).title, String(value));
       assert.equal(saved.notes.get(touched.nid).live, false);
@@ -2466,11 +2466,11 @@ Deno.test("Contract recomputes a recurring item's score when confirming a delaye
     const boxes = root.all.find((el) => el.className === "choices").children;
     const first = boxes.find((box) => find(box, "First"));
     const preview = Number(first.all.find((el) => el.className === "card-score").title);
-    assert.equal(preview, cardScore(index, index.notes.get(1), now));
+    assert.equal(preview, itemScore(index, index.notes.get(1), now));
     assert.ok(preview < 1);
     await find(first, "Touch with note").onclick();
     now += 86400000;
-    const expected = cardScore(index, index.notes.get(1), now);
+    const expected = itemScore(index, index.notes.get(1), now);
     assert.ok(expected > 1);
     await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     assert.equal(saved.data.touches.at(-1).score, expected);
@@ -2809,7 +2809,6 @@ Deno.test("card view buttons share a separate row and open the current card’s 
       "Edit card",
       "Touch now",
       "Claim",
-      "Backdate",
       "Lockout",
       "Rate",
       "Delete card",
@@ -2905,14 +2904,23 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
 
 function selectTimingMode(dialog, mode) {
   const options = dialog.all.filter((el) => el.type === "radio");
-  const backdate = options[0].name === "backdate-timing";
-  assert.deepEqual(options.map((el) => el.value), ["duration", backdate ? "at" : "until"]);
+  const past = options[0].name === "touch-timing";
+  assert.deepEqual(
+    options.map((el) => el.value),
+    past ? ["now", "duration", "at"] : ["duration", "until"],
+  );
   for (const option of options) option.checked = option.value === mode;
   options.find((el) => el.checked).onchange();
   return dialog.all.find((el) => el.tag === "input" && el.type !== "radio");
 }
 
-Deno.test("Backdate accepts time ago or a specific past local time without points", async () => {
+function setNoBounty(root, checked = true) {
+  const option = root.all.find((el) => el.type === "checkbox");
+  option.checked = checked;
+  option.onchange();
+}
+
+Deno.test("Claim accepts time ago or an exact local time and warns about scoring at confirmation", async () => {
   const previous = globalThis.document, clock = Date.now;
   const dialog = new Element("dialog");
   dialog.showModal = () => dialog.open = true;
@@ -2925,17 +2933,27 @@ Deno.test("Backdate accepts time ago or a specific past local time without point
     const actions = { save: (_, apply) => index = apply() };
     const open = () =>
       cardActions(index, actions, index.notes.get(1)).all
-        .find((el) => el.textContent === "Backdate").onclick();
+        .find((el) => el.textContent === "Claim").onclick();
     const submit = () =>
       dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     await open();
     assert.ok(dialog.all.some((el) => el.textContent === "Time ago"));
     assert.ok(dialog.all.some((el) => el.textContent === "Date & time"));
-    assert.ok(dialog.all.some((el) => el.value === "duration" && el.checked));
+    const warning = () =>
+      dialog.all.some((el) => !el.hidden && el.textContent?.includes("score at claim time"));
+    assert.ok(dialog.all.some((el) => el.value === "now" && el.checked));
+    assert.ok(!warning());
     const draft = selectTimingMode(dialog, "duration");
+    assert.ok(warning());
+    selectTimingMode(dialog, "now");
+    assert.ok(!warning());
+    selectTimingMode(dialog, "duration");
     draft.value = "bad";
     dialog.all.find((el) => el.tag === "textarea").value = "Earlier visit";
     const date = selectTimingMode(dialog, "at");
+    assert.ok(warning());
+    setNoBounty(dialog);
+    assert.ok(!warning());
     assert.equal(date.type, "datetime-local");
     assert.equal(date.max, "2026-01-03T10:00");
     assert.ok(date.required);
@@ -2953,9 +2971,11 @@ Deno.test("Backdate accepts time ago or a specific past local time without point
     assert.ok(!dialog.open);
     const at = new Date(2025, 6, 1, 10, 23).getTime();
     const event = index.touches.get("1/" + at);
-    assert.equal(event.note, "Earlier visit");
+    assert.equal(event.claimNote, "Earlier visit");
     assert.ok(!("score" in event));
+    assert.ok(!("bounty" in event));
     await open();
+    setNoBounty(dialog);
     selectTimingMode(dialog, "at").value = "2025-07-01T10:23";
     await submit();
     assert.ok(dialog.open);
@@ -3302,7 +3322,7 @@ Deno.test("card page and editor confirm deletion, warn about presets and keep hi
   }
 });
 
-Deno.test("Claim walks through individual touches, including on deleted cards, and keeps failed drafts", async () => {
+Deno.test("Claim lists each touch and processes one selection or the full newest-first queue", async () => {
   const previous = globalThis.document;
   const elements = new Map();
   globalThis.document = {
@@ -3330,7 +3350,7 @@ Deno.test("Claim walks through individual touches, including on deleted cards, a
     let index = indexLibrary(data), fail = true;
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
-    const field = (tag) => root.all.find((el) => el.tag === tag);
+    const field = (tag) => root.all.find((el) => el.tag === tag && el.type !== "checkbox");
     const submit = () => field("form").onsubmit({ preventDefault() {} });
     const render = claimView(root, {
       save: (from, apply) => {
@@ -3341,10 +3361,16 @@ Deno.test("Claim walks through individual touches, including on deleted cards, a
       },
     });
     render(index);
-    assert.ok(find("3 remaining") && find("First") && find("Original plan") && !find("Second"));
-    field("textarea").value = "Draft before Later";
-    await find("Later").onclick();
+    assert.ok(find("3 pending") && find("Original plan") && !field("form"));
+    const titles = () =>
+      field("tbody").children.map((row) => row.children[0].children[0].textContent);
+    assert.deepEqual(titles(), ["Deleted", "Second", "First"]);
+    const secondRow = field("tbody").children[1];
+    const link = find("Second");
+    link.click = link.onclick;
+    secondRow.onclick({ target: secondRow.children[1] });
     assert.ok(find("Second") && !find("Original plan"));
+    assert.ok(!find("Later") && !field("table"));
     assert.equal(field("textarea").value, "");
     await find("0%").onclick();
     await submit();
@@ -3352,8 +3378,22 @@ Deno.test("Claim walks through individual touches, including on deleted cards, a
     assert.equal(field("input").value, "0");
     fail = false;
     await submit();
+    assert.deepEqual(titles(), ["Deleted", "First"]);
+    assert.equal(index.data.touches.at(-1).bounty, 0);
+    assert.ok(find("2 pending"));
+    await find("Claim all").onclick();
+    assert.ok(find("Deleted") && find("2 remaining") && !find("First"));
+    field("textarea").value = "Draft before Later";
+    await find("Later").onclick();
     assert.ok(find("2 remaining") && find("First"));
+    assert.equal(field("textarea").value, "");
+    await find("Back to list").onclick();
+    assert.deepEqual(titles(), ["Deleted", "First"]);
+    await find("Claim all").onclick();
     assert.equal(field("textarea").value, "Draft before Later");
+    await find("100%").onclick();
+    await submit();
+    assert.ok(find("1 remaining") && find("First") && !find("Deleted") && !find("Later"));
     assert.equal(field("input").value, "");
     field("input").value = "0.375";
     field("input").oninput();
@@ -3361,10 +3401,6 @@ Deno.test("Claim walks through individual touches, including on deleted cards, a
     assert.ok(find("Points · 1.5000"));
     render(index);
     assert.equal(field("textarea").value, "Some progress");
-    await submit();
-    assert.ok(find("1 remaining") && find("Deleted") && !find("Later"));
-    assert.equal(field("textarea").value, "");
-    await find("100%").onclick();
     await submit();
     assert.ok(find("No touches waiting to be claimed.") && !field("form"));
     assert.equal(index.touches.size, data.touches.length);
@@ -3379,6 +3415,94 @@ Deno.test("Claim walks through individual touches, including on deleted cards, a
     row.ontoggle();
     for (const name of ["Claim time", "Bounty", "Score at touch", "Points earned"]) {
       assert.ok(row.all.some((el) => el.textContent === name));
+    }
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Claim all skips touches resolved on another device and leaves new arrivals in the list", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const start = Date.parse("2026-12-19T13:00:00+01:00");
+    const event = (offset) => ({
+      nid: 1,
+      title: "Touch " + offset,
+      at: start + offset,
+      id: "1/" + (start + offset),
+      source: "Xado",
+      score: 2,
+      bounty: null,
+    });
+    const root = new Element("section");
+    const find = (label) => root.all.find((el) => el.textContent === label);
+    let index = indexLibrary({ ...fixture(), touches: [event(1), event(2), event(3)] });
+    const render = claimView(root, {
+      save: (from, apply) => {
+        assert.equal(from, index);
+        index = apply();
+        render(index);
+      },
+    });
+    render(index);
+    await find("Claim all").onclick();
+    assert.ok(find("Touch 3"));
+    await find("25%").onclick();
+    index = indexLibrary({
+      ...index.data,
+      touches: [
+        event(1),
+        { ...event(2), bounty: .5, claimedAt: start + 5 },
+        event(3),
+        event(4),
+      ],
+    });
+    render(index);
+    assert.ok(find("2 remaining") && find("Points · 0.5000"));
+    const submit = () => root.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    await submit();
+    assert.ok(find("Touch 1") && find("1 remaining"));
+    setNoBounty(root);
+    await submit();
+    assert.ok(find("1 pending") && find("Touch 4") && find("Claim all"));
+    assert.deepEqual(index.data.touches.map((t) => t.bounty), [undefined, .5, .25, null]);
+    assert.ok(!("score" in index.data.touches[0]));
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Tree offers Touch now and Claim only to active branch folders", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    let index = indexLibrary(fixture());
+    const actions = { save: (_, apply) => index = apply() };
+    const buttons = (id) => touchButtons(index, actions, index.folders.get(id));
+    assert.deepEqual(buttons(1), []);
+    assert.deepEqual(buttons(2), []);
+    for (const branch of ["one", "recursive"]) {
+      const data = fixture();
+      data.folders[1].parameters.branch = branch;
+      index = indexLibrary(data);
+      assert.deepEqual(buttons(2).map((el) => el.textContent), ["Touch now", "Claim"]);
+      await buttons(2)[0].onclick();
+      const pending = index.data.touches.at(-1);
+      assert.equal(pending.bounty, null);
+      await buttons(2)[1].onclick();
+      selectTimingMode(dialog, "duration").value = "2h";
+      await dialog.all.find((el) => el.textContent === "50%").onclick();
+      await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+      assert.ok(!dialog.open);
+      const saved = index.data.touches.at(-1);
+      assert.equal(saved.bounty, .5);
+      assert.equal(saved.nid, pending.nid);
+      assert.deepEqual(index.folders.get(2).metadata.touches, [pending.at, saved.at]);
+      assert.deepEqual(index.data.notes, data.notes);
     }
   } finally {
     globalThis.document = previous;
@@ -3435,12 +3559,13 @@ Deno.test("Claim on a card records one new touch and claim together, or cancels 
     assert.equal(index.notes.get(1).fields.Notes, "Permanent card notes");
     assert.equal(index.notes.get(1).touches[0], event.at);
 
-    const past = await open("Backdate");
+    const past = await open("Claim");
     past.value = "Earlier visit";
-    dialog.all.find((el) => el.tag === "input" && el.type !== "radio").value = "2h";
+    selectTimingMode(dialog, "duration").value = "2h";
+    setNoBounty(dialog);
     await submit();
     const backdated = index.data.touches.at(-1);
-    assert.equal(backdated.note, "Earlier visit");
+    assert.equal(backdated.claimNote, "Earlier visit");
     assert.ok(!("score" in backdated));
     assert.ok(backdated.at < event.at);
     assert.equal(index.touches.get(event.id).claimNote, event.claimNote);
@@ -3463,9 +3588,10 @@ Deno.test("card details separate a past touch from locking the card or its folde
     const field = (tag) => dialog.all.find((el) => el.tag === tag && el.type !== "radio");
     const submit = () => field("form").onsubmit({ preventDefault() {} });
     assert.ok(!buttons().some((b) => b.textContent === "Backdate or lock"));
-    await open("Backdate");
+    await open("Claim");
     assert.equal(field("select"), undefined);
-    field("input").value = "30m";
+    selectTimingMode(dialog, "duration").value = "30m";
+    setNoBounty(dialog);
     const start = Date.now();
     await submit();
     const at = index.notes.get(1).touches[0];
@@ -3526,19 +3652,19 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
     const [a, b] = titles();
     for (const box of boxes()) {
       assert.ok(!box.all.some((el) => el.textContent === "Backdate or lock"));
-      for (const label of ["Backdate", "Lockout"]) {
+      for (const label of ["Claim", "Lockout"]) {
         assert.ok(box.all.some((el) => el.tag === "button" && el.textContent === label));
       }
     }
-    await click(boxes()[0], "Backdate");
-    assert.ok(dialog.all.some((el) => el.textContent === "Backdated touches earn no points."));
+    await click(boxes()[0], "Claim");
+    setNoBounty(dialog);
     assert.ok(!dialog.all.some((el) => el.tag === "select"));
     selectTimingMode(dialog, "at").value = "2025-07-03T12:15";
     dialog.all.find((el) => el.tag === "textarea").value = "Backdated in Contract";
     await submit();
     assert.equal(index.data.touches.at(-1).title, a);
     assert.equal(index.data.touches.at(-1).at, new Date(2025, 6, 3, 12, 15).getTime());
-    assert.equal(index.data.touches.at(-1).note, "Backdated in Contract");
+    assert.equal(index.data.touches.at(-1).claimNote, "Backdated in Contract");
     assert.ok(!("score" in index.data.touches.at(-1)));
     assert.equal(index.data.info.lockouts, undefined);
     assert.deepEqual(titles(), [a, b]);

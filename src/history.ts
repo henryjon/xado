@@ -88,10 +88,12 @@ function validVariance(n: number) {
 }
 
 function validClaim(t: Touch) {
-  if (t.bounty == null) return t.claimedAt === undefined && t.claimNote === undefined;
-  return t.score !== undefined && validBounty(t.bounty) &&
-    t.claimedAt !== undefined && validNumber(t.claimedAt) &&
-    (t.claimNote === undefined || typeof t.claimNote === "string");
+  if (t.claimedAt === undefined) return t.bounty == null && t.claimNote === undefined;
+  if (!validNumber(t.claimedAt) || (t.claimNote !== undefined && typeof t.claimNote !== "string")) {
+    return false;
+  }
+  if (t.score === undefined) return t.bounty === undefined;
+  return t.bounty != null && validBounty(t.bounty);
 }
 
 function participant(p: Participant) {

@@ -5,7 +5,7 @@ All home screen actions work offline after installation. Changes save on this de
 On Home, tap **Live cards** beside the orange dot to see titles and folder paths. Tap a title to open its card. The list and count exclude cards locked directly or through a parent folder until all their lockouts expire. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
-- **Claim** shows one outstanding touch at a time, oldest first. A red dot appears while any touches need a bounty.
+- **Claim** lists every pending touch, newest first. Tap a row to claim just that touch, or **Claim all** to work through the list one at a time. A red dot appears while any touches are pending.
 - **Contract** draws tasks from your Priority tournaments.
 - **Gaps** shows recurring cards and **One gap** folders by percentile, highest first. The heading shows how many rows in the current search have enough data to rank. Each grouped folder counts once. Tap **Percentile** to reverse the order or tap a row to see its details. The order and counts update every minute while the list is visible.
 - **Rate** ranks tournaments by total variance, runs A/B comparisons and refits a model after each answer.
@@ -19,23 +19,27 @@ Tap a card to see its fields, folder, tags, Note ID and fitted continuous parame
 
 **Maction** is an optional text field directly above **Notes**. Use **Edit card** to change it or **Add → More details** to fill it in when creating a card.
 
-Use **Backdate** on a card or in Contract to record a past touch. Choose **Time ago** to enter a duration such as `30m` or `2h`, or **Date & time** to pick a past date and time on your device’s local clock. Both options let you add a note.
-
 Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time on your device’s local clock. A lockout leaves the touch history unchanged.
 
 Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
-**Touch now** saves the Score immediately before the touch and turns **Live** off. The touch updates Priority and gaps right away. Its bounty starts empty, so it earns no points until you claim it. **Backdate** saves the earlier time and optional note with no Score and never enters Claim.
+## Touches and claims
 
-To claim an existing touch, open **Claim** on Home. Enter a factor from 0 to 1 or tap a percentage, add an optional claim note and tap **Claim**. Choose **Later** to move on without claiming the touch. Multiple touches of the same card are independent. If you have already done the work and want to record a **new** touch, use **Claim** on the card and confirm **Touch and claim**.
+**Touch now** saves the Score immediately before the touch and turns **Live** off. The touch updates Priority and gaps right away. Its bounty starts empty, so it earns no points until you claim it. In **Tree**, folders with an active **Uniform** or **Recursive** branch also offer **Touch now** and **Claim**. A folder touch uses its outermost branch’s Priority and updates only the folder’s own touch history. You can still view past touches if you turn Branch off.
 
-**Points = Score at touch × bounty.** For example, a Score of 4 and a bounty of 0.75 earn 3 points. A bounty of 0 closes the claim with zero points. If you touch on Monday and claim on Tuesday, the points go to Monday. Scored touches before midnight at the start of 19 December 2026 in Vienna count at 100% automatically. Later touches made before installing the update also appear in Claim.
+To claim an **existing touch**, open **Home → Claim**. Each row shows the item, touch time and saved Score. Tap a row, enter a factor from 0 to 1 or tap a percentage, add an optional note and tap **Claim**. You return to the list. Multiple touches of the same item are independent.
+
+**Claim all** starts with the newest pending touch and works backwards. Each touch gets its own bounty and note. **Later** moves the current touch to the end of the queue. **Back to list** stops the sequence and keeps completed claims. Any new touches that sync in during the sequence wait in the list.
+
+To record a **new touch** and claim it in one step, choose **Claim** on a card, on an eligible folder or in Contract. Choose **Now**, **Time ago** for a duration such as `30m` or `2h`, or **Date & time** for a past local time. Choose a bounty, add an optional note and tap **Save touch**. For an earlier touch, a warning explains that xado uses the Score when you save and credits the time you entered. An existing pending touch always uses its saved Score.
+
+**Points = saved Score × bounty.** For example, a Score of 4 and a bounty of 0.75 earn 3 points. **0%** keeps the Score and records zero points. **No bounty** leaves both Score and bounty blank and closes the claim. If you touch on Monday and claim on Tuesday, the points go to Monday. Scored touches from before midnight at the start of 19 December 2026 in Vienna count at 100% automatically unless explicitly claimed.
 
 **View touches** and **Statistics → Touches** keep the original touch note and the claim note separate from each other and from the card’s **Notes**. Search either note, or expand the touch to read both notes, the original Score, bounty, claim time and earned points.
 
-On a card, open **View touches** and tap a row. **Edit touch** changes the local date and time, keeping the note and moving any original Score to the corrected time. An unscored touch stays unscored. **Delete touch** asks for confirmation, then removes that touch, its note and any points. Both changes update the card’s gaps and sync to your other devices.
+On a card or folder, open **View touches** and tap a row. **Edit touch** changes the local date and time, keeping both notes and moving any points to the corrected time. An unscored touch stays unscored. **Delete touch** asks for confirmation, then removes that touch, its notes and any points. Both changes update the relevant gaps and sync to your other devices.
 
-Recurring cards show four statistics below **Last touch**. They use the same history as **View touches**, including backdated and unscored touches. The newest observation is a Lindy estimate of the unfinished interval. For example, if the last touch was 3 days ago, xado includes a 6-day interval in the sample. This estimate updates as time passes. When you record the next touch, the actual completed interval replaces the estimate and a new interval begins at zero.
+Recurring cards show four statistics below **Last touch**. They use the same history as **View touches**, including pending and unscored touches. The newest observation is a Lindy estimate of the unfinished interval. For example, if the last touch was 3 days ago, xado includes a 6-day interval in the sample. This estimate updates as time passes. When you record the next touch, the actual completed interval replaces the estimate and a new interval begins at zero.
 
 - **Avg gap** is the weighted mean of the current estimate and all completed intervals. Each interval has half the weight of the one six intervals more recent.
 - **Gap std dev** measures how much those intervals vary. It is the square root of the weighted mean of their squared differences from **Avg gap**, using the same weights.
@@ -46,7 +50,7 @@ The **Gaps** list converts each z-score to a standard normal percentile. A gap a
 
 The first touch starts the estimate. With fewer than two touches or no variation in the sample, the z-score is undefined. These rows show a dash and stay at the bottom in either sort order.
 
-In **Tree**, turn on **One gap** to show one folder row in **Gaps** in place of its cards. Xado combines touches from every card in the folder and its subfolders, including one-off cards. The folder gets one current estimate, measured from the latest touch anywhere in that combined timeline.
+In **Tree**, turn on **One gap** to show one folder row in **Gaps** in place of its cards. Xado combines direct touches on that folder and its subfolders with touches on all their cards, including one-off cards. The folder gets one current estimate, measured from the latest touch anywhere in that combined timeline.
 
 The outermost **One gap** folder covers its entire subtree. Subfolders show **N/A** and the name of the folder grouping them. Turning the parent switch off restores any inner groups. The switch leaves individual histories, recurrence and tournament scores unchanged.
 
@@ -72,7 +76,7 @@ Open **Statistics** from Home. Hover, tap or drag on a chart to inspect a value.
 - **Daily Score** shows today’s score by default. Select any bar to see the score earned on that local calendar day alone. Days with no scored touches show zero. The straight line is a least-squares fit to all 30 daily totals, including today’s total so far. The equation uses the first date as day 0. The intercept is the fitted Score on that date and the slope is the estimated change in Score per day.
 - **Touches** starts collapsed below both charts. Tap it to see the full history, including unscored touches and touches on deleted cards. Tap a row for the note ID, source, exact time and full-precision **Score at touch** when available.
 
-Both graphs count earned points at the touch time, including claims on deleted cards. Pending and backdated touches leave the graphs unchanged. The charts work offline.
+Both graphs count earned points at the touch time, including claims on deleted items. Pending touches and touches with **No bounty** leave the graphs unchanged. The charts work offline.
 
 Both **Touches** and **Comparisons** start with the newest event. Tap **Date** to reverse the order. Search by title or note ID. More rows load as you scroll.
 
@@ -110,7 +114,8 @@ Each choice shows the card’s own **Score**, calculated the same way as on the 
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
 - **Set live** turns Live on without recording a touch or awarding points. Choosing a card or setting it live also tries to copy its URL. Tap **Go to item** to open the card’s details.
 - After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The draw takes the latest touch into account. After **Set live**, **New contract** returns to the preset list.
-- **Backdate** records a past touch and an optional note without awarding points. **Lockout** temporarily excludes the card or a parent folder from Contract. Choose **Date & time** for a specific local expiry or **Duration** for a period such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
+- **Claim** records a touch now or at an earlier time, with an optional note and bounty. Choose **No bounty** to leave the Score blank.
+- **Lockout** temporarily excludes the card or a parent folder from Contract. Choose **Date & time** for a specific local expiry or **Duration** for a period such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.
 - The preset stays fixed for the session. If you lock out one card, xado keeps the other and immediately looks for a replacement. To start fresh, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
 - **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Any recorded Score appears beside the touch time. Open **Data → Tournament tables** for sampling probabilities across presets.

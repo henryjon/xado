@@ -287,7 +287,7 @@ function scoreAgainstBaseline(s: Selection) {
   };
 }
 
-// A card's score depends only on its root entry and the unrestricted baseline.
+// Both cards and branch folders use their root entry and the unrestricted baseline.
 // Both choices share the same baseline calculation.
 function itemScorer(s: Selection) {
   const evaluateScore = scoreAgainstBaseline(s);
@@ -297,7 +297,7 @@ function itemScorer(s: Selection) {
   };
 }
 
-export function cardScore(index: Index, note: Note, now = Date.now()) {
+export function itemScore(index: Index, note: Note, now = Date.now()) {
   const s = prepare(index, now);
   return itemScorer(s)(s.items.get(note.id)!);
 }

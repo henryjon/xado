@@ -36,13 +36,20 @@ import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, details, message, refit, setFitLog, switchControl } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { cardActions, cardViews, edit, historyButtons, newFolder } from "./edit-ui.ts";
+import {
+  cardActions,
+  cardViews,
+  edit,
+  historyButtons,
+  newFolder,
+  touchButtons,
+} from "./edit-ui.ts";
 import { ensureFolder, setLive, setRecurring } from "./editor.ts";
 import { rateParametersRoute, settingsPage } from "./requirements-ui.ts";
 import { contractView, renderLiveCards, tournamentTablesPage } from "./contract-ui.ts";
 import { claimView } from "./claim-ui.ts";
 import { needsClaim } from "./history.ts";
-import { cardScore, nextUnlockAt } from "./contract.ts";
+import { itemScore, nextUnlockAt } from "./contract.ts";
 import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { statisticsView, todayScoreLabel } from "./statistics.ts";
@@ -338,7 +345,7 @@ function metadataSections(
 
   const refreshRatings: ((now: number) => void)[] = [];
   const refresh = () => {
-    score.textContent = cardScoreFormat.format(cardScore(index, note));
+    score.textContent = cardScoreFormat.format(itemScore(index, note));
     refreshGaps?.();
     const now = Date.now();
     for (const update of refreshRatings) update(now);
@@ -816,6 +823,7 @@ function navigate() {
       tools.append(button("New folder", () => newFolder(library, actions, folder)));
       if (currentFolder.parent) {
         tools.append(button("Edit folder", () => edit(library, actions, folder, undefined, true)));
+        tools.append(...touchButtons(library, actions, folder));
         if (folder.metadata) tools.append(...historyButtons(actions, folder.metadata));
       }
     }
@@ -835,7 +843,7 @@ function navigate() {
     element("column-title").textContent = gaps
       ? "Card or folder"
       : activity
-      ? (activity.touches ? "Touched card" : "Comparison")
+      ? (activity.touches ? "Touched item" : "Comparison")
       : currentFolder
       ? "Name"
       : "Title";

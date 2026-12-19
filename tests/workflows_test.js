@@ -21,11 +21,12 @@ import {
   planFolderDeletion,
   setLive,
   touch,
+  touchAndClaim,
 } from "../dist/editor.js";
 import {
   baselineEntropy,
-  cardScore,
   distribution,
+  itemScore,
   nextUnlockAt,
   offer,
   prepare,
@@ -152,7 +153,7 @@ Deno.test("a card touch syncs its freshly calculated Score and clears Live after
     const mac = await syncOnce(reopened, start, undefined, host.fetch);
     const phone = await syncOnce(null, { ...start, pending: false }, undefined, host.fetch);
     assert.deepEqual(phone.library.data, updated.data);
-    const expected = cardScore(phone.library, phone.library.notes.get(2));
+    const expected = itemScore(phone.library, phone.library.notes.get(2));
     assert.equal(expected, 1); // Only one card remains in the baseline.
     const touched = touch(phone.library, 2);
     await syncOnce(touched, { ...phone.link, pending: true }, undefined, host.fetch);
@@ -182,7 +183,7 @@ Deno.test("manual touches score a Live card against the other cards before clear
   data.notes[0].live = true;
   data.notes[0].score = 99;
   const index = readBackup(JSON.stringify(data));
-  const before = cardScore(index, index.notes.get(1));
+  const before = itemScore(index, index.notes.get(1));
   const baseline = distribution(prepare(index), { ...preset, entropy: .7 }, filters());
   assert.deepEqual(baseline.leaves.map((leaf) => leaf.item.note.id), [2, 3]);
   const reference = .25 * Math.exp(baseline.leaves[1].log);
@@ -192,20 +193,20 @@ Deno.test("manual touches score a Live card against the other cards before clear
   assert.equal(touched.data.touches.at(-1).score, before);
   assert.equal(touched.notes.get(1).live, false);
   assert.ok(!("score" in touched.notes.get(1)));
-  const after = cardScore(touched, touched.notes.get(1));
+  const after = itemScore(touched, touched.notes.get(1));
   assert.ok(after < 1);
 });
 
-Deno.test("backdating updates history without changing daily or cumulative scores", () => {
+Deno.test("No bounty updates history without changing daily or cumulative scores", () => {
   const pending = touch(configured(), 1);
   const index = claimTouch(pending, pending.data.touches.at(-1).id, { bounty: .5 });
   const now = Date.now();
   const before = scoreHistory(index.data.touches, now);
   assert.ok(before.recent.at(-1).score > 0);
   const at = now - 86400000;
-  const updated = touch(index, 1, at, "Yesterday");
+  const updated = touchAndClaim(index, 1, { noBounty: true, note: "Yesterday" }, at);
   const entry = updated.touches.get("1/" + at);
-  assert.equal(entry.note, "Yesterday");
+  assert.equal(entry.claimNote, "Yesterday");
   assert.ok(!("score" in entry));
   assert.ok(updated.notes.get(1).touches.includes(at));
   assert.deepEqual(scoreHistory(updated.data.touches, now), before);
@@ -347,7 +348,7 @@ Deno.test("with three distinct priorities, a choice scores exactly as Touch now"
   });
   const index = indexLibrary(data);
   const s = prepare(index);
-  const cards = [1, 2, 3].map((id) => cardScore(index, index.notes.get(id), s.now));
+  const cards = [1, 2, 3].map((id) => itemScore(index, index.notes.get(id), s.now));
   assert.ok(cards[0] > cards[2] && cards[2] > cards[1]);
   for (const ids of [[1, 2], [3, 1], [2, 3]]) {
     const draw = offer(s, preset, filters(), ids);
@@ -382,15 +383,20 @@ Deno.test("manual touches use the outermost branch Priority even if one of its c
   const mean = 2 * Math.exp(baseline.tables[0].entries.find((e) => e.child).log);
   const expected = Math.exp(baseline.beta * (2 - mean));
   assert.ok(expected > 1);
-  close(cardScore(index, direct), Math.exp(-baseline.beta * mean));
+  close(itemScore(index, direct), Math.exp(-baseline.beta * mean));
+  for (const id of [2, inner]) {
+    const folder = index.folders.get(id);
+    close(itemScore(index, folder.metadata), expected);
+    close(touch(index, folder).data.touches.at(-1).score, expected);
+  }
   for (const id of [1, 2]) {
-    close(cardScore(index, index.notes.get(id)), expected);
+    close(itemScore(index, index.notes.get(id)), expected);
     close(touch(index, id).data.touches.at(-1).score, expected);
   }
   data.info.scoreEntropy = .8;
   const locked = lock(indexLibrary(data), { kind: "note", id: 1, until: Date.now() + 60000 });
-  close(cardScore(locked, locked.notes.get(1)), cardScore(locked, locked.notes.get(2)));
-  assert.ok(cardScore(locked, locked.notes.get(1)) > 1);
+  close(itemScore(locked, locked.notes.get(1)), itemScore(locked, locked.notes.get(2)));
+  assert.ok(itemScore(locked, locked.notes.get(1)) > 1);
 });
 
 Deno.test("recursive siblings share their root score regardless of the other choice or preset", () => {
@@ -477,6 +483,35 @@ Deno.test("the Score baseline applies lockouts and ignores limits and requiremen
   assert.deepEqual([...scores.values()], Array(3).fill(limited.scores[0]));
 });
 
+Deno.test("a claim for an earlier touch uses the current score and credits the earlier time", () => {
+  const clock = Date.now;
+  const now = new Date(2026, 11, 21, 16).getTime();
+  const at = now - 2 * 3600000;
+  Date.now = () => now;
+  try {
+    const data = fixture();
+    data.notes[0].recurring = true;
+    data.notes[0].touches = [now - 17.5 * 3600000];
+    data.states[0].state.baseline_mean = .5;
+    data.info.scoreEntropy = .7;
+    const index = indexLibrary(data);
+    const current = itemScore(index, index.notes.get(1), now);
+    const earlier = itemScore(index, index.notes.get(1), at);
+    assert.ok(current > 1 && earlier < 1);
+    const saved = touchAndClaim(index, 1, { bounty: .5 }, at);
+    const event = saved.data.touches.at(-1);
+    assert.equal(event.at, at);
+    assert.equal(event.claimedAt, now);
+    assert.equal(event.score, current);
+    assert.deepEqual(scoreHistory(saved.data.touches, now).recent, [{
+      touch: event,
+      score: current * .5,
+    }]);
+  } finally {
+    Date.now = clock;
+  }
+});
+
 Deno.test("a touch saves the unrounded Score from before the recurring Priority changes", () => {
   const data = fixture();
   data.notes[0].recurring = true;
@@ -545,7 +580,7 @@ Deno.test("Live cards leave Rate and Contract before fitting and return after a 
   assert.deepEqual(draw.scores, [1]);
   const allLive = setLive(updated, 2, true);
   assert.deepEqual(offer(prepare(allLive), preset, filters()).items, []);
-  assert.equal(cardScore(allLive, allLive.notes.get(1)), 1);
+  assert.equal(itemScore(allLive, allLive.notes.get(1)), 1);
   const touched = touch(updated, 1);
   assert.ok(rate(touched).question);
   assert.equal(offer(prepare(touched), preset, filters()).items.length, 2);
@@ -734,10 +769,10 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
   const savedScore = draw.scores[0];
   assert.ok(savedScore > 1);
   const touchNote = "Completed first round\nNext step → review";
-  next = touch(next, 1, undefined, touchNote);
+  next = touch(next, 1, touchNote);
   const at = next.data.touches.at(-1).at;
   const earlier = at - 3600000;
-  next = touch(next, 1, earlier, "Earlier visit");
+  next = touchAndClaim(next, 1, { noBounty: true, note: "Earlier visit" }, earlier);
   next = lock(next, { kind: "note", id: 2, until: Date.now() + 60000 });
   next = deleteCard(next, 1);
   assert.equal(next.notes.has(1), false);
@@ -765,7 +800,7 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
     assert.equal(phone.library.touches.get("1/" + at).score, savedScore);
     assert.equal(phone.library.touches.get("1/" + at).note, touchNote);
     const backdated = phone.library.touches.get("1/" + earlier);
-    assert.equal(backdated.note, "Earlier visit");
+    assert.equal(backdated.claimNote, "Earlier visit");
     assert.ok(!("score" in backdated));
     assert.equal(baselineEntropy(phone.library), .75);
     assert.equal(comparisonHalfLifeDays(phone.library), 37.5);

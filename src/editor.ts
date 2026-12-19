@@ -1,12 +1,12 @@
-import { cardScore } from "./contract.ts";
+import { itemScore } from "./contract.ts";
 import { indexLibrary } from "./storage.ts";
 import { itemTouchTimes, needsClaim, validBounty } from "./history.ts";
 import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
-import { itemRecurrence, recurrenceAt, resolveParameter } from "./parameters.ts";
+import { itemRecurrence, modeFor, recurrenceAt, resolveParameter } from "./parameters.ts";
 import { folderLocation, relocateFolder, withFolderTitle } from "./folders.ts";
 import type { FolderLocation } from "./folders.ts";
-import { folderBranch, folderName, folderTitleMode, itemNotes } from "./tree.ts";
+import { folderBranch, folderName, folderTitleMode, itemNotes, itemTitle } from "./tree.ts";
 import { qualifiedRule } from "./rules.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
@@ -291,32 +291,75 @@ function checkTouchTime(index: Index, note: Note, at: number, now: number) {
   }
 }
 
-// Priority reads the newest time from the card, while Statistics reads the log.
+// Touches belong to note IDs. A folder's metadata ID can differ from its
+// folder ID, and the folder ID may even be the ID of an unrelated card.
+function touchSource(index: Index, nid: number) {
+  const note = index.sources.get(nid);
+  if (!note) throw new Error("This item no longer exists.");
+  if (index.folderSources.get(nid)?.id === index.tree.root.id) {
+    throw new Error("Cannot touch the root.");
+  }
+  return note;
+}
+
+export function canTouchFolder(index: Index, folder: Folder) {
+  return !!modeFor(index, folder, "Priority");
+}
+
+export type TouchTarget = number | Folder;
+
+export function touchTarget(index: Index, target: TouchTarget) {
+  const folder = typeof target === "number"
+    ? index.folderSources.get(target)
+    : index.folders.get(target.id);
+  if (folder) {
+    if (!canTouchFolder(index, folder)) {
+      throw new Error("Only folders with an active Uniform or Recursive branch can be touched.");
+    }
+    // A folder may predate its first edit. Commit this metadata only on save.
+    const ready = ensureFolder(index, folder);
+    return { index: ready, note: ready.folders.get(folder.id)!.metadata! };
+  }
+  if (typeof target !== "number") throw new Error("This folder no longer exists.");
+  return { index, note: touchSource(index, target) };
+}
+
+// Priority reads the newest time from the item, while Statistics reads the log.
 // Commit both together, including when a timestamp changes the log's primary key.
 function saveTouches(index: Index, note: Note, times: number[], touches: Touch[]) {
-  const changed = { ...note, touches: times.sort((a, b) => b - a) };
-  return indexLibrary({
-    ...index.data,
-    notes: index.data.notes.map((n) => n.id === note.id ? changed : n),
-    touches,
-  });
+  const { data } = index;
+  const owner = index.folderSources.get(note.id);
+  times.sort((a, b) => b - a);
+  if (owner) {
+    const folders = data.folders.map((folder) =>
+      folder === owner ? { ...folder, metadata: { ...owner.metadata!, touches: times } } : folder
+    );
+    return indexLibrary({ ...data, folders, touches });
+  }
+  const notes = data.notes.map((n) => n.id === note.id ? { ...note, touches: times } : n);
+  return indexLibrary({ ...data, notes, touches });
 }
 
-export interface Claim {
-  bounty: number;
-  note?: string;
-}
+export type Claim = { bounty: number; note?: string } | { noBounty: true; note?: string };
 
 function claimed(event: Touch, claim: Claim, now: number): Touch {
-  if (!needsClaim(event)) throw new Error("This touch is not waiting for a claim.");
-  if (!validBounty(claim.bounty)) throw new Error("Enter a bounty between 0 and 1.");
   const claimNote = claim.note?.trim();
-  return { ...event, bounty: claim.bounty, claimedAt: now, ...(claimNote ? { claimNote } : {}) };
+  const saved = { ...event, claimedAt: now, ...(claimNote ? { claimNote } : {}) };
+  if ("noBounty" in claim) {
+    // Unscored is distinct from a recorded 0% bounty and from a pending touch.
+    delete saved.score;
+    delete saved.bounty;
+  } else {
+    if (!validBounty(claim.bounty)) throw new Error("Enter a bounty between 0 and 1.");
+    saved.bounty = claim.bounty;
+  }
+  return saved;
 }
 
 export function claimTouch(index: Index, id: string, claim: Claim) {
   const event = index.touches.get(id);
   if (!event) throw new Error("This touch no longer exists.");
+  if (!needsClaim(event)) throw new Error("This touch is not waiting for a claim.");
   const updated = claimed(event, claim, Date.now());
   return indexLibrary({
     ...index.data,
@@ -324,34 +367,29 @@ export function claimTouch(index: Index, id: string, claim: Claim) {
   });
 }
 
-export function touch(
-  index: Index,
-  nid: number,
-  backdatedAt?: number,
-  touchNote?: string,
-) {
-  return recordTouch(index, nid, { backdatedAt, touchNote });
+export function touch(index: Index, target: TouchTarget, touchNote?: string) {
+  return recordTouch(index, target, { touchNote });
 }
 
-export function touchAndClaim(index: Index, nid: number, claim: Claim) {
-  return recordTouch(index, nid, { claim });
+export function touchAndClaim(index: Index, target: TouchTarget, claim: Claim, at?: number) {
+  return recordTouch(index, target, { claim, at });
 }
 
 function recordTouch(
-  index: Index,
-  nid: number,
-  { backdatedAt, touchNote, claim }: { backdatedAt?: number; touchNote?: string; claim?: Claim },
+  from: Index,
+  target: TouchTarget,
+  { touchNote, claim, at: enteredTime }: { touchNote?: string; claim?: Claim; at?: number },
 ) {
   const now = Date.now();
-  const at = backdatedAt ?? now;
-  const note = index.notes.get(nid);
-  if (!note) throw new Error("Card no longer exists.");
+  const at = enteredTime ?? now;
+  const { index, note } = touchTarget(from, target);
+  const nid = note.id;
   checkTouchTime(index, note, at, now);
   const id = nid + "/" + at;
-  const event: Touch = { id, nid, at, title: note.title, source: "Xado" };
-  if (backdatedAt === undefined) {
+  const event: Touch = { id, nid, at, title: itemTitle(index, note), source: "Xado" };
+  if (!claim || "bounty" in claim) {
     // Score the current library before the touch changes any recurring Priority.
-    event.score = cardScore(index, note, now);
+    event.score = itemScore(index, note, now);
     event.bounty = null;
   }
   const text = touchNote?.trim();
@@ -367,8 +405,7 @@ export function changeTouch(
   { nid, at }: Pick<Touch, "nid" | "at">,
   change: { at: number } | { delete: true },
 ) {
-  const note = index.notes.get(nid);
-  if (!note) throw new Error("Card no longer exists.");
+  const note = touchSource(index, nid);
   const times = itemTouchTimes(index, nid);
   const position = times.indexOf(at);
   if (position === -1) throw new Error("This touch no longer exists.");

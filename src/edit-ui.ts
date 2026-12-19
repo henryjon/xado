@@ -1,6 +1,7 @@
 import type { Folder, Index, Note } from "./storage.ts";
 import {
   addFolder,
+  canTouchFolder,
   changeTouch,
   deleteCard,
   duration,
@@ -10,7 +11,10 @@ import {
   lock,
   planFolderDeletion,
   touch,
+  touchAndClaim,
+  touchTarget,
 } from "./editor.ts";
+import type { TouchTarget } from "./editor.ts";
 import {
   area,
   bar,
@@ -24,14 +28,21 @@ import {
   switchControl,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { claimNowButton } from "./claim-ui.ts";
-import { cardLockouts } from "./contract.ts";
+import { claimFields } from "./claim-ui.ts";
+import { cardLockouts, itemScore } from "./contract.ts";
 import type { Touch } from "./history.ts";
 import { itemRecurrence, recurrenceAt } from "./parameters.ts";
 import { recurringSwitch } from "./parameters-ui.ts";
 import type { Lockout } from "./rules.ts";
-import { folderBranch, folderLabel, folderName, folderTitleMode, itemNotes } from "./tree.ts";
-import { element, node, timestamp } from "./ui.ts";
+import {
+  folderBranch,
+  folderLabel,
+  folderName,
+  folderTitleMode,
+  itemNotes,
+  itemTitle,
+} from "./tree.ts";
+import { element, node, scoreLabel, timestamp } from "./ui.ts";
 
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
   const remove = button("Delete card", async () => {
@@ -321,21 +332,32 @@ function dateTimeInput(kind: "touch" | "lockout", current?: number) {
   return { field, value };
 }
 
-function timingInput(kind: "backdate" | "lockout", current?: number) {
-  const past = kind === "backdate";
+function timingInput(
+  kind: "touch" | "lockout",
+  { current, hint }: { current?: number; hint?: HTMLElement } = {},
+) {
+  const past = kind === "touch";
   const { when, fields } = durationInput(past ? "How long ago?" : "Lock for");
   const date = dateTimeInput(past ? "touch" : "lockout", current);
   const { control, option } = segmentedOptions(kind + "-timing");
   control.setAttribute("role", "radiogroup");
-  control.setAttribute("aria-label", past ? "Backdate timing" : "Lockout timing");
+  control.setAttribute("aria-label", past ? "Touch time" : "Lockout timing");
   const editor = node("div");
-  const byDuration = option("duration", past ? "Time ago" : "Duration", current === undefined);
+  const now = past ? option("now", "Now", true) : undefined;
+  const byDuration = option(
+    "duration",
+    past ? "Time ago" : "Duration",
+    !past && current === undefined,
+  );
   const byDate = option(past ? "at" : "until", "Date & time", current !== undefined);
   function showField() {
     // Keep both drafts, but only the selected input participates in form validation.
+    if (now?.checked) return editor.replaceChildren();
     if (byDate.checked) editor.replaceChildren(date.field);
     else editor.replaceChildren(...fields);
+    if (hint) editor.append(hint);
   }
+  if (now) now.onchange = showField;
   byDuration.onchange = byDate.onchange = showField;
   showField();
 
@@ -344,11 +366,11 @@ function timingInput(kind: "backdate" | "lockout", current?: number) {
     const ms = duration(when.value);
     return past ? Date.now() - ms : Date.now() + ms;
   }
-  return { fields: [control, editor], value };
+  return { fields: [control, editor], value, now };
 }
 
 function lockoutTiming(index: Index, actions: Actions, current?: number) {
-  const timing = timingInput("lockout", current);
+  const timing = timingInput("lockout", { current });
   function save(target: Pick<Lockout, "kind" | "id">) {
     const until = timing.value();
     if (until === current) return;
@@ -383,26 +405,50 @@ export function touchWithNoteButton(
   return action;
 }
 
-export function timingButtons(
+export function claimButton(index: Index, actions: Actions, target: TouchTarget) {
+  const open = button("Claim", () => {
+    const { index: ready, note } = touchTarget(index, target);
+    const score = itemScore(ready, note);
+    const warning = node(
+      "p",
+      "This uses the score at claim time. Points go to the earlier touch time.",
+      "notice",
+    );
+    const timing = timingInput("touch", { hint: warning });
+    const currentScore = scoreLabel(score, "Current score");
+    const fields = claimFields(score, (noBounty) => {
+      warning.hidden = currentScore.hidden = noBounty;
+    });
+    modal("Claim", [
+      node("p", itemTitle(ready, note) || "Untitled"),
+      ...timing.fields,
+      currentScore,
+      ...fields.controls,
+    ], () => {
+      const at = timing.now?.checked ? undefined : timing.value();
+      const claim = fields.read();
+      return actions.save(index, () => touchAndClaim(ready, note.id, claim, at));
+    }, "Save touch");
+  });
+  open.setAttribute("aria-haspopup", "dialog");
+  return open;
+}
+
+export function touchButtons(index: Index, actions: Actions, target: TouchTarget) {
+  if (typeof target !== "number" && !canTouchFolder(index, target)) return [];
+  return [
+    button("Touch now", () => actions.save(index, () => touch(index, target))),
+    claimButton(index, actions, target),
+  ];
+}
+
+export function lockoutButton(
   index: Index,
   actions: Actions,
   note: Note,
   folder: Folder,
 ) {
-  const backdate = button("Backdate", () => {
-    const timing = timingInput("backdate");
-    const text = area("", 3);
-    modal("Backdate a touch", [
-      node("p", note.title),
-      node("p", "Backdated touches earn no points.", "sub"),
-      ...timing.fields,
-      label("Touch note (optional)", text),
-    ], () => {
-      const at = timing.value();
-      return actions.save(index, () => touch(index, note.id, at, text.value));
-    }, "Record touch");
-  });
-  const lockout = button("Lockout", () => {
+  return button("Lockout", () => {
     const timing = lockoutTiming(index, actions);
     const scopes: [string, string][] = [["note", "Lock this card"]];
     for (let f = index.tree.byId.get(folder.id); f?.parent; f = f.parent) {
@@ -422,7 +468,6 @@ export function timingButtons(
       );
     }, "Apply lockout");
   });
-  return [backdate, lockout];
 }
 
 export function historyButtons(actions: Actions, note: Note) {
@@ -534,9 +579,8 @@ export function cardActions(index: Index, actions: Actions, note: Note) {
   const folder = home(index, note);
   return bar(
     button("Edit card", () => edit(index, actions, folder, note), "action primary"),
-    button("Touch now", () => actions.save(index, () => touch(index, note.id))),
-    claimNowButton(index, actions, note),
-    ...timingButtons(index, actions, note, folder),
+    ...touchButtons(index, actions, note.id),
+    lockoutButton(index, actions, note, folder),
     button("Rate", () => actions.go("#competitions/" + note.id)),
     deleteCardButton(index, actions, note),
   );

@@ -116,6 +116,7 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   get("claim").onclick();
   assert.equal(location.hash, "#claim");
   const page = get("workspace");
+  await page.all.find((el) => el.textContent === "Claim all").onclick();
   await page.all.find((el) => el.textContent === "50%").onclick();
   await page.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
   assert.ok(page.all.some((el) => el.textContent === "No touches waiting to be claimed."));

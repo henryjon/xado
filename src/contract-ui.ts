@@ -13,12 +13,12 @@ import {
 import type { Distribution, Item, Selection, Session } from "./contract.ts";
 import { atHome } from "./rules.ts";
 import type { Context, Rule } from "./rules.ts";
-import { edit, timingButtons, touchWithNoteButton } from "./edit-ui.ts";
+import { claimButton, edit, lockoutButton, touchWithNoteButton } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { earnedScore, needsClaim } from "./history.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel, itemNotes } from "./tree.ts";
-import { markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
+import { cardTable, markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
 
 function session(): Session {
   const laptop = /Macintosh|Windows|Linux x86/i.test(navigator.userAgent) &&
@@ -153,22 +153,6 @@ function excuses(items: Item[], filters: Session, refresh: () => void) {
   }, "Apply exclusions");
 }
 
-function cardTable(label: string, style: string, columns: string[]) {
-  const wrap = node("div", undefined, "table-view");
-  const table = node("table", undefined, style);
-  table.setAttribute("aria-label", label);
-  const head = node("thead"), headers = node("tr"), body = node("tbody");
-  for (const name of columns) {
-    const header = node("th", name);
-    header.scope = "col";
-    headers.append(header);
-  }
-  head.append(headers);
-  table.append(head, body);
-  wrap.append(table);
-  return { wrap, body };
-}
-
 function folderCell(index: Index, source: Folder) {
   const [first, ...rest] = folderLabel(index, source).split("::");
   const folder = node("td", first);
@@ -201,7 +185,7 @@ export function renderLiveCards(
 
 function recentTouches({ index, items, now }: Selection) {
   const history = index.data.touches.filter((t) =>
-    t.at <= now && t.at >= now - 48 * 3600000 && index.notes.has(t.nid)
+    t.at <= now && t.at >= now - 48 * 3600000 && items.has(t.nid)
   ).sort((a, b) => b.at - a.at);
   const label = "Touched in the last 48 hours";
   const section = details(label + " · " + history.length);
@@ -421,9 +405,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
             const next = await actions.save(
               index,
               () =>
-                action === "touch"
-                  ? touch(index, note.id, undefined, text)
-                  : setLive(index, note.id, true),
+                action === "touch" ? touch(index, note.id, text) : setLive(index, note.id, true),
             );
             completed = {
               nid: note.id,
@@ -449,7 +431,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
           bar(
             button("Excuses", () => excuses([item], filters, refresh)),
             button("Edit", () => edit(index, actions, folder, note)),
-            ...timingButtons(index, actions, note, folder),
+            claimButton(index, actions, note.id),
+            lockoutButton(index, actions, note, folder),
           ),
           details(
             "Parameter values",

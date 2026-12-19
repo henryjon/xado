@@ -812,12 +812,12 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .preset-line button { grid-column: 2; grid-row: 1/3; }
 #edit-dialog { width: min(36rem, 95vw); padding: 1.25rem; }
 #edit-dialog fieldset, .claim-view fieldset { border: 0; min-width: 0; padding: 0; margin: 0; }
-.claim-view { max-width: 35rem; margin-inline: auto; }
+.claim-view { max-width: 40rem; margin-inline: auto; }
 .claim-view .control { margin-block: .8rem; }
 .bounty-options { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; }
 .bounty-options .action { padding: .25rem; font-size: .9rem; }
 .bounty-options [aria-pressed=true] { color: white; background: var(--primary); }
-.bounty-options + output { display: block; min-height: 1.4em; margin-top: .5rem; }
+.bounty-preview { display: block; min-height: 1.4em; margin-top: .5rem; }
 #edit-dialog .segmented-options { width: 100%; font-size: .9rem; font-weight: 550; }
 #edit-dialog .tools { position: sticky; bottom: 0; padding-block: .6rem; background: var(--surface); margin-bottom: 0; }
 .control { display: grid; gap: .35rem; font-size: .9rem; font-weight: 550; min-width: 0; }
@@ -848,8 +848,14 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .preset-table .match { white-space: normal; font-size: 1rem; }
 .preset-table th:last-child { color: var(--action-text); }
 .preset-table .card-score { display: inline-block; width: 100%; max-width: 9ch; min-width: max-content; }
-.preset-choice { cursor: pointer; }
-.preset-choice:hover, .preset-choice:focus-within { background: var(--hover); }
+.preset-choice, .claim-list tbody tr { cursor: pointer; }
+:is(.preset-choice, .claim-list tbody tr):is(:hover, :focus-within) { background: var(--hover); }
+.claim-list { width: 100%; table-layout: fixed; }
+.table-view .claim-list td { min-width: 0; overflow-wrap: anywhere; }
+.claim-list .match { color: var(--action-text); padding-block: .4rem; white-space: normal; }
+.claim-list td .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.claim-list th:nth-child(2) { width: 34%; }
+.claim-list :is(td, th):last-child { width: 5.3rem; text-align: right; }
 .live-cards, .recent-touches { width: 100%; table-layout: fixed; }
 .table-view :is(.live-cards, .recent-touches) td { min-width: 0; overflow-wrap: anywhere; }
 .live-cards th:last-child { width: 38%; }
@@ -865,14 +871,13 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .table-view .preset-table :is(th, td) { padding-inline: .3rem; font-size: .79rem; }
   .preset-table .match { font-size: .88rem; }
   .preset-table .card-score { font-size: .85rem; padding-inline: .3rem; }
-  :is(.live-cards, .recent-touches) :is(th, td) { padding: .6rem .4rem; }
+  :is(.live-cards, .recent-touches, .claim-list) :is(th, td) { padding: .6rem .4rem; }
   .recent-touches th:last-child { width: 6.5rem; }
   .choices { grid-template-columns: minmax(0,1fr); gap: .7rem; }
   .panel { padding: 1rem; }
   .action { padding-inline: .8rem; }
   #card-actions .tools { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: stretch; }
-  #card-actions .tools:not(.card-views) > .action { grid-column: span 3; }
-  #card-actions .tools:not(.card-views) > .action:nth-child(-n+3) { grid-column: span 4; }
+  #card-actions .tools:not(.card-views) > .action { grid-column: span 4; }
   #card-actions .card-views { grid-template-columns: 1fr 1fr; }
   #card-actions .action { min-width: 0; padding-inline: .25rem; font-size: .9rem; overflow-wrap: anywhere; }
   #card-actions .danger { margin-left: 0; }

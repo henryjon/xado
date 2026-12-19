@@ -11,7 +11,7 @@ import {
   zScoreLabel,
 } from "../dist/gaps.js";
 import { indexLibrary, readBackup, updateParameters } from "../dist/storage.js";
-import { changeTouch, editCard, touch } from "../dist/editor.js";
+import { changeTouch, editCard, touchAndClaim } from "../dist/editor.js";
 import { relocateFolder } from "../dist/folders.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
@@ -66,7 +66,7 @@ Deno.test("gap variation remains accurate for long intervals differing by a mill
 Deno.test("a new touch replaces the estimate with the completed interval and starts a fresh wait", () => {
   const index = libraryWithIntervals([4, 8]);
   checkStats(cardStats(index), 3, [6, 4, 8]);
-  const updated = touch(index, 1, now);
+  const updated = touchAndClaim(index, 1, { noBounty: true }, now);
   checkStats(cardStats(updated), 0, [0, 3, 4, 8]);
   checkStats(cardStats(updated, now + 2 * day), 2, [4, 3, 4, 8]);
   assert.equal(updated.data.touches.length, 1);
@@ -125,7 +125,7 @@ Deno.test("Gap uses the card's combined history once, including backdates and un
   checkStats(gapsAt(history, 5 * day), 0, [0, 2, 2]);
   checkStats(gapsAt(history, 7 * day), 2, [4, 2, 2]);
   checkStats(gapsAt(history, 10 * day), 5, [10, 2, 2]);
-  const next = touch(index, 1, 4 * day);
+  const next = touchAndClaim(index, 1, { noBounty: true }, 4 * day);
   const revised = cardStats(next, 7 * day);
   assert.equal(revised.last, history.last);
   checkStats(revised, 2, [4, 1, 1, 2]);
@@ -269,14 +269,14 @@ Deno.test("outer gap groups cover nested groups until disabled or moved", () => 
   assert.deepEqual(rank(changed)[0].stats, rank(both)[0].stats);
 });
 
-Deno.test("One gap updates on backdating, time corrections and deletion, even for one-off cards", () => {
+Deno.test("One gap updates on earlier touches, time corrections and deletion, even for one-off cards", () => {
   const data = fixture();
   data.folders[1].parameters.oneGap = true;
   const base = indexLibrary(data);
   assert.equal(rank(base).length, 1);
   assert.equal(rank(base)[0].stats.avgGap, 198 * day);
   assert.equal(rank(base)[0].stats.zScore, undefined);
-  const added = touch(base, 2, 4 * day);
+  const added = touchAndClaim(base, 2, { noBounty: true }, 4 * day);
   checkStats(rank(added)[0].stats, 96, [192, 3]);
   const changed = changeTouch(added, added.data.touches.at(-1), { at: day });
   checkStats(rank(changed)[0].stats, 99, [198, 0]);

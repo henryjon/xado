@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { indexLibrary, readBackup, score } from "../dist/storage.js";
 import { prepare } from "../dist/contract.js";
-import { setRecurring, touch } from "../dist/editor.js";
+import { changeTouch, claimTouch, setRecurring, touch, touchAndClaim } from "../dist/editor.js";
+import { folderGapHistory } from "../dist/gaps.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
 function folderLibrary() {
@@ -55,12 +56,78 @@ Deno.test("folder metadata stays separate from active notes and supplies scores 
   assert.equal(index.sources.size, 2);
 });
 
+Deno.test("folder touches update the branch entry, never a card with the same numeric ID", () => {
+  for (const branch of ["one", "recursive"]) {
+    const data = folderLibrary();
+    const folder = data.folders[1];
+    folder.parameters.branch = branch;
+    folder.parameters.oneGap = true;
+    folder.metadata.recurring = true;
+    folder.metadata.title = "My folder";
+    const index = indexLibrary(data);
+    const pending = touch(index, folder);
+    const event = pending.data.touches.at(-1);
+    assert.equal(event.nid, 1);
+    assert.equal(event.title, "My folder");
+    assert.equal(event.bounty, null);
+    assert.equal(event.score, 1);
+    assert.equal(prepare(pending, event.at).items.get(1).values.Priority, 2);
+    assert.deepEqual(pending.folders.get(2).metadata.touches, [event.at, 86400000]);
+    assert.equal(folderGapHistory(pending, folder).last, event.at);
+    assert.deepEqual(pending.notes.get(2).touches, []);
+    assert.deepEqual(folder.metadata.touches, [86400000]);
+    const claimed = claimTouch(pending, event.id, { bounty: .5, note: "Half" });
+    const at = event.at - 7200000;
+    const moved = changeTouch(claimed, event, { at });
+    const saved = readBackup(JSON.stringify(moved.data));
+    const updated = saved.touches.get("1/" + at);
+    assert.equal(updated.claimNote, "Half");
+    assert.equal(updated.bounty, .5);
+    assert.deepEqual(saved.folders.get(2).metadata.touches, [at, 86400000]);
+    assert.deepEqual(changeTouch(saved, updated, { delete: true }).data, data);
+  }
+});
+
+Deno.test("new folder touches require an active Priority branch, even when addressed by metadata ID", () => {
+  const data = folderLibrary();
+  data.folders[1].parameters.branch = false;
+  const flat = indexLibrary(data);
+  for (const target of [flat.folders.get(1), flat.folders.get(2), 1]) {
+    assert.throws(() => touch(flat, target), /active Uniform or Recursive/);
+    assert.throws(
+      () => touchAndClaim(flat, target, { noBounty: true }),
+      /active Uniform or Recursive/,
+    );
+  }
+  const nested = folderLibrary();
+  const inside = fixtureFolder(3, 2, "xado::Child::Inside");
+  inside.parameters.branch = "recursive";
+  nested.folders.push(inside);
+  assert.throws(() => touch(indexLibrary(nested), inside), /active Uniform or Recursive/);
+});
+
+Deno.test("a first direct claim can create folder metadata without creating a card", () => {
+  const data = fixture();
+  data.folders[1].parameters.branch = "recursive";
+  const index = indexLibrary(data);
+  const at = Date.now() - 7200000;
+  const saved = touchAndClaim(index, index.folders.get(2), { bounty: .25 }, at);
+  const restored = readBackup(JSON.stringify(saved.data));
+  const metadata = restored.folders.get(2).metadata;
+  const event = restored.touches.get(metadata.id + "/" + at);
+  assert.equal(event.title, "Child");
+  assert.equal(event.bounty, .25);
+  assert.deepEqual(metadata.touches, [at]);
+  assert.deepEqual(restored.data.notes, data.notes);
+  assert.equal(index.folders.get(2).metadata, undefined);
+});
+
 Deno.test("a Uniform score uses the folder’s decay and touch history independently of the card", () => {
   const data = folderLibrary();
   data.folders[1].metadata.recurring = true;
   const index = indexLibrary(data);
   const now = 2 * 86400000;
-  const touched = touch(index, 2, now);
+  const touched = touchAndClaim(index, 2, { noBounty: true }, now);
   const changed = setRecurring(touched, touched.notes.get(2), true);
   for (const library of [index, touched, changed]) {
     const { items } = prepare(library, now);

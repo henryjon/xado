@@ -211,7 +211,7 @@ export function folderParameters(
     }
   }
   if (owner?.id === folder.id) {
-    hint += " One gap combines touches from all cards in this folder and its subfolders.";
+    hint += " One gap combines touches on this folder, its subfolders and all their cards.";
   }
   if (hint) controls.append(node("div", hint, "sub"));
   return { controls, values, scores };
