@@ -2,7 +2,7 @@
 
 All home screen actions work offline after installation. Changes save on this device first. **Today’s score** above **Add** shows the total earned since local midnight to four decimal places. It sums the same full-precision values as today’s bar in Statistics.
 
-On Home, tap **Live cards** beside the orange dot to see titles and folder paths. Tap a title to open its card. The list and count exclude cards locked directly or through a parent folder until all their lockouts expire. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
+On Home, tap **Live cards** beside the orange dot to see titles and folder paths. Tap a title to open its card, or tap **Lockout** in that row to temporarily hide it. The card stays Live and returns to the list when all its lockouts expire, including any on parent folders. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
 
 - **Add** opens a new card with **inbox** selected. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Claim** lists every pending touch, newest first. Tap a row to claim just that touch, or **Claim all** to work through the list one at a time. A red dot appears while any touches are pending.
@@ -19,7 +19,9 @@ Tap a card to see its fields, folder, tags, Note ID and fitted continuous parame
 
 **Maction** is an optional text field directly above **Notes**. Use **Edit card** to change it or **Add → More details** to fill it in when creating a card.
 
-Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time on your device’s local clock. A lockout leaves the touch history unchanged.
+Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time. A lockout leaves the touch history unchanged.
+
+All times use your device’s local time zone and a 24-hour clock. In **Claim**, **Edit touch** and **Lockout**, choose the date, hour (00–23) and minute (00–59). For example, select **00** and **00** for midnight.
 
 Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 

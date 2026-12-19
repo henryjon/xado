@@ -20,12 +20,17 @@ export function periodStart(now: number, period: Period) {
 }
 
 export const dayLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-const clockLabel = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+const clockLabel = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 export const timeLabel = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
   month: "short",
   hour: "2-digit",
   minute: "2-digit",
+  hourCycle: "h23",
 });
 export function svg<K extends keyof SVGElementTagNameMap>(
   tag: K,

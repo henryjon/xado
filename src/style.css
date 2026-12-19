@@ -822,6 +822,15 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 #edit-dialog .tools { position: sticky; bottom: 0; padding-block: .6rem; background: var(--surface); margin-bottom: 0; }
 .control { display: grid; gap: .35rem; font-size: .9rem; font-weight: 550; min-width: 0; }
 #edit-dialog .control { margin-block: .7rem; }
+.local-time {
+  display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem 4.8rem; align-items: end;
+  gap: .6rem; margin-block: .7rem; font-variant-numeric: tabular-nums;
+}
+#edit-dialog .local-time .control { margin: 0; }
+@media (max-width: 26rem) {
+  .local-time { grid-template-columns: 1fr 1fr; }
+  .local-time .control:first-child { grid-column: 1 / -1; }
+}
 .control input, .control textarea, .control select {
   display: block; width: 100%; min-width: 0; min-height: 44px; padding: .55rem;
   background: var(--surface); border: 1px solid var(--border); border-radius: .6rem; color: var(--ink);
@@ -860,8 +869,10 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .claim-list :is(td, th):last-child { width: 5.3rem; text-align: right; }
 .live-cards, .recent-touches { width: 100%; table-layout: fixed; }
 .table-view :is(.live-cards, .recent-touches) td { min-width: 0; overflow-wrap: anywhere; }
-.live-cards th:last-child { width: 38%; }
-.live-cards td:last-child { color: var(--muted); }
+.live-cards th:nth-child(2) { width: 30%; }
+.live-cards td:nth-child(2) { color: var(--muted); }
+.live-cards :is(th, td):last-child { width: 6.5rem; text-align: center; }
+.live-cards .action { padding-inline: .55rem; font-size: .86rem; }
 .table-view .live-cards td:first-child { padding-block: 0; }
 .live-cards .match { padding-block: .6rem; color: var(--action-text); }
 .live-cards .match:hover { text-decoration: underline; }

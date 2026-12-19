@@ -312,19 +312,40 @@ function localMinute(at: number) {
 
 function dateTimeInput(kind: "touch" | "lockout", current?: number) {
   const initial = current === undefined ? "" : localMinute(current);
-  const date = input(initial);
-  date.type = "datetime-local";
-  if (kind === "touch") date.max = localMinute(Date.now());
-  else date.min = localMinute(Date.now());
+  const date = input(initial.slice(0, 10));
+  date.type = "date";
+  const today = localMinute(Date.now()).slice(0, 10);
+  if (kind === "touch") date.max = today;
+  else date.min = today;
   date.required = true;
-  const field = label(kind === "touch" ? "Touched at (local time)" : "Until (local time)", date);
+
+  // Keep the device's calendar picker, but give the clock a fixed 00–23 range.
+  function clockPart(placeholder: string, count: number, value: string) {
+    const options: [string, string][] = [["", placeholder]];
+    for (let i = 0; i < count; i++) {
+      const digits = String(i).padStart(2, "0");
+      options.push([digits, digits]);
+    }
+    const control = select(options, value);
+    control.required = true;
+    return control;
+  }
+  const hour = clockPart("HH", 24, initial.slice(11, 13));
+  const minute = clockPart("MM", 60, initial.slice(14, 16));
+  const field = node("div", undefined, "local-time");
+  field.append(
+    label(kind === "touch" ? "Touch date" : "Lockout until", date),
+    label("Hour (24h)", hour),
+    label("Minute", minute),
+  );
 
   function value() {
+    const local = date.value + "T" + hour.value + ":" + minute.value;
     // Saving an untouched minute must preserve seconds and the exact instant
     // if this local time occurred twice during a daylight saving change.
-    if (current !== undefined && date.value === initial) return current;
-    const at = new Date(date.value).getTime();
-    if (!Number.isFinite(at) || localMinute(at) !== date.value) {
+    if (current !== undefined && local === initial) return current;
+    const at = new Date(local).getTime();
+    if (!Number.isFinite(at) || localMinute(at) !== local) {
       throw new Error("Choose a valid local date and time.");
     }
     return at;
@@ -497,8 +518,8 @@ export function touchActions(index: Index, actions: Actions, event: Touch, title
     });
   });
   const remove = button("Delete touch", () => {
-    const question = "Delete this touch for “" + title + "” from " +
-      new Date(event.at).toLocaleString() + "?";
+    const question = "Delete this touch for “" + title + "” from " + timestamp.format(event.at) +
+      "?";
     if (
       !confirm(
         question + "\n\nThis removes the touch, its note and any points from all synced devices.",

@@ -141,4 +141,5 @@ export function raw(label: string, data: unknown) {
 export const timestamp = new Intl.DateTimeFormat("en-GB", {
   dateStyle: "medium",
   timeStyle: "medium",
+  hourCycle: "h23",
 });

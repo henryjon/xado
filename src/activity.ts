@@ -141,7 +141,7 @@ function eventDetails(event: Event, index: Index, actions: Actions, nid?: number
       if (
         !confirm(
           "Delete the " + event.field + " comparison between " + names + " from " +
-            itemTime.format(event.at) +
+            timestamp.format(event.at) +
             "?\n\nThis removes it from both items’ histories and synced devices.",
         )
       ) return;
@@ -157,13 +157,11 @@ function eventDetails(event: Event, index: Index, actions: Actions, nid?: number
   return panel;
 }
 
-const itemTime = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "medium" });
-
 function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
   const details = node("details", undefined, "event");
   const summary = node("summary");
   const line = node("span", undefined, "event-meta");
-  const time = node("time", (nid === undefined ? timestamp : itemTime).format(event.at));
+  const time = node("time", timestamp.format(event.at));
   time.dateTime = new Date(event.at).toISOString();
   if ("nid" in event) {
     line.append(node("span", event.source, "event-label"));

@@ -172,12 +172,16 @@ export function renderLiveCards(
     list.replaceChildren(node("p", "No eligible live cards.", "sub"));
     return;
   }
-  const { wrap, body } = cardTable("Live cards", "live-cards", ["Title", "Folder"]);
+  const { wrap, body } = cardTable("Live cards", "live-cards", ["Title", "Folder", "Action"]);
   for (const { note, folder } of live) {
     const link = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
     const row = node("tr"), title = node("td");
     title.append(markTitle(link, index, note));
-    row.append(title, folderCell(index, folder));
+    const action = node("td");
+    const lockout = lockoutButton(index, actions, note, folder);
+    lockout.setAttribute("aria-label", "Lockout · " + (note.title || "Untitled"));
+    action.append(lockout);
+    row.append(title, folderCell(index, folder), action);
     body.append(row);
   }
   list.replaceChildren(wrap);
