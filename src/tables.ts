@@ -4,7 +4,8 @@ import { modeFor } from "./parameters.ts";
 import { problem } from "./competitions.ts";
 import type { Distribution, Item } from "./contract.ts";
 import { bar, button, label, select } from "./actions.ts";
-import { markTitle, node } from "./ui.ts";
+import type { Actions } from "./actions.ts";
+import { itemRoute, markTitle, node } from "./ui.ts";
 import { itemTitle, tournamentLabel } from "./tree.ts";
 
 type Cell = string | number | Note;
@@ -34,7 +35,7 @@ function download(index: Index, headers: string[], groups: Groups) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-function tables(index: Index, headers: string[], groups: Groups) {
+function tables(index: Index, headers: string[], groups: Groups, go: Actions["go"]) {
   const root = node("div");
   const options = [...groups.keys()].sort((a, b) => a.localeCompare(b));
   if (!options.length) return node("p", "No participants.");
@@ -45,14 +46,20 @@ function tables(index: Index, headers: string[], groups: Groups) {
     head.append(...headers.map((h) => node("th", h)));
     table.append(head);
     for (const row of groups.get(picker.value) ?? []) {
-      const tr = node("tr");
+      const tr = node("tr", undefined, "tournament-entry");
       for (const v of row) {
-        const text = typeof v === "number" && !Number.isInteger(v)
-          ? v.toFixed(4)
-          : cellText(index, v);
-        const cell = node("td", text);
-        if (typeof v === "object") markTitle(cell, index, v);
-        tr.append(cell);
+        if (typeof v === "object") {
+          // The title button's keyboard and pointer clicks bubble to the row.
+          const title = node("button", itemTitle(index, v) || "Untitled", "match");
+          title.type = "button";
+          const cell = node("td", undefined, "entry-title");
+          cell.append(markTitle(title, index, v));
+          tr.append(cell);
+          tr.onclick = () => go(itemRoute(index, v.id));
+        } else {
+          const text = typeof v === "number" && !Number.isInteger(v) ? v.toFixed(4) : String(v);
+          tr.append(node("td", text));
+        }
       }
       table.append(tr);
     }
@@ -74,6 +81,7 @@ export function samplingTables(
   results: Map<string, Distribution>,
   sort: string,
   unrestricted: Distribution,
+  go: Actions["go"],
 ) {
   const fields = Object.keys(index.data.info.fields);
   const columns = [...results.keys()];
@@ -108,9 +116,9 @@ export function samplingTables(
       ]),
     );
   }
-  return tables(index, ["Title", ...fields, ...columns.map((c) => "ln P · " + c)], groups);
+  return tables(index, ["Title", ...fields, ...columns.map((c) => "ln P · " + c)], groups, go);
 }
-export function modelTables(index: Index, field: string) {
+export function modelTables(index: Index, field: string, go: Actions["go"]) {
   const groups: Groups = new Map();
   for (const player of problem(index, field).players) {
     if (!player.tournament) continue;
@@ -132,5 +140,5 @@ export function modelTables(index: Index, field: string) {
     );
     rows.forEach((row, i) => row[0] = i + 1);
   }
-  return tables(index, ["Rank", "Mu", "Sigma", "Title"], groups);
+  return tables(index, ["Rank", "Mu", "Sigma", "Title"], groups, go);
 }

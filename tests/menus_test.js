@@ -823,6 +823,53 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
   }
 });
 
+Deno.test("Data and Rate tournament rows open their folder or card after switching tournaments", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    // The folder and one card share ID 2. Both cards have the same title.
+    data.folders[1].parameters.branch = "recursive";
+    const base = indexLibrary(data);
+    const index = ensureFolder(base, base.folders.get(2));
+    assert.notEqual(index.folders.get(2).metadata.id, 2);
+    for (const page of ["Data", "Rate"]) {
+      const root = new Element("section");
+      const visited = [];
+      const actions = { go: (route) => visited.push(route) };
+      if (page === "Data") tournamentTablesPage(root, index, actions);
+      else {
+        await competitionsView(root, actions)(index);
+        const section = root.all.find((el) =>
+          el.tag === "details" && el.children[0].textContent === "Tournament tables and model fits"
+        );
+        section.open = true;
+        section.ontoggle();
+      }
+      const rows = () => root.all.filter((el) => el.tag === "tr");
+      const [header, folder] = rows();
+      assert.equal(header.onclick, undefined);
+      assert.ok(folder.all.some((el) => el.tag === "button" && el.textContent === "Child"));
+      folder.onclick({ target: folder.children[1] });
+      assert.deepEqual(visited, ["#tree/2"]);
+      const picker = root.all.find((el) =>
+        el.tag === "label" && el.textContent === "Tournament"
+      ).children[0];
+      picker.value = "xado::Child";
+      picker.onchange();
+      for (const row of rows().slice(1)) {
+        const title = row.all.find((el) => el.tag === "button");
+        assert.equal(title.textContent, "Same");
+        assert.equal(title.type, "button");
+        row.onclick({ target: title });
+      }
+      assert.deepEqual(visited.slice(1).sort(), ["#card/1", "#card/2"]);
+    }
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Data shows sampling probabilities and CSV export without starting a Contract", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -1069,7 +1116,9 @@ Deno.test("tables follow the last Contract's filters and preset only for the sam
     const root = new Element("section");
     const click = (name) => root.all.find((el) => el.textContent === name).onclick();
     const titles = () =>
-      root.all.filter((el) => el.tag === "tr").slice(1).map((row) => row.children[0].textContent);
+      root.all.filter((el) => el.tag === "tr").slice(1).map((row) =>
+        row.children[0].children[0].textContent
+      );
     contractView(root, {})(index);
     await click("No tools");
     tournamentTablesPage(root, index, {});

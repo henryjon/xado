@@ -848,8 +848,10 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .preset-table .match { white-space: normal; font-size: 1rem; }
 .preset-table th:last-child { color: var(--action-text); }
 .preset-table .card-score { display: inline-block; width: 100%; max-width: 9ch; min-width: max-content; }
-.preset-choice, .claim-list tbody tr { cursor: pointer; }
-:is(.preset-choice, .claim-list tbody tr):is(:hover, :focus-within) { background: var(--hover); }
+.preset-choice, .claim-list tbody tr, .tournament-entry { cursor: pointer; }
+:is(.preset-choice, .claim-list tbody tr, .tournament-entry):is(:hover, :focus-within) { background: var(--hover); }
+.table-view .entry-title { padding-block: 0; }
+.entry-title .match { padding-block: .5rem; color: var(--action-text); white-space: normal; }
 .claim-list { width: 100%; table-layout: fixed; }
 .table-view .claim-list td { min-width: 0; overflow-wrap: anywhere; }
 .claim-list .match { color: var(--action-text); padding-block: .4rem; white-space: normal; }

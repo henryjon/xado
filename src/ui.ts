@@ -23,6 +23,11 @@ export function folderRoute(folder: FolderNode) {
   return folder.parent ? "#tree/" + folder.id : "#tree";
 }
 
+export function itemRoute(index: Index, nid: number) {
+  const folder = index.folderSources.get(nid);
+  return folder ? "#tree/" + folder.id : "#card/" + nid;
+}
+
 export function folderBreadcrumbs(parent: FolderNode | null, visit: (route: string) => void) {
   const buttons = [];
   for (let folder = parent; folder; folder = folder.parent) {

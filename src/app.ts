@@ -26,6 +26,7 @@ import {
   element,
   folderBreadcrumbs,
   folderRoute,
+  itemRoute,
   markTitle,
   node,
   pair,
@@ -804,7 +805,7 @@ function navigate() {
   if (item) {
     const owner = library.folderSources.get(item.id);
     const back = node("button", owner ? folderLabel(library, owner) : item.title || "Untitled");
-    back.onclick = () => backTo(owner ? "#tree/" + owner.id : "#card/" + item.id);
+    back.onclick = () => backTo(itemRoute(library, item.id));
     element("path").append(back);
   }
   const folder = library.folders.get(currentFolder?.id ?? library.tree.root.id);

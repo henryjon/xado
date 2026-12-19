@@ -157,7 +157,7 @@ function rankedList(
   return list;
 }
 
-function fieldTables(index: Index, refitAll: () => Promise<void>) {
+function fieldTables(index: Index, go: Actions["go"], refitAll: () => Promise<void>) {
   const info = index.data.info;
   const fields = Object.keys(info.fields);
   const picker = select(fields.map((field) => [field, field]), fields[0]);
@@ -185,7 +185,7 @@ function fieldTables(index: Index, refitAll: () => Promise<void>) {
     try {
       view.append(
         node("p", "Mean and standard deviation at touch age zero."),
-        modelTables(index, field),
+        modelTables(index, field, go),
       );
     } catch (e) {
       view.append(node("p", message(e)));
@@ -276,7 +276,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       const folder = index.data.folders.find((f) => f.name === row.tournament)!;
       return startRound(index, row.field, folder.id);
     }
-    root.append(fieldTables(index, async () => {
+    root.append(fieldTables(index, actions.go, async () => {
       saving = true;
       progress = "Refitting all fields…";
       error = "";
