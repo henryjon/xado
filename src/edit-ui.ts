@@ -296,10 +296,13 @@ export function newFolder(index: Index, actions: Actions, parent: Folder) {
 }
 
 function durationInput(prompt: string) {
-  const when = input("1h", "30m, 2h, 1d, 1w");
+  const when = input("1h", "30S, 15M, 2h, 1d, 1w, 2m, 1y");
+  when.autocapitalize = "off";
+  when.setAttribute("autocorrect", "off");
+  when.spellcheck = false;
   const fields = [
     label(prompt, when),
-    node("p", "Use 30m for 30 minutes, 2h for 2 hours or 1d for a day.", "sub"),
+    node("p", "Use 2m for two months (60 days), 2M for two minutes or 2S for two seconds.", "sub"),
   ];
   return { when, fields };
 }

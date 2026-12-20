@@ -3263,7 +3263,7 @@ Deno.test("a folder lockout accepts a future local time or a duration from save"
     assert.ok(dialog.all.some((el) => el.value === "until" && el.checked));
     const period = selectTimingMode(dialog, "duration");
     assert.ok(!dialog.all.some((el) => el.type === "date"));
-    period.value = "30m";
+    period.value = "30M";
     now += 60_000;
     await submit();
     assert.deepEqual(index.data.info.lockouts, [{ kind: "folder", id: 2, until: now + 1800000 }]);
@@ -3811,7 +3811,7 @@ Deno.test("card details separate a past touch from locking the card or its folde
     assert.ok(!buttons().some((b) => b.textContent === "Backdate or lock"));
     await open("Claim");
     assert.equal(field("select"), undefined);
-    selectTimingMode(dialog, "duration").value = "30m";
+    selectTimingMode(dialog, "duration").value = "30M";
     setNoBounty(dialog);
     const start = Date.now();
     await submit();

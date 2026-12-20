@@ -526,6 +526,14 @@ Deno.test("a touch saves the unrounded Score from before the recurring Priority 
   assert.equal(touched.data.touches[0].score, undefined);
 });
 
+Deno.test("Claim and Lockout distinguish months, minutes and seconds by case", () => {
+  assert.equal(duration("2m"), 60 * 86400000);
+  assert.equal(duration("2M"), 120000);
+  assert.equal(duration("2S"), 2000);
+  assert.equal(duration(" .5S "), 500);
+  for (const invalid of ["2s", "2n", "0M", "1ms"]) assert.throws(() => duration(invalid));
+});
+
 Deno.test("edits and scoped lockouts control eligibility without losing original fields", () => {
   const initial = configured();
   const now = Date.now();

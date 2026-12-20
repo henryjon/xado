@@ -438,15 +438,23 @@ export function lock(index: Index, entry: Lockout) {
   if (entry.until > Date.now()) info.lockouts.push(entry);
   return indexLibrary({ ...index.data, info });
 }
+
+const durationSeconds: Record<string, number> = {
+  S: 1,
+  M: 60,
+  h: 3600,
+  d: 86400,
+  w: 7 * 86400,
+  m: 30 * 86400,
+  y: 365 * 86400,
+};
+
 export function duration(text: string) {
-  const parts = /^(\d+(?:\.\d*)?|\.\d+)([mhdwny])$/.exec(text.trim());
-  if (!parts) throw new Error("Enter a duration such as 30m, 2h, 1d or 1w.");
-  const ms = Math.round(
-    Number(parts[1]) *
-      ({ m: 60, h: 3600, d: 86400, w: 604800, n: 2592000, y: 31536000 } as Record<string, number>)[
-        parts[2]
-      ] * 1000,
-  );
+  const parts = /^(\d+(?:\.\d*)?|\.\d+)([a-zA-Z])$/.exec(text.trim());
+  if (!parts || !durationSeconds[parts[2]]) {
+    throw new Error("Enter a duration such as 30S, 15M, 2h, 1d, 1w, 2m or 1y.");
+  }
+  const ms = Math.round(Number(parts[1]) * durationSeconds[parts[2]] * 1000);
   if (!Number.isSafeInteger(ms) || ms <= 0) throw new Error("Use a positive duration.");
   return ms;
 }

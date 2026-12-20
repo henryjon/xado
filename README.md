@@ -25,6 +25,8 @@ All times use your device’s local time zone and a 24-hour clock. In **Claim**,
 
 Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
+**Time ago** and **Duration** use case-sensitive units. Enter `2m` for two months (60 days), `2M` for two minutes or `2S` for two seconds. Hours, days, weeks and years use `h`, `d`, `w` and `y`.
+
 ## Touches and claims
 
 **Touch now** saves the Score immediately before the touch and turns **Live** off. The touch updates Priority and gaps right away. Its bounty starts empty, so it earns no points until you claim it. In **Tree**, folders with an active **Uniform** or **Recursive** branch also offer **Touch now** and **Claim**. A folder touch uses its outermost branch’s Priority and updates only the folder’s own touch history. You can still view past touches if you turn Branch off.
@@ -33,7 +35,7 @@ To claim an **existing touch**, open **Home → Claim**. Each row shows the item
 
 **Claim all** starts with the newest pending touch and works backwards. Each touch gets its own bounty and note. **Later** moves the current touch to the end of the queue. **Back to list** stops the sequence and keeps completed claims. Any new touches that sync in during the sequence wait in the list.
 
-To record a **new touch** and claim it in one step, choose **Claim** on a card, on an eligible folder or in Contract. Choose **Now**, **Time ago** for a duration such as `30m` or `2h`, or **Date & time** for a past local time. Choose a bounty, add an optional note and tap **Save touch**. For an earlier touch, a warning explains that xado uses the Score when you save and credits the time you entered. An existing pending touch always uses its saved Score.
+To record a **new touch** and claim it in one step, choose **Claim** on a card, on an eligible folder or in Contract. Choose **Now**, **Time ago** for a duration such as `30M` or `2h`, or **Date & time** for a past local time. Choose a bounty, add an optional note and tap **Save touch**. For an earlier touch, a warning explains that xado uses the Score when you save and credits the time you entered. An existing pending touch always uses its saved Score.
 
 **Points = saved Score × bounty.** For example, a Score of 4 and a bounty of 0.75 earn 3 points. **0%** keeps the Score and records zero points. **No bounty** leaves both Score and bounty blank and closes the claim. If you touch on Monday and claim on Tuesday, the points go to Monday. Scored touches from before midnight at the start of 19 December 2026 in Vienna count at 100% automatically unless explicitly claimed.
 
@@ -119,7 +121,7 @@ Each choice shows the card’s own **Score**, calculated the same way as on the 
 - **Set live** turns Live on without recording a touch or awarding points. Choosing a card or setting it live also tries to copy its URL. Tap **Go to item** to open the card’s details.
 - After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The draw takes the latest touch into account. After **Set live**, **New contract** returns to the preset list.
 - **Claim** records a touch now or at an earlier time, with an optional note and bounty. Choose **No bounty** to leave the Score blank.
-- **Lockout** temporarily excludes the card or a parent folder from Contract. Choose **Date & time** for a specific local expiry or **Duration** for a period such as `30m`, `2h`, `1d`, `1w`, `1n` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
+- **Lockout** temporarily excludes the card or a parent folder from Contract. Choose **Date & time** for a specific local expiry or **Duration** for a period such as `15S`, `30M`, `2h`, `1d`, `1w`, `1m` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
 - **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.
 - The preset stays fixed for the session. If you lock out one card, xado keeps the other and immediately looks for a replacement. To start fresh, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
 - **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Any recorded Score appears beside the touch time. Open **Data → Tournament tables** for sampling probabilities across presets.
