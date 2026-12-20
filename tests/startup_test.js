@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { database } from "./indexed_db.js";
-import { fixture } from "./fixture.js";
+import { fixture, fixtureFolder } from "./fixture.js";
 import { indexLibrary, loadLocal, openLibrary, writeLocal } from "../dist/storage.js";
 
 const page = await Deno.readTextFile("dist/index.html");
@@ -14,6 +14,7 @@ class Element {
   querySelector() {
     return new Element();
   }
+  focus() {}
   setAttribute(name, value) {
     this[name] = value;
   }
@@ -46,6 +47,7 @@ function browser() {
       getElementById: get,
       documentElement: new Element(),
       createElement: () => new Element(),
+      createDocumentFragment: () => new Element(),
       querySelector: (selector) =>
         selector.startsWith("#") ? get(selector.slice(1)) : new Element(),
       addEventListener() {},
@@ -65,6 +67,7 @@ function browser() {
     },
     localStorage: { setItem: (k, v) => storage.set(k, v), getItem: (k) => storage.get(k) },
     scrollTo() {},
+    scrollY: 0,
     getComputedStyle: () => ({ backgroundColor: "white" }),
     setInterval() {},
     indexedDB: database(),
@@ -84,8 +87,11 @@ function browser() {
 Deno.test("the built HTML entry loads real app modules and opens saved cards offline", async () => {
   using env = browser();
   const data = fixture();
+  data.folders.push(fixtureFolder(3, 2, "xado::Child::Nested"));
   data.notes[0].live = true;
   data.notes[0].title = "Private card";
+  data.notes[0].schedules[0].originalFolderId = 3;
+  data.notes[1].schedules[0].folderId = 1;
   const at = Date.parse("2026-12-19T10:00:00+01:00");
   const clock = Date.now;
   using _restoreClock = { [Symbol.dispose]: () => Date.now = clock };
@@ -127,6 +133,26 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   for (let i = 0; i < 250 && get("competitions")["aria-label"] !== "Rate"; i++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+
+  get("browse").onclick();
+  assert.equal(get("column-folder").hidden, false);
+  const paths = () =>
+    get("rows").all.filter((el) => el.dataset.nid).map((row) => {
+      const [name, folder, created] = row.children;
+      assert.equal(name.className, "row-name");
+      assert.equal(folder.className, "row-folder");
+      assert.equal(Date.parse(created.dateTime), Number(row.dataset.nid));
+      return folder.textContent;
+    });
+  assert.deepEqual(paths(), ["No folder", "Child::Nested"]);
+  get("sort").onclick();
+  assert.deepEqual(paths(), ["Child::Nested", "No folder"]);
+  get("search").value = "private";
+  get("search").oninput();
+  assert.deepEqual(paths(), ["Child::Nested"]);
+  get("tree").onclick();
+  assert.equal(get("column-folder").hidden, true);
+  assert.ok(!get("rows").all.some((el) => el.className === "row-folder"));
 });
 
 Deno.test("a missing export leaves offline repair and private diagnostics working", async () => {

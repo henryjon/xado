@@ -290,6 +290,19 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
   box-shadow: 0 1px var(--line);
 }
 .columns button { color: var(--blue); }
+#list:has(#column-folder:not([hidden])) :is(.columns, .row) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 7rem;
+}
+#sort, .row time { text-align: right; }
+.row-folder {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
 .row {
   justify-content: space-between;
   width: 100%;
@@ -511,7 +524,10 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .heading { padding-block: .25rem 1rem; }
   .search { width: 100%; }
   .row, .columns { padding-inline: .9rem; gap: .65rem; }
-  time, .row small { font-size: .79rem; }
+  #list:has(#column-folder:not([hidden])) :is(.columns, .row) {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 5.8rem;
+  }
+  time, .row small, .row-folder { font-size: .79rem; }
   #folder-metadata { padding: 1rem .9rem .15rem; }
   .folder-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .folder-scores > div { padding: .5rem .65rem; }

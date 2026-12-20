@@ -45,7 +45,7 @@ import {
   newFolder,
   touchButtons,
 } from "./edit-ui.ts";
-import { ensureFolder, setLive, setRecurring } from "./editor.ts";
+import { ensureFolder, home, setLive, setRecurring } from "./editor.ts";
 import { rateParametersRoute, settingsPage } from "./requirements-ui.ts";
 import { contractView, renderLiveCards, tournamentTablesPage } from "./contract-ui.ts";
 import { claimView } from "./claim-ui.ts";
@@ -169,7 +169,11 @@ function renderList(initialRows?: number) {
     button.id = "note-" + note.id;
     button.dataset.nid = String(note.id);
     if (currentFolder) button.append(icon("cards"));
-    button.append(rowName(library, title(note), note), value);
+    button.append(rowName(library, title(note), note));
+    if (renderedList === "#browse") {
+      button.append(node("span", folderLabel(library, home(library, note)), "row-folder"));
+    }
+    button.append(value);
     fragment.append(button);
     return button;
   };
@@ -832,6 +836,7 @@ function navigate() {
   const saved = positions.get(route);
   if (renderedList !== route || !saved || gaps || (currentFolder && folder?.parameters.oneGap)) {
     renderedList = route;
+    element("column-folder").hidden = route !== "#browse";
     element("list-title").textContent = gaps ? "Gaps" : activity?.name ||
       (currentFolder ? currentFolder.name || "Tree" : "Browse");
     element("sort").title = gaps ? "Change percentile order" : "Change date order";
