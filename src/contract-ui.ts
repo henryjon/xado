@@ -18,7 +18,7 @@ import { lock, setLive, touch } from "./editor.ts";
 import { earnedScore, needsClaim } from "./history.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel, itemNotes, urlField } from "./tree.ts";
-import { cardTable, markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
+import { cardTable, markActivity, markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
 
 function session(): Session {
   const laptop = /Macintosh|Windows|Linux x86/i.test(navigator.userAgent) &&
@@ -212,7 +212,7 @@ function recentTouches({ index, items, now }: Selection) {
       if (earned !== undefined) when.append(scoreLabel(earned, "Earned"));
     }
     row.append(
-      node("td", title || item.note.title || "Untitled"),
+      markActivity(node("td", title || item.note.title || "Untitled"), index, item.note),
       folderCell(index, item.folder),
       when,
     );
@@ -381,7 +381,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
       );
       for (const b of base.bounds) {
         root.append(
-          node("div", b.field + " " + b.op + " " + b.title + " · " + b.value.toFixed(4), "sub"),
+          markActivity(
+            node("div", b.field + " " + b.op + " " + b.title + " · " + b.value.toFixed(4), "sub"),
+            index,
+            index.sources.get(b.nid),
+          ),
         );
       }
       const pair = node("div", undefined, "choices");
@@ -484,7 +488,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
           : "Missing folder";
         section.append(
           bar(
-            node("span", title + " · " + timestamp.format(l.until)),
+            markActivity(
+              node("span", title + " · " + timestamp.format(l.until)),
+              index,
+              l.kind === "note" ? index.notes.get(l.id) : folder,
+            ),
             button("Unlock", () => actions.save(index, () => lock(index, { ...l, until: 0 }))),
           ),
         );

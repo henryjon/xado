@@ -45,7 +45,7 @@ import {
   itemTitle,
   urlField,
 } from "./tree.ts";
-import { element, node, scoreLabel, timestamp } from "./ui.ts";
+import { element, markActivity, node, scoreLabel, timestamp } from "./ui.ts";
 import type { CardField } from "./ui.ts";
 
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
@@ -515,7 +515,7 @@ export function claimButton(index: Index, actions: Actions, target: TouchTarget)
       warning.hidden = currentScore.hidden = noBounty;
     });
     modal("Claim", [
-      node("p", itemTitle(ready, note) || "Untitled"),
+      markActivity(node("p", itemTitle(ready, note) || "Untitled"), ready, note),
       ...timing.fields,
       currentScore,
       ...fields.controls,
@@ -545,20 +545,27 @@ export function lockoutButton(
 ) {
   return button("Lockout", () => {
     const timing = lockoutTiming(index, actions);
+    // A competing folder represents its subtree. Its metadata ID is not a card ID.
+    const representative = index.folderSources.get(note.id);
     const ancestors = new Set<number>();
     for (let f = index.tree.byId.get(folder.id); f?.parent; f = f.parent) {
       ancestors.add(f.id);
     }
     const scope = folderPicker(index, {
       label: "Lockout scope",
-      selected: "note",
-      extra: ["note", "Lock this card"],
+      selected: representative?.id ?? "note",
+      extra: representative ? undefined : ["note", "Lock this card"],
       allowed: (candidate) => ancestors.has(candidate.id),
     });
     modal("Lockout", [
-      node("p", note.title),
+      markActivity(node("p", itemTitle(index, note)), index, note),
       scope.field,
-      node("p", "Temporarily exclude this selection from Contract."),
+      node(
+        "p",
+        representative
+          ? "This locks all cards in the selected folder and its subfolders."
+          : "Choosing a folder locks all cards in it and its subfolders.",
+      ),
       ...timing.fields,
     ], () => {
       return timing.save(
@@ -581,7 +588,7 @@ export function touchActions(index: Index, actions: Actions, event: Touch, title
   const edit = button("Edit touch", () => {
     const date = dateTimeInput("touch", event.at);
     modal("Edit touch", [
-      node("p", title),
+      markActivity(node("p", title), index, index.sources.get(event.nid)),
       date.field,
       node(
         "p",

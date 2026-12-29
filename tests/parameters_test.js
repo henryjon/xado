@@ -98,12 +98,12 @@ function set(index, id, changes) {
 }
 
 Deno.test("Rate applies direct and inherited lockouts to shared parameters and recursive tournaments", () => {
-  const day = 86400000, now = Date.now();
+  const day = 86400000, now = Date.now() + 1000;
   const data = folders().data;
   data.info.lockouts = [
-    { kind: "folder", id: 2, until: now + 7 * day },
-    { kind: "folder", id: 3, until: now + 8 * day },
-    { kind: "note", id: 2, until: now + 3 * day },
+    { kind: "folder", id: 2, until: now },
+    { kind: "folder", id: 3, until: now + day },
+    { kind: "note", id: 2, until: now + 3000 },
   ];
   const index = indexLibrary(data);
   const active = (i, field, at) =>

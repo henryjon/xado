@@ -2,7 +2,6 @@ import { indexLibrary } from "./storage.ts";
 import type { Index } from "./storage.ts";
 import {
   comparisonHalfLifeDays,
-  ratingLockoutWindowDays,
   ratingPower,
   ratingsPerRound,
   setRatePreference,
@@ -29,7 +28,7 @@ import {
   toggle,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { markTitle, node } from "./ui.ts";
+import { markActivity, markTitle, node } from "./ui.ts";
 
 function save(index: Index, actions: Actions, changes: Partial<Settings>) {
   const info = index.data.info;
@@ -142,6 +141,9 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
       ...refs.map((n) => [n.id, n.title + " · " + n.id] as [number, string]),
     ], bound?.nid ?? "");
     ref.required = true;
+    refs.forEach((source, i) =>
+      markActivity(ref.children[i + 1] as HTMLOptionElement, index, index.sources.get(source.id))
+    );
     const read = () => ({
       field: field.value,
       op: op.value as "<=" | ">=",
@@ -219,13 +221,6 @@ const parameters = {
     read: variancePerCard,
     description:
       "Home shows a dot when total variance across all tournaments exceeds this value × the sum of the Cards column. The default is 1.",
-  },
-  ratingLockoutWindowDays: {
-    title: "Locked cards",
-    label: "Days before unlock",
-    read: ratingLockoutWindowDays,
-    description:
-      "Cards can return to Rate this many days before their last lockout ends. Set 0 to wait until they unlock. Contract and Score always wait for expiry.",
   },
   comparisonHalfLifeDays: {
     title: "Comparison half-life",
@@ -365,7 +360,6 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
       parameterPanel(index, actions, "ratingsPerRound"),
       parameterPanel(index, actions, "ratingPower"),
       parameterPanel(index, actions, "variancePerCard"),
-      parameterPanel(index, actions, "ratingLockoutWindowDays"),
       parameterPanel(index, actions, "comparisonHalfLifeDays"),
     );
     return;
@@ -401,14 +395,18 @@ function presetList(index: Index, actions: Actions, presets: Preset[]) {
       const name = source && index.folderSources.get(b.nid)?.id !== index.tree.root.id
         ? itemTitle(index, source)
         : "Missing note " + b.nid;
-      return b.field + " " + b.op + " " + name;
+      return markActivity(node("span", b.field + " " + b.op + " " + name), index, source);
     });
-    if (p.available.length) limits.push("Satisfied · " + p.available.join(", "));
-    if (p.unavailable.length) limits.push("Unsatisfied · " + p.unavailable.join(", "));
+    const statuses = [];
+    if (p.available.length) statuses.push("Satisfied · " + p.available.join(", "));
+    if (p.unavailable.length) statuses.push("Unsatisfied · " + p.unavailable.join(", "));
+    if (statuses.length) limits.push(node("span", statuses.join(" · ")));
+    const summary = node("div", limits.length ? "" : "No restrictions", "sub");
+    limits.forEach((limit, i) => summary.append(i ? " · " : "", limit));
     const line = node("div", undefined, "preset-line");
     line.append(
       node("strong", p.label + " · " + p.entropy + " bits"),
-      node("div", limits.join(" · ") || "No restrictions", "sub"),
+      summary,
       button("Edit", () => editPreset(index, actions, p)),
     );
     presetPanel.append(line);

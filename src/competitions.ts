@@ -4,7 +4,7 @@ import type { Comparison } from "./history.ts";
 import type { Answer, Player, Problem, TournamentSummary } from "./model.ts";
 import { currentFeatures, defaultRatingPower, mixed } from "./model.ts";
 import type { Question } from "./questions.ts";
-import { lockoutScopes, nextUnlockAt } from "./contract.ts";
+import { inactiveUntil, nextUnlockAt } from "./contract.ts";
 import { home } from "./editor.ts";
 import { resolveParameter } from "./parameters.ts";
 import { itemTitle } from "./tree.ts";
@@ -26,31 +26,22 @@ export function comparisonHalfLifeDays(index: Index) {
   return index.data.info.comparisonHalfLifeDays ?? 50;
 }
 
-export function ratingLockoutWindowDays(index: Index) {
-  return index.data.info.ratingLockoutWindowDays ?? 7;
-}
-
-export function ratingWindowMs(index: Index) {
-  return Math.round(ratingLockoutWindowDays(index) * 86400000);
-}
-
-// Only Rate looks ahead. Every applicable lockout must have ended by the
-// cutoff. A shared parameter stays eligible while any descendant can be rated.
+// A shared parameter stays eligible while any descendant can be rated.
 export function ratingPool(index: Index, now = Date.now()) {
-  const { lockedFolders, lockedCards } = lockoutScopes(index, now + ratingWindowMs(index));
   const eligible = new Set<number>();
   function visit(node: FolderNode): boolean {
-    if (lockedFolders.has(node.id)) return false;
+    const folder = index.folders.get(node.id);
+    if (folder && inactiveUntil(index, folder) > now) return false;
     let hasCard = false;
     for (const note of node.cards) {
-      if (note.live || lockedCards.has(note.id)) continue;
+      if (inactiveUntil(index, note) > now) continue;
       eligible.add(note.id);
       hasCard = true;
     }
     for (const child of node.children) {
       if (visit(child)) hasCard = true;
     }
-    const metadata = index.folders.get(node.id)?.metadata;
+    const metadata = folder?.metadata;
     if (metadata && (hasCard || !node.total)) eligible.add(metadata.id);
     return hasCard;
   }
@@ -259,7 +250,7 @@ export function tournamentCache(index: Index, now: number) {
   const cached = rankings.get(index);
   if (cached && now < cached.until) return cached;
   // Refresh ageing comparison weights daily and eligibility at the next cutoff.
-  const until = Math.min(now + 86400000, nextUnlockAt(index, now, ratingWindowMs(index)));
+  const until = Math.min(now + 86400000, nextUnlockAt(index, now));
   const fresh: RankingCache = { until, fields: new Map() };
   rankings.set(index, fresh);
   return fresh;

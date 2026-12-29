@@ -154,6 +154,15 @@ Deno.test("new tournament paths survive refitting, backup, offline restart and e
   const empty = { secret, revision: 0, pending: false, checked: 0 };
   const original = await syncOnce(base, { ...empty, pending: true }, undefined, host.fetch);
   const moved = move(base, 5);
+  const unlock = Math.max(...moved.data.info.lockouts.map((l) => l.until));
+  assert.ok(
+    !problem(moved, "Priority", undefined, unlock - 1).players.some((p) =>
+      p.nid === 2 && p.tournament
+    ),
+  );
+  const clock = Date.now;
+  using _restore = { [Symbol.dispose]: () => Date.now = clock };
+  Date.now = () => unlock;
   const next = await refit(moved, Object.keys(moved.data.info.fields));
   const previous = globalThis.indexedDB;
   globalThis.indexedDB = database();

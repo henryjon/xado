@@ -5,7 +5,7 @@ import type { Claim } from "./editor.ts";
 import { needsClaim, validBounty } from "./history.ts";
 import type { Touch } from "./history.ts";
 import type { Index } from "./storage.ts";
-import { cardTable, homeScoreFormat, node, scoreLabel, timestamp } from "./ui.ts";
+import { cardTable, homeScoreFormat, markActivity, node, scoreLabel, timestamp } from "./ui.ts";
 
 export function claimFields(score: number, onNoBounty?: (checked: boolean) => void) {
   const { control, el: none } = switchControl("No bounty", false);
@@ -72,7 +72,7 @@ function claimList(
     const link = button(text, () => select([event.id]), "match");
     const when = timestamp.format(event.at);
     link.setAttribute("aria-label", "Claim " + text + " · " + when);
-    name.append(link);
+    name.append(markActivity(link, index, index.sources.get(event.nid)));
     if (event.note) name.append(node("span", event.note, "sub"));
     score.append(scoreLabel(event.score, ""));
     row.append(name, node("td", when), score);
@@ -117,8 +117,9 @@ export function claimView(root: HTMLElement, actions: Actions) {
     const event = pending.get(batch[0])!;
     const fields = drafts.get(event.id) ?? claimFields(event.score);
     drafts.set(event.id, fields);
-    const card = panel(title(index, event));
+    const card = panel();
     card.append(
+      markActivity(node("h2", title(index, event)), index, index.sources.get(event.nid)),
       node("p", "Touched " + timestamp.format(event.at), "sub"),
       scoreLabel(event.score, "Score at touch"),
     );

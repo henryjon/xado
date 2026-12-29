@@ -21,7 +21,9 @@ Tap the card title or a field marked with a pencil to edit it directly. Tap **No
 
 Tap **Folder** to move the card. The tree opens with its current folder selected. Tap the arrow beside a folder to expand or collapse it. Tap a name to select it, check the full path, then tap **Move card**. Choose **No folder** to move the card to the top level. **Cancel** leaves the card in place.
 
-Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time. A lockout leaves the touch history unchanged.
+A card is **Inactive** whenever **Live** is on or a lockout applies to the card or one of its parent folders. Inactive titles appear in grey. The orange dot still identifies Live cards. You can open, edit, touch and claim them as usual. Requirements and preset limits affect individual Contract draws only.
+
+Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract and Rate. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time. A lockout leaves the touch history unchanged.
 
 All times use your device’s local time zone and a 24-hour clock. In **Claim**, **Edit touch** and **Lockout**, choose the date, hour (00–23) and minute (00–59). For example, select **00** and **00** for midnight.
 
@@ -99,7 +101,6 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
     - **Round length → Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
     - **Pair selection → Power (p)** defaults to **2**. Enter any finite number of at least 1, including decimals. At 1, Rate seeks the largest expected reduction in total variance. Higher powers give more weight to large improvements in individual ratings. Changing this setting affects the next pair search and leaves tournament rankings and the Home badge unchanged.
     - **Rate badge → Variance per card** defaults to **1**. A red dot appears on Home when total variance across all tournaments exceeds this value multiplied by the sum of the **Cards** column. A card that competes in two tournaments counts twice. You can enter zero or a positive decimal.
-    - **Locked cards → Days before unlock** defaults to **7**. Enter a nonnegative number, including a decimal. Use **0** to wait for the lockout to end.
     - **Comparison half-life** defaults to **50 days**. Enter any positive number of days, including a decimal. Tap **Save and refit** to recalculate all fields together.
   - **Score** starts with a baseline entropy of **4 bits**. Enter any nonnegative number, including a decimal. Lower targets favour higher Priority cards. This setting leaves the draw presets unchanged.
 - **Appearance** lets you choose **Light** or **Dark**. Light is the default. Your selection saves immediately and syncs to your other devices.
@@ -140,9 +141,11 @@ Tap, drag or use the arrow keys to inspect the field and the before and after to
 
 To rate one card, open it and tap **Rate**. Choose a field to start a round of the usual length. Every pair includes that card and an eligible opponent in its tournament. A shared field lists the folder that owns it. You can only rate fields the card owns and that have an opponent. If you run out of distinct questions, the session stops offering pairs. **End session** returns to the field picker and **Card** takes you back to the card.
 
-Live cards sit out every Rate tournament. Locked cards return to Rate when their last applicable lockout has seven days or less remaining by default. This includes lockouts on parent folders. Change the window in **Settings → Parameters → Rate**. Contract draws and the Score baseline always wait for all lockouts to expire.
+Tap **Lockout** beside **Edit** on either side of a matchup. Choose a duration or an end time, then tap **Apply lockout**. Rate looks for a new pair without recording an answer. Locking a competing folder affects every card in it and its subfolders.
 
-A folder sits out when all its cards, including those in subfolders, are Live or outside the rating window. Previous comparisons still inform the model.
+Inactive cards sit out of Rate, Contract draws and the Score baseline. They contribute nothing to current Rate variance, card counts or the Home badge threshold. A card returns when all its lockouts have ended and Live is off.
+
+A folder sits out when all its cards, including those in subfolders, are inactive. Historical comparisons still inform the model. Previously logged variance totals stay as recorded.
 
 Every fit weights each unarchived comparison by `2^(-age in days / half-life in days)` using the time since you answered. With the default half-life, a new result has full weight, a 50-day-old result has half weight and a 100-day-old result has quarter weight. This affects both ratings and uncertainty. The touch ages shown for recurring cards still describe how long it has been since each card was touched in the question. Saved ratings stay in place between fits.
 

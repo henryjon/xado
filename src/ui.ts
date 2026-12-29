@@ -1,8 +1,9 @@
 import { home } from "./editor.ts";
+import { inactiveUntil } from "./contract.ts";
 import { itemRecurrence } from "./parameters.ts";
 import { itemNotes, urlField } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
-import type { Index, Note } from "./storage.ts";
+import type { Folder, Index, Note } from "./storage.ts";
 
 export function element<T extends HTMLElement = HTMLElement>(id: string) {
   return document.getElementById(id) as T;
@@ -39,7 +40,37 @@ export function folderBreadcrumbs(parent: FolderNode | null, visit: (route: stri
   return buttons.reverse();
 }
 
-export function markTitle<T extends HTMLElement>(target: T, index: Index, note?: Note): T {
+function clearInactive(target: HTMLElement) {
+  target.removeAttribute("data-inactive-until");
+  target.removeAttribute("aria-description");
+}
+
+// History keeps its original titles. Only the availability marker is current.
+export function markActivity<T extends HTMLElement>(
+  target: T,
+  index: Index,
+  item?: Note | Folder,
+): T {
+  const until = item ? inactiveUntil(index, item) : 0;
+  if (until > Date.now()) {
+    target.setAttribute("data-inactive-until", String(until));
+    target.setAttribute(
+      "aria-description",
+      until === Infinity ? "Inactive · Live" : "Inactive until " + timestamp.format(until),
+    );
+  } else if (target.dataset?.inactiveUntil) clearInactive(target);
+  return target;
+}
+
+export function refreshActivity(now = Date.now()) {
+  for (const label of document.querySelectorAll<HTMLElement>("[data-inactive-until]")) {
+    if (Number(label.dataset.inactiveUntil) <= now) clearInactive(label);
+  }
+}
+
+export function markTitle<T extends HTMLElement>(target: T, index: Index, item?: Note | Folder): T {
+  markActivity(target, index, item);
+  const note = item && "schedules" in item ? item : item?.metadata;
   if (!note) return target;
   const folder = index.folderSources.get(note.id);
   const { recurring } = itemRecurrence(

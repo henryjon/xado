@@ -6,7 +6,7 @@ import type { Comparison, Participant, Touch } from "./history.ts";
 import { bountyOf, earnedScore, itemTouchTimes, needsClaim } from "./history.ts";
 import { ageLabel } from "./questions.ts";
 import { folderPath, itemTitle } from "./tree.ts";
-import { element, node, pair, raw, scoreLabel, timestamp } from "./ui.ts";
+import { element, markActivity, node, pair, raw, scoreLabel, timestamp } from "./ui.ts";
 
 export function activityPage(route: string) {
   const match = /^#(touches|comparisons)(?:\/([1-9]\d*))?$/.exec(route);
@@ -103,7 +103,10 @@ function eventDetails(event: Event, index: Index, actions: Actions, nid?: number
   } else {
     const side = (name: string, p: Participant) => {
       fields.append(
-        pair(name, eventTitle(index, p)),
+        pair(
+          name,
+          markActivity(node("span", eventTitle(index, p)), index, index.sources.get(p.nid)),
+        ),
         pair("Note ID", note(p.nid)),
         pair("Touch age", p.days === null ? "N/A" : p.days + (p.days === 1 ? " day" : " days")),
       );
@@ -171,7 +174,8 @@ function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
     else if (event.claimedAt !== undefined) line.append(node("span", "No bounty", "sub"));
     line.append(time);
     const title = eventTitle(index, event);
-    summary.append(line, node("span", title.replace(/<br\s*\/?>/gi, " "), "event-title"));
+    const label = node("span", title.replace(/<br\s*\/?>/gi, " "), "event-title");
+    summary.append(line, markActivity(label, index, index.sources.get(event.nid)));
     if (event.note) summary.append(node("span", event.note, "touch-note"));
     if (event.claimNote) summary.append(node("span", "Claim · " + event.claimNote, "touch-note"));
   } else {
@@ -188,7 +192,7 @@ function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
       if (participant.nid === nid) title.append(node("span", "This item", "item-label"));
       row.append(
         node("small", text),
-        title,
+        markActivity(title, index, index.sources.get(participant.nid)),
         node("small", ageLabel(participant.days), "touch-age"),
       );
       summary.append(row);

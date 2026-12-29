@@ -41,29 +41,60 @@ export function activeLockouts(index: Index, now = Date.now()) {
   return (index.data.info.lockouts ?? []).filter((entry) => entry.until > now);
 }
 
-export function nextUnlockAt(index: Index, now: number, earlyBy = 0) {
+// The library is immutable between saves. Cache deadlines, never a time-dependent
+// boolean, so a long list can be drawn without scanning every lockout per row.
+const deadlines = new WeakMap<
+  Index,
+  { folders: Map<number, number>; notes: Map<number, number> }
+>();
+
+function lockedUntil(index: Index, item: Folder | Note): number {
+  if (!index.data.info.lockouts?.length) return 0;
+  let times = deadlines.get(index);
+  if (!times) {
+    const folders = new Map<number, number>(), notes = new Map<number, number>();
+    for (const { kind, id, until } of index.data.info.lockouts) {
+      const map = kind === "folder" ? folders : notes;
+      map.set(id, Math.max(until, map.get(id) ?? 0));
+    }
+    // Parents precede their children in the tree index.
+    for (const folder of index.tree.byId.values()) {
+      const inherited = folder.parent && folders.get(folder.parent.id);
+      if (inherited) folders.set(folder.id, Math.max(inherited, folders.get(folder.id) ?? 0));
+    }
+    times = { folders, notes };
+    deadlines.set(index, times);
+  }
+  if (!("schedules" in item)) return times.folders.get(item.id) ?? 0;
+  const representative = index.folderSources.get(item.id);
+  if (representative) return times.folders.get(representative.id) ?? 0;
+  return Math.max(
+    times.notes.get(item.id) ?? 0,
+    times.folders.get(cardFolder(index.tree, item).id) ?? 0,
+  );
+}
+
+// Live lasts until an edit or touch. Session-specific requirements and limits
+// affect a Contract draw only, never an item's activity in the library.
+export function inactiveUntil(index: Index, item: Folder | Note) {
+  return "schedules" in item && item.live && !index.folderSources.has(item.id)
+    ? Infinity
+    : lockedUntil(index, item);
+}
+
+export function nextUnlockAt(index: Index, now: number) {
   let next = Infinity;
   for (const { until } of index.data.info.lockouts ?? []) {
-    const at = until - earlyBy;
-    if (at > now && at < next) next = at;
+    if (until > now && until < next) next = until;
   }
   return next;
 }
 
-export function lockoutScopes(index: Index, now: number) {
-  const lockedFolders = new Set<number>(), lockedCards = new Set<number>();
-  const locked = activeLockouts(index, now);
-  for (const l of locked) (l.kind === "note" ? lockedCards : lockedFolders).add(l.id);
-  return { lockedFolders, lockedCards, locked };
-}
-
 export function unlockedLiveCards(index: Index, now = Date.now()) {
-  const { lockedFolders, lockedCards } = lockoutScopes(index, now);
   const live: { note: Note; folder: Folder }[] = [];
   function visit(node: FolderNode) {
-    if (lockedFolders.has(node.id)) return;
     for (const note of node.cards) {
-      if (note.live && !lockedCards.has(note.id)) {
+      if (note.live && lockedUntil(index, note) <= now) {
         live.push({ note, folder: index.folders.get(node.id)! });
       }
     }
@@ -85,6 +116,7 @@ export function prepare(index: Index, now = Date.now()) {
   const rules = index.data.info.settings?.rules.map((rule) => qualifiedRule(index, rule)) ?? [];
   const fields = Object.keys(index.data.info.fields);
   const items = new Map<number, Item>();
+  const inactive = new Set<number>();
   const folders = new Map<number, Item>();
   const rootBranches = new Map<number, Item>();
   function add(folder: Folder, note: Note, isFolder = false) {
@@ -95,6 +127,7 @@ export function prepare(index: Index, now = Date.now()) {
     }
     const item = { folder, note, isFolder, values, needs: requirements(rules, folder, note) };
     items.set(note.id, item);
+    if (inactiveUntil(index, note) > now) inactive.add(note.id);
     if (isFolder) folders.set(folder.id, item);
   }
   for (const node of index.tree.byId.values()) {
@@ -110,7 +143,16 @@ export function prepare(index: Index, now = Date.now()) {
     }
     for (const note of node.cards) add(folder, note);
   }
-  return { index, items, folders, rootBranches, rules, ...lockoutScopes(index, now), now };
+  return {
+    index,
+    items,
+    folders,
+    rootBranches,
+    rules,
+    inactive,
+    locked: activeLockouts(index, now),
+    now,
+  };
 }
 export type Selection = ReturnType<typeof prepare>;
 
@@ -239,11 +281,11 @@ function priorityDistribution(
   allows: (item: Item) => boolean = () => true,
   excluded?: ReadonlySet<number>,
 ) {
-  const { index, items, folders, lockedFolders, lockedCards } = s;
+  const { index, items, folders, inactive } = s;
   const tables: Table[] = [], leaves: Entry[] = [];
   function walk(node: typeof index.tree.root, parent?: Table) {
-    if (lockedFolders.has(node.id)) return;
     const folder = index.folders.get(node.id)!;
+    if (folder && inactiveUntil(index, folder) > s.now) return;
     const folderItem = folders.get(node.id);
     if (parent && folderItem && !allows(folderItem)) return;
     // A Uniform folder draws all its descendants together, including those
@@ -252,7 +294,7 @@ function priorityDistribution(
     const t: Table = !parent || group ? { folder, entries: [] } : parent;
     if (t !== parent) tables.push(t);
     for (const note of node.cards) {
-      if (note.live || lockedCards.has(note.id) || excluded?.has(note.id)) continue;
+      if (inactive.has(note.id) || excluded?.has(note.id)) continue;
       const item = items.get(note.id)!;
       if (!allows(item)) continue;
       const entry = { item, log: 0 };

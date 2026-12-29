@@ -19,15 +19,14 @@ import {
   problem,
   ratingPool,
   ratingsPerRound,
-  ratingWindowMs,
   totalVariance,
   tournamentCache,
 } from "./competitions.ts";
 import type { RankedTournament, Result } from "./competitions.ts";
-import { cardLockouts } from "./contract.ts";
+import { inactiveUntil } from "./contract.ts";
 import { ageLabel } from "./questions.ts";
 import type { Question } from "./questions.ts";
-import { edit } from "./edit-ui.ts";
+import { edit, lockoutButton } from "./edit-ui.ts";
 import { home } from "./editor.ts";
 import { modelTables } from "./tables.ts";
 import { varianceChart } from "./rate-chart.ts";
@@ -230,11 +229,11 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     const now = Date.now();
     const eligible = ratingPool(index, now);
     if (!eligible.has(note.id)) {
-      const last = cardLockouts(index, note, now)[0];
+      const until = inactiveUntil(index, note);
       root.append(node(
         "p",
         "Locked out. Available in Rate from " +
-          timestamp.format(last.until - ratingWindowMs(index)) + ".",
+          timestamp.format(until) + ".",
       ));
       return;
     }
@@ -531,7 +530,11 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
           edit(index, actions, folder, participantFolder ? undefined : note, !!participantFolder),
       );
       editItem.setAttribute("aria-label", "Edit " + title);
-      box.append(card, editItem);
+      const lockout = lockoutButton(index, actions, note, folder);
+      lockout.setAttribute("aria-label", "Lockout · " + letter + " · " + title);
+      const tools = node("div", undefined, "rate-item-actions");
+      tools.append(editItem, lockout);
+      box.append(card, tools);
       choices.append(box);
       if (side === "first") {
         const draw = button("Draw", () => record(index, q, "draw"), "paper draw-choice");

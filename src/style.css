@@ -10,6 +10,7 @@
   --ink: #192d4b;
   --surface: #ffffff;
   --muted: #5f708b;
+  --inactive: #71747a;
   --blue: #215cde;
   --primary: #215cde;
   --line: #e1e8f2;
@@ -39,6 +40,7 @@
   --ink: #e9effb;
   --surface: #192435;
   --muted: #b2c2d9;
+  --inactive: #a4a8ae;
   --blue: #93bdff;
   --primary: #3063d8;
   --line: #304156;
@@ -346,6 +348,20 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
 .row small { font-size: .875rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .row .gap-value { font-variant-numeric: tabular-nums; font-weight: 550; }
 .row .gap-value[data-positive=true] { color: var(--action-text); }
+/* Inactive items still open. Leave the Live and Recurring markers in colour. */
+[data-inactive-until], .tournament [data-inactive-until] > span,
+.row:has(> [data-inactive-until]) :is(time, small, .row-folder) {
+  color: var(--inactive) !important;
+}
+.row:has(> [data-inactive-until]) > img, .folder-choice[data-inactive-until]::before {
+  filter: grayscale(1); opacity: .65;
+}
+#title:has([data-inactive-until])::after, #list-title[data-inactive-until]::after {
+  content: "Inactive"; display: inline-block; margin-left: .65rem; vertical-align: middle;
+  padding: .18rem .45rem; border: 1px solid var(--border); border-radius: .4rem;
+  color: var(--muted); background: var(--soft); font-size: .82rem; font-weight: 550;
+  letter-spacing: normal;
+}
 .gap-hint { margin: 0 0 .4rem; font-size: .9rem; }
 .folder { font-weight: 600; }
 .tournament span, #heading[data-tournament=true] { color: var(--purple); }
@@ -804,15 +820,20 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   flex: none; font-size: clamp(1.5rem, 3.5vw, 2rem); font-weight: 750; line-height: 1.15;
 }
 .rate-choices { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-auto-rows: 1fr; }
-.rate-item { display: grid; grid-template-columns: minmax(0, 1fr); }
-/* Keep Edit above the card and outside its voting button. */
-.rate-item > button { grid-area: 1 / 1; }
-.rate-item .action { place-self: start end; margin: .65rem .8rem; }
+.rate-item { display: grid; grid-template-columns: minmax(0, 1fr); --rate-tools: 9rem; }
+/* Leave the full card clickable, with separate actions beside the folder path. */
+.rate-item > * { grid-area: 1 / 1; }
+.rate-item-actions {
+  place-self: start end; margin: .65rem .8rem; display: flex; gap: .35rem;
+  width: var(--rate-tools);
+}
+.rate-item-actions .action { padding-inline: .25rem; flex: 1; font-size: .9rem; }
+.rate-item-actions .action:last-child { flex: 1.5; }
 .choices .rate-choice {
   place-self: stretch; text-align: left; padding-top: .65rem; font-weight: 400;
 }
 .rate-choice .sub {
-  display: flex; align-items: center; min-height: 44px; padding-inline-end: 4.5rem;
+  display: flex; align-items: center; min-height: 44px; padding-inline-end: var(--rate-tools);
 }
 .rate-title { margin: .55rem 0; font-size: 1.16rem; letter-spacing: -.025em; }
 .rate-maction { display: block; white-space: pre-wrap; line-height: 1.35; margin-bottom: .35rem; }
@@ -1011,8 +1032,9 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
     min-height: 0; margin: 0; gap: .4rem;
   }
   .draw-choice { place-self: center; padding-inline: 1.5rem; font-size: 1rem; }
-  .rate-item { grid-template-rows: minmax(0, 1fr); min-height: 0; }
-  .rate-item .action { margin: .15rem .4rem; }
+  .rate-item { grid-template-rows: minmax(0, 1fr); min-height: 0; --rate-tools: 8rem; }
+  .rate-item-actions { margin: .15rem .4rem; }
+  .rate-active .rate-item-actions .action { padding-inline: .2rem; }
   .choices .rate-choice {
     min-height: 0; padding: .2rem .8rem .65rem; overflow: hidden;
   }
@@ -1022,7 +1044,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   }
   .rate-choice:has(.age) .sub, .rate-choice .age {
     flex: none; min-height: 22px; max-height: 22px; line-height: 22px;
-    padding: 0; margin: 0 3.5rem 0 0; white-space: nowrap; overflow: auto hidden; scrollbar-width: none;
+    padding: 0; margin: 0 var(--rate-tools) 0 0; white-space: nowrap; overflow: auto hidden; scrollbar-width: none;
   }
   .rate-active .rate-session strong::-webkit-scrollbar,
   .rate-active .rate-tournament::-webkit-scrollbar, .rate-choice .sub::-webkit-scrollbar,

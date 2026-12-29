@@ -32,6 +32,7 @@ import {
   detailFields,
   folderBreadcrumbs,
   markTitle,
+  refreshActivity,
   webLink,
 } from "../dist/ui.js";
 import { cardFolder } from "../dist/tree.js";
@@ -84,6 +85,7 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
 class Element {
   constructor(tag) {
     this.tag = tag;
+    this.dataset = {};
     this.children = [];
   }
   append(...children) {
@@ -101,6 +103,11 @@ class Element {
   }
   setAttribute(name, value) {
     this[name] = value;
+    if (name === "data-inactive-until") this.dataset.inactiveUntil = value;
+  }
+  removeAttribute(name) {
+    delete this[name];
+    if (name === "data-inactive-until") delete this.dataset.inactiveUntil;
   }
   replaceChildren(...children) {
     this.children = children;
@@ -267,7 +274,7 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
       { at: now, score: .25, title: "Last item" },
     ];
     const render = statisticsView(root, {});
-    render({ data: { touches } }, now);
+    render({ sources: new Map(), data: { touches } }, now);
     root.all.find((el) => el.textContent === "2d").onclick();
     const plots = root.all.filter((el) => el.role === "slider");
     assert.equal(plots.length, 2);
@@ -308,11 +315,11 @@ Deno.test("Statistics fits only the daily bars and keeps both charts interactive
     daily.onpointerdown({ clientX: 305 });
     assert.deepEqual(headline(dayHeading), ["2", "13 Dec"]);
     assert.deepEqual(headline(recentHeading), ["2.25", "Total Score"]);
-    render({ data: { touches: [touches[0]] } }, now);
+    render({ sources: new Map(), data: { touches: [touches[0]] } }, now);
     assert.deepEqual(headline(dayHeading), ["0", "Today"]);
     assert.ok(root.all.some((el) => el.class === "chart-trend"));
     assert.ok(!root.all.some((el) => el.textContent === "No scored touches in this period."));
-    render({ data: { touches: [{ at: now }] } }, now);
+    render({ sources: new Map(), data: { touches: [{ at: now }] } }, now);
     assert.ok(!root.all.some((el) => el.class === "chart-trend"));
     assert.equal(
       root.all.filter((el) => el.textContent === "No scored touches in this period.").length,
@@ -339,7 +346,7 @@ Deno.test("Cumulative Score defaults to local midnight and marks today's daily f
       score: i ? 10 : 1,
       title: "Item " + i,
     }));
-    const index = { data: { touches } };
+    const index = { sources: new Map(), data: { touches } };
     render(index, now);
     const group = root.all.find((el) => el["aria-label"] === "Cumulative Score period");
     const [today, two, week, month] = group.children;
@@ -395,10 +402,10 @@ Deno.test("Cumulative Score defaults to local midnight and marks today's daily f
     assert.equal(plot()["aria-valuemax"], "0");
     assert.ok(line() && Number(line().y1) < 160);
     assert.ok(!/NaN|Infinity/.test(step()));
-    render({ data: { touches: [touches[28]] } }, midnight);
+    render({ sources: new Map(), data: { touches: [touches[28]] } }, midnight);
     assert.ok(Number(line().y1) > Number(step().split(" ")[1]));
     assert.ok(Number(line().y1) <= 160);
-    render({ data: { touches: [] } }, midnight);
+    render({ sources: new Map(), data: { touches: [] } }, midnight);
     assert.equal(line(), undefined);
   } finally {
     globalThis.document = previous;
@@ -422,7 +429,7 @@ Deno.test("Cumulative Score links every step to its item on both x-axis scales",
       { at: middle, score: 4, title: "Deleted item", nid: 99 },
       { at: now - 1, title: "Unscored" },
     ];
-    const index = { data: { touches } };
+    const index = { sources: new Map(), data: { touches } };
     render(index, now);
     root.all.find((el) => el.textContent === "2d").onclick();
     const [clock, perTouch] = root.all.find((el) => el.className === "chart-controls").children;
@@ -489,7 +496,7 @@ Deno.test("Cumulative Score links every step to its item on both x-axis scales",
     assert.deepEqual(ticks(), [["0%", "12:00", "14 Dec"], ["100%", "12:00", "16 Dec"]]);
     assert.ok(!plot().all.some((el) => /NaN|Infinity/.test(el.d)));
     check("No scored touches in this period.", 0);
-    render({ data: { touches: [touches[0]] } }, now);
+    render({ sources: new Map(), data: { touches: [touches[0]] } }, now);
     assert.equal(cursor(), "300");
     assert.deepEqual(ticks()[1], ["50%", "12:00", "14 Dec"]);
     check("First at noon", 2);
@@ -583,6 +590,45 @@ Deno.test("Statistics shows Cumulative Score, Daily Score and then the collapsed
     search.value = "";
     search.oninput();
     assert.ok(history.all.some((e) => e.textContent === "No touches yet."));
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("inactive markers follow the last applicable lockout and preserve Live across expiry", () => {
+  const previous = globalThis.document;
+  const labels = [];
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    querySelectorAll: () => labels.filter((label) => label.dataset.inactiveUntil),
+  };
+  try {
+    const data = fixture();
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Nested"));
+    data.notes[0].schedules[0].originalFolderId = 3;
+    data.notes[1].live = true;
+    const end = Date.now() + 60000;
+    data.info.lockouts = [
+      { kind: "folder", id: 2, until: end },
+      { kind: "note", id: 1, until: end + 1 },
+    ];
+    const index = indexLibrary(data);
+    const label = (source) => markTitle(new Element("span"), index, source);
+    const card = label(index.notes.get(1)),
+      live = label(index.notes.get(2)),
+      nested = label(index.folders.get(3));
+    labels.push(card, live, nested);
+    assert.equal(card.dataset.inactiveUntil, String(end + 1));
+    assert.equal(nested.dataset.inactiveUntil, String(end));
+    assert.equal(live["aria-description"], "Inactive · Live");
+    assert.ok(live.children.some((el) => el.className === "live-mark"));
+    refreshActivity(end);
+    assert.equal(nested.dataset.inactiveUntil, undefined);
+    assert.ok(card.dataset.inactiveUntil);
+    refreshActivity(end + 1);
+    assert.equal(card.dataset.inactiveUntil, undefined);
+    assert.equal(card["aria-description"], undefined);
+    assert.equal(live.dataset.inactiveUntil, "Infinity");
   } finally {
     globalThis.document = previous;
   }
@@ -1344,7 +1390,6 @@ Deno.test("Parameters opens Rate in its own folder and keeps Score on the parent
       "ratingsPerRound",
       "ratingPower",
       "variancePerCard",
-      "ratingLockoutWindowDays",
       "comparisonHalfLifeDays",
     ]);
   } finally {
@@ -1611,40 +1656,6 @@ Deno.test("Rate measures both totals at answer time and never saves a partial su
     assert.equal(entry.totalVariance, undefined);
   } finally {
     globalThis.Worker = worker;
-  }
-});
-
-Deno.test("Parameters changes how early Rate resumes, including zero and partial days", async () => {
-  const previous = globalThis.document;
-  globalThis.document = { createElement: (tag) => new Element(tag) };
-  try {
-    let index = indexLibrary(fixture());
-    const root = new Element("section");
-    const show = () =>
-      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters/rate");
-    const amount = () => root.all.find((el) => el.name === "ratingLockoutWindowDays");
-    const set = async (value) => {
-      amount().value = value;
-      amount().oninput();
-      const form = root.all.find((el) => el.tag === "form" && el.all.includes(amount()));
-      await form.onsubmit({ preventDefault() {} });
-    };
-    show();
-    assert.equal(amount().value, "7");
-    for (const invalid of ["", "-1", "Infinity"]) {
-      await set(invalid);
-      assert.equal(index.data.info.ratingLockoutWindowDays, undefined);
-      assert.ok(root.all.some((el) => el.role === "alert" && /before unlock/.test(el.textContent)));
-    }
-    for (const value of ["0", "1.5"]) {
-      await set(value);
-      show();
-      assert.equal(amount().value, value);
-      assert.equal(index.data.info.ratingLockoutWindowDays, Number(value));
-      assert.equal(index.data.info.models, undefined);
-    }
-  } finally {
-    globalThis.document = previous;
   }
 });
 
@@ -1967,7 +1978,7 @@ Deno.test("Rate pauses after the configured number of answers and ignores skips"
   }
 });
 
-Deno.test("Rate refreshes cached rankings and both card pickers as a lockout enters the window", async () => {
+Deno.test("Rate refreshes cached rankings and both card pickers at lockout expiry", async () => {
   const previous = globalThis.document, clock = Date.now, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
@@ -1975,7 +1986,7 @@ Deno.test("Rate refreshes cached rankings and both card pickers as a lockout ent
   Date.now = () => now;
   try {
     const data = fixture();
-    data.info.lockouts = [{ kind: "note", id: 2, until: now + 7 * 86400000 + 1 }];
+    data.info.lockouts = [{ kind: "note", id: 2, until: now + 1 }];
     const index = indexLibrary(data);
     const page = (nid) => {
       const root = new Element("section");
@@ -2007,7 +2018,10 @@ Deno.test("Rate refreshes cached rankings and both card pickers as a lockout ent
     assert.ok(first.find("Overall · 1 opponent") && second.find("Overall · 1 opponent"));
     await second.find("Priority").onclick();
     assert.ok(second.find("Draw"));
-    const changed = indexLibrary({ ...data, info: { ...data.info, ratingLockoutWindowDays: 0 } });
+    const changed = indexLibrary({
+      ...data,
+      info: { ...data.info, lockouts: [{ kind: "folder", id: 2, until: now + 60000 }] },
+    });
     await updateBadge(changed);
     assert.ok(badge.hidden);
     second.update(changed);
@@ -2284,6 +2298,97 @@ Deno.test("card Rate explains shared fields, follows eligibility and respects a 
   }
 });
 
+Deno.test("Rate Lockout replaces the pair without a vote and excludes inactive entries from variance and counts", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    for (let id = 3; id <= 5; id++) data.notes.push({ ...structuredClone(data.notes[1]), id });
+    data.info.count = 5;
+    for (const note of data.notes) note.title = "Item " + note.id;
+    data.notes[3].live = true;
+    data.info.lockouts = [{ kind: "note", id: 5, until: Date.now() + 60000 }];
+    const { root, find, saved, render } = await startRate(data);
+    const titles = () =>
+      root.all.filter((el) => el.className === "rate-title").map((el) => el.textContent);
+    const [first, second] = titles();
+    assert.ok(titles().every((title) => ["Item 1", "Item 2", "Item 3"].includes(title)));
+    const lock = root.all.find((el) => el["aria-label"] === "Lockout · A · " + first);
+    await lock.onclick();
+    assert.equal(selectionIn(dialog), "Lock this card");
+    selectTimingMode(dialog, "duration").value = "1h";
+    await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    assert.ok(!dialog.open);
+    assert.equal(saved.length, 1);
+    const locked = saved[0];
+    assert.equal(locked.data.comparisons.length, 0);
+    assert.equal(locked.data.info.lockouts.at(-1).id, Number(first.slice(-1)));
+    render(locked);
+    for (let i = 0; i < 250 && !find("Draw"); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(find("Priority · 0 answered"));
+    assert.ok(titles().includes(second) && !titles().includes(first));
+    assert.equal(titles().length, 2);
+    const { total, rows } = await tournamentRankings(locked);
+    assert.equal(total.cards, 2);
+    assert.equal(total.threshold, 2);
+    assert.equal(rows[0].cards, 2);
+    const pairOnly = await tournamentRankings(indexLibrary(fixture()));
+    assert.equal(total.variance, pairOnly.total.variance);
+    const metric = root.all.find((el) => el.className === "rate-variance");
+    assert.equal(metric.children[1].textContent, total.variance.toFixed(1));
+    await find("Draw").onclick();
+    const [entry] = saved[1].data.comparisons;
+    assert.equal(entry.totalVariance.before, total.variance);
+    assert.equal(entry.totalVariance.after, (await tournamentRankings(saved[1])).total.variance);
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Rate locks a competing folder by folder ID and never creates a metadata card lock", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    data.folders[1].parameters.branch = "one";
+    data.notes[1].schedules[0].folderId = 1;
+    const base = indexLibrary(data);
+    const index = ensureFolder(base, base.folders.get(2));
+    const { root, saved } = await startRate(index.data);
+    const box = root.all.find((el) =>
+      el.className === "rate-item" && el.all.some((n) => n.textContent?.includes("Folder · Child"))
+    );
+    await box.all.find((el) => el.textContent === "Lockout").onclick();
+    assert.equal(selectionIn(dialog), "Child");
+    assert.deepEqual(folderChoices(openFolders(dialog)), [["2", "Child"]]);
+    selectTimingMode(dialog, "duration").value = "1h";
+    await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    const [entry] = saved[0].data.info.lockouts;
+    assert.equal(entry.kind, "folder");
+    assert.equal(entry.id, 2);
+    assert.equal(saved[0].data.comparisons.length, 0);
+    assert.deepEqual((await tournamentRankings(saved[0])).total, {
+      variance: 0,
+      cards: 0,
+      threshold: 0,
+    });
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("Rate accepts the whole card or the central Draw button and keeps Edit independent", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   const dialog = new Element("dialog");
@@ -2301,7 +2406,9 @@ Deno.test("Rate accepts the whole card or the central Draw button and keeps Edit
       ).children;
       assert.equal(draw, find("Draw"));
       for (const box of [left, right]) {
-        const [card, edit] = box.children;
+        const [card, tools] = box.children;
+        const [edit, lockout] = tools.children;
+        assert.equal(lockout.textContent, "Lockout");
         assert.equal(card.tag, "button");
         assert.ok(card.all.some((el) => el.textContent === "Same"));
         assert.equal(edit.textContent, "Edit");

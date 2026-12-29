@@ -32,13 +32,7 @@ import {
   prepare,
   presetScores,
 } from "../dist/contract.js";
-import {
-  answer,
-  applyFit,
-  comparisonHalfLifeDays,
-  problem,
-  ratingWindowMs,
-} from "../dist/competitions.js";
+import { answer, applyFit, comparisonHalfLifeDays, problem } from "../dist/competitions.js";
 import { fit } from "../dist/actions.js";
 import { fitModel } from "../dist/model.js";
 import { runFit } from "../dist/fitting.js";
@@ -608,8 +602,8 @@ Deno.test("temporarily locked cards without a prior fit keep their history out o
   assert.equal(result.question, null);
 });
 
-Deno.test("Rate reopens at the exact window boundary while Contract and Score wait for expiry", () => {
-  const now = Date.now(), day = 86400000, until = now + 10 * day;
+Deno.test("Rate, Contract and Score wait for the exact same lockout expiry", () => {
+  const now = Date.now(), until = now + 60000;
   const field = "Priority";
   const initial = configured();
   const rate = (index, at, extra) =>
@@ -622,31 +616,21 @@ Deno.test("Rate reopens at the exact window boundary while Contract and Score wa
     });
   const entry = answer(initial, field, rate(initial, now).question, "first", now);
   const rated = applyFit(initial, rate(initial, now, entry), entry);
-  const locked = lock(rated, { kind: "note", id: 1, until });
-  for (const days of [undefined, 0, .5, 7, 10]) {
-    const index = indexLibrary({
-      ...locked.data,
-      info: { ...locked.data.info, ratingLockoutWindowDays: days },
-    });
-    const window = (days ?? 7) * day;
-    const at = until - window;
-    assert.equal(ratingWindowMs(index), window);
-    assert.equal(nextUnlockAt(index, now - 1, window), at);
-    assert.equal(nextUnlockAt(index, at, window), Infinity);
-    assert.equal(nextUnlockAt(index, at - 1), until);
-    const before = rate(index, at - 1);
-    assert.equal(before.count, 1);
-    assert.equal(before.question, null);
-    assert.deepEqual(before.summaries, []);
-    assert.ok(rate(index, at).question);
-    const offerAt = (t) => offer(prepare(index, t), preset, filters(), [1, 2]);
-    const draw = offerAt(until - 1);
-    assert.deepEqual(draw.items.map((item) => item.note.id), [2]);
-    assert.deepEqual(draw.scores, [1]);
-    assert.equal(draw.base.beta, 0);
-    assert.equal(offerAt(until).items.length, 2);
-    assert.equal(rate(setLive(index, 1, true), until).question, null);
-  }
+  const index = lock(rated, { kind: "note", id: 1, until });
+  assert.equal(nextUnlockAt(index, now), until);
+  assert.equal(nextUnlockAt(index, until), Infinity);
+  const before = rate(index, until - 1);
+  assert.equal(before.count, 1);
+  assert.equal(before.question, null);
+  assert.deepEqual(before.summaries, []);
+  assert.ok(rate(index, until).question);
+  const offerAt = (t) => offer(prepare(index, t), preset, filters(), [1, 2]);
+  const draw = offerAt(until - 1);
+  assert.deepEqual(draw.items.map((item) => item.note.id), [2]);
+  assert.deepEqual(draw.scores, [1]);
+  assert.equal(draw.base.beta, 0);
+  assert.equal(offerAt(until).items.length, 2);
+  assert.equal(rate(setLive(index, 1, true), until).question, null);
 });
 
 Deno.test("comparison half-life uses elapsed time independently of the touch ages and preserves history", () => {

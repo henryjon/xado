@@ -161,6 +161,9 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   get("search").value = "private";
   get("search").oninput();
   assert.deepEqual(paths(), ["Child::Nested"]);
+  const liveTitle = get("rows").all.find((el) => el.className === "row-name");
+  assert.equal(liveTitle["aria-description"], "Inactive · Live");
+  assert.ok(liveTitle.all.some((el) => el.className === "live-mark"));
   get("tree").onclick();
   assert.equal(get("column-folder").hidden, true);
   assert.ok(!get("rows").all.some((el) => el.className === "row-folder"));
@@ -175,6 +178,7 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
     get("metadata").all.filter((el) => el.className === "edit-label").map((el) => el.textContent),
     ["Folder", "Tags", "Maction", "Notes", "URL", "Domain"],
   );
+  assert.equal(get("title").children[0]["aria-description"], "Inactive · Live");
   get("title").children[0].onclick();
   assert.equal(dialog.all.find((el) => el.autofocus).value, "Private card");
   await dialog.all.find((el) => el.textContent === "Cancel").onclick();

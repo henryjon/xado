@@ -90,7 +90,10 @@ Deno.test("renaming a branch updates descendant paths, requirements and model gr
   assert.equal(fit.folder, "xado::Work");
   assert.equal(fit.tournament, fit.folder);
   assert.equal(fit.shared_freshness_tournament, fit.folder);
-  assert.equal(problem(next, "Priority").players.find((p) => p.nid === 20).tournament, fit.folder);
+  const tournament = (at) =>
+    problem(next, "Priority", undefined, at).players.find((p) => p.nid === 20).tournament;
+  assert.equal(tournament(lockouts[0].until - 1), "");
+  assert.equal(tournament(lockouts[0].until), fit.folder);
   assert.deepEqual(readBackup(JSON.stringify(next.data)).data, next.data);
 });
 

@@ -17,7 +17,7 @@ import { eventTitle, touchHistory } from "./activity.ts";
 import type { Touch } from "./history.ts";
 import { earnedScore } from "./history.ts";
 import type { Index } from "./storage.ts";
-import { homeScoreFormat, node } from "./ui.ts";
+import { homeScoreFormat, markActivity, node } from "./ui.ts";
 
 type Point = { at: number; score: number };
 type ScoredTouch = { touch: Touch; score: number };
@@ -206,6 +206,7 @@ function drawChart(
           : recent.length
           ? "No scored touch yet"
           : emptyPeriod;
+        markActivity(item, index, point && index.sources.get(point.touch.nid));
         value.textContent = valueLabel(point?.score ?? 0);
       }
       const description = daily ? label.textContent : label.textContent + ", " + item.textContent;

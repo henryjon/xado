@@ -373,9 +373,6 @@ Deno.test("restore rejects standalone card and history files, invalid events and
       (f) => f.info.variancePerCard = -1,
       (f) => f.info.variancePerCard = "20",
       (f) => f.info.variancePerCard = null,
-      (f) => f.info.ratingLockoutWindowDays = -1,
-      (f) => f.info.ratingLockoutWindowDays = "7",
-      (f) => f.info.ratingLockoutWindowDays = null,
       (f) => f.info.comparisonHalfLifeDays = 0,
       (f) => f.info.comparisonHalfLifeDays = -5,
       (f) => f.info.comparisonHalfLifeDays = "50",
@@ -463,7 +460,7 @@ Deno.test("deleting by comparison ID refits just that field, survives restart an
     await syncOnce(reopened.library, reopened.link, undefined, host.fetch);
     const phone = await syncOnce(base, old.link, undefined, host.fetch);
     assert.deepEqual(phone.library.data, next.data);
-    assert.equal(phone.library.data.info.ratingLockoutWindowDays, .5);
+    assert.ok(!("ratingLockoutWindowDays" in phone.library.data.info));
     assert.equal(phone.library.data.info.variancePerCard, 21.75);
     assert.equal(phone.library.data.info.ratingPower, 1.75);
     assert.deepEqual(selectEvents(phone.library, "#comparisons/45", "", true, "", ""), []);

@@ -1,7 +1,7 @@
 import type { Index } from "./storage.ts";
 import { folderLabel } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
-import { node } from "./ui.ts";
+import { markActivity, node } from "./ui.ts";
 
 interface Options {
   label: string;
@@ -42,6 +42,7 @@ export function folderPicker(index: Index, options: Options) {
     const row = node("li");
     const line = node("div", undefined, "folder-option");
     const select = node("button", text, "folder-choice");
+    markActivity(select, index, index.folders.get(Number(id)));
     select.type = "button";
     select.value = id;
     if (options.selected !== undefined) {

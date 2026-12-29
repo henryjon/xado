@@ -83,7 +83,6 @@ export interface Library extends HistoryData {
     ratingsPerRound?: number;
     ratingPower?: number;
     variancePerCard?: number;
-    ratingLockoutWindowDays?: number;
     comparisonHalfLifeDays?: number;
     scoreEntropy?: number;
     theme?: "light" | "dark";
@@ -132,6 +131,11 @@ function validate(data: Library) {
   check(tables.every((name) => Array.isArray(data[name])));
   check(data.notes.length === data.info.count);
   const history = checkHistory(data);
+  // Discard the retired preference when opening an existing copy.
+  if ("ratingLockoutWindowDays" in data.info) {
+    const { ratingLockoutWindowDays: _unused, ...info } = data.info;
+    data = { ...data, info };
+  }
   // Accept copies where a previously live card still carries a saved draw Score.
   // Scores now belong only to touch events.
   if (data.notes.some((n) => "score" in n)) {
@@ -158,7 +162,6 @@ function validate(data: Library) {
     ratingsPerRound,
     ratingPower,
     variancePerCard,
-    ratingLockoutWindowDays,
     comparisonHalfLifeDays,
     scoreEntropy,
   } = data.info;
@@ -175,12 +178,6 @@ function validate(data: Library) {
     (!Number.isFinite(variancePerCard) || variancePerCard < 0)
   ) {
     throw new Error("Variance per card must be zero or a positive number.");
-  }
-  if (
-    ratingLockoutWindowDays !== undefined &&
-    (!Number.isFinite(ratingLockoutWindowDays) || ratingLockoutWindowDays < 0)
-  ) {
-    throw new Error("Days before unlock must be zero or a positive number.");
   }
   if (
     comparisonHalfLifeDays !== undefined &&

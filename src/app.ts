@@ -28,10 +28,12 @@ import {
   folderBreadcrumbs,
   folderRoute,
   itemRoute,
+  markActivity,
   markTitle,
   node,
   pair,
   raw,
+  refreshActivity,
   timestamp,
 } from "./ui.ts";
 import type { CardField } from "./ui.ts";
@@ -54,7 +56,6 @@ import { contractView, renderLiveCards, tournamentTablesPage } from "./contract-
 import { claimView } from "./claim-ui.ts";
 import { needsClaim } from "./history.ts";
 import { itemScore, nextUnlockAt } from "./contract.ts";
-import { ratingWindowMs } from "./competitions.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { statisticsView, todayScoreLabel } from "./statistics.ts";
 import {
@@ -107,10 +108,10 @@ function icon(kind: "folder" | "tournament" | "cards") {
   return image;
 }
 
-function rowName(index: Index, name: string, note?: Note) {
+function rowName(index: Index, name: string, item: Note | Folder) {
   const label = node("span", undefined, "row-name");
   label.append(node("span", name));
-  return markTitle(label, index, note);
+  return markTitle(label, index, item);
 }
 
 function renderList(initialRows?: number) {
@@ -157,7 +158,7 @@ function renderList(initialRows?: number) {
     button.dataset.folder = String(folder.id);
     button.append(
       icon(tournament ? "tournament" : "folder"),
-      rowName(library, name, folder.metadata),
+      rowName(library, name, folder),
       value,
     );
     fragment.append(button);
@@ -314,7 +315,10 @@ function metadataSections(
   const gaps = isFolder ? undefined : cardGapHistory(index, note);
   const last = gaps ? gaps.last : note.touches.at(0);
   if (isFolder) {
-    fields.append(pair("Title", itemTitle(index, note)), pair("Folder ID", String(folder.id)));
+    fields.append(
+      pair("Title", markActivity(node("span", itemTitle(index, note)), index, folder)),
+      pair("Folder ID", String(folder.id)),
+    );
   }
   fields.append(
     pair("Note ID", String(note.id)),
@@ -455,17 +459,20 @@ function renderCard(note: Note, index: Index) {
 
 // Expiry changes eligibility even offline, without a write or a sync.
 let unlockTimer: number | undefined;
-function refreshOnUnlock(index: Index, update: () => void, windows = [0]) {
+function refreshOnUnlock(index: Index, update?: () => void) {
   const now = Date.now();
-  const next = Math.min(...windows.map((ms) => nextUnlockAt(index, now, ms)));
+  const next = nextUnlockAt(index, now);
   if (Number.isFinite(next)) {
     // Browser timers have a signed 32-bit delay, shorter than a month.
     unlockTimer = setTimeout(
-      () => refreshOnUnlock(index, update, windows),
+      () => refreshOnUnlock(index, update),
       Math.min(next - now, 2147483647),
     );
   }
-  update();
+  // Most pages only need to restore title colours. Preserve open history rows,
+  // unsaved forms and scroll positions when a lock expires.
+  if (index.data.info.lockouts?.length) refreshActivity(now);
+  update?.();
 }
 
 let uploadTimer: number | undefined;
@@ -557,7 +564,11 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
   );
   controls.disabled = busy || !!conflict;
   const note = folder.metadata;
-  if (note) panel.append(node("h2", itemTitle(index, note) || "Folder metadata"));
+  if (note) {
+    panel.append(
+      markActivity(node("h2", itemTitle(index, note) || "Folder metadata"), index, folder),
+    );
+  }
   const body = itemNotes(note);
   if (body) panel.append(node("p", body));
   if (note?.tags.length) {
@@ -773,7 +784,7 @@ function navigate() {
         }
         void updateRateBadge(library);
       };
-      if (library) refreshOnUnlock(library, refreshVisiblePage, [0, ratingWindowMs(library)]);
+      if (library) refreshOnUnlock(library, refreshVisiblePage);
       else refreshVisiblePage();
     }
     scrollTo(0, 0);
@@ -801,12 +812,11 @@ function navigate() {
       };
     }
     if (rate || route === "#contract") {
-      refreshOnUnlock(
-        library,
-        () => showWorkspace(route, library),
-        [rate ? ratingWindowMs(library) : 0],
-      );
-    } else showWorkspace(route, library);
+      refreshOnUnlock(library, () => showWorkspace(route, library));
+    } else {
+      showWorkspace(route, library);
+      refreshOnUnlock(library);
+    }
     scrollTo(0, 0);
     return;
   }
@@ -818,7 +828,7 @@ function navigate() {
     const owner = library.folderSources.get(item.id);
     const back = node("button", owner ? folderLabel(library, owner) : item.title || "Untitled");
     back.onclick = () => backTo(itemRoute(library, item.id));
-    element("path").append(back);
+    element("path").append(markActivity(back, library, item));
   }
   const folder = library.folders.get(currentFolder?.id ?? library.tree.root.id);
   if (gaps) {
@@ -849,7 +859,7 @@ function navigate() {
       (currentFolder ? currentFolder.name || "Tree" : "Browse");
     element("sort").title = gaps ? "Change percentile order" : "Change date order";
     if (activity?.nid && !item) element("list-title").textContent += " · Note " + activity.nid;
-    if (currentFolder?.parent) markTitle(element("list-title"), library, folder?.metadata);
+    markTitle(element("list-title"), library, currentFolder?.parent ? folder : undefined);
     prepareActivity(library, route, saved?.activity);
     element("heading").dataset.tournament = String(
       !!currentFolder?.parent && startsPriorityTournament(library, currentFolder.id),
@@ -882,6 +892,7 @@ function navigate() {
     );
     renderList(saved?.activity?.shown);
   }
+  refreshOnUnlock(library);
   scrollTo(0, saved?.y ?? 0);
   const focus = saved?.row && document.getElementById(saved.row);
   (focus || element("heading")).focus({ preventScroll: true });
@@ -1294,6 +1305,7 @@ export async function main(log: StartupLog) {
   }
   function refresh() {
     if (document.hidden) return;
+    if (local.library?.data.info.lockouts?.length) refreshActivity();
     refreshVisiblePage?.();
     if (navigator.onLine !== false) void synchronize();
   }
