@@ -9,6 +9,7 @@ import {
   editFolder,
   home,
   lock,
+  moveCards,
   planFolderDeletion,
   touch,
   touchAndClaim,
@@ -125,7 +126,7 @@ function parentPicker(index: Index, folder: Folder) {
   });
 }
 
-function cardDestination(index: Index, selected?: Folder, open = false) {
+function cardDestination(index: Index, selected?: Folder) {
   const id = selected?.id ??
     index.tree.root.children.find((child) => child.name.toLowerCase() === "inbox")?.id;
   return folderPicker(index, {
@@ -133,8 +134,46 @@ function cardDestination(index: Index, selected?: Folder, open = false) {
     rootLabel: "No folder",
     selected: id ?? "inbox",
     extra: id === undefined ? ["inbox", "inbox"] : undefined,
-    open,
   });
+}
+
+export function moveCardsDialog(index: Index, actions: Actions, selected: ReadonlySet<number>) {
+  const ids = new Set(selected);
+  if (!ids.size) return;
+  const cards = [...ids].map((id) => index.notes.get(id)!);
+  const first = home(index, cards[0]);
+  const sameFolder = cards.every((note) => home(index, note).id === first.id);
+  const destination = folderPicker(index, {
+    label: "Folder",
+    rootLabel: "No folder",
+    selected: sameFolder ? first.id : "",
+    open: true,
+  });
+  const controls: HTMLElement[] = [];
+  if (cards.length > 1) {
+    const list = node("ul", undefined, "move-preview");
+    for (const note of cards) {
+      const row = node("li");
+      row.append(
+        markActivity(node("span", note.title || "Untitled"), index, note),
+        node("small", folderLabel(index, home(index, note)), "sub"),
+      );
+      list.append(row);
+    }
+    controls.push(details(cards.length + " selected cards", list));
+  }
+  controls.push(destination.field);
+  const caption = cards.length === 1 ? "Move card" : "Move " + cards.length + " cards";
+  const submit = modal(caption, controls, () =>
+    actions.save(
+      index,
+      () => moveCards(index, ids, Number(destination.value)),
+      Object.keys(index.data.info.fields),
+    ), caption);
+  destination.onchange = () => {
+    submit.disabled = !destination.value || (sameFolder && Number(destination.value) === first.id);
+  };
+  destination.onchange();
 }
 
 function folderFields(index: Index, folder?: Folder) {
@@ -216,18 +255,7 @@ function textControl(field: Exclude<CardField, "Folder">, note?: Note) {
 
 export function editCardField(index: Index, actions: Actions, note: Note, field: CardField) {
   if (field === "Folder") {
-    const folder = home(index, note);
-    const destination = cardDestination(index, folder, true);
-    modal("Move card", [destination.field], () => {
-      const id = Number(destination.value);
-      if (id === folder.id) return;
-      return actions.save(
-        index,
-        () => editCard(index, note.id, { folder: id }),
-        Object.keys(index.data.info.fields),
-      );
-    }, "Move card");
-    return;
+    return moveCardsDialog(index, actions, new Set([note.id]));
   }
   const control = textControl(field, note);
   control.autofocus = true;

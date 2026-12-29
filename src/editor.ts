@@ -73,6 +73,34 @@ function fresh(index: Index, id: number, folderId: number, title: string): Note 
     ),
   };
 }
+// A move changes every schedule together and clears any filtered location.
+function editedSchedules(note: Note, destination?: number, mod = Math.floor(Date.now() / 1000)) {
+  return note.schedules.map((s) => ({
+    ...s,
+    ...(destination === undefined ? {} : { folderId: destination, originalFolderId: 0 }),
+    mod,
+  }));
+}
+
+// Validate the whole selection and rebuild the library only once, even for
+// cards selected across different folders. Unmoved cards keep their metadata.
+export function moveCards(index: Index, ids: ReadonlySet<number>, destination: number) {
+  if (!index.tree.byId.has(destination) || !index.folders.has(destination)) {
+    throw new Error("Choose a folder in this library.");
+  }
+  const moved = new Map<number, Note>();
+  const mod = Math.floor(Date.now() / 1000);
+  for (const id of ids) {
+    const note = index.notes.get(id);
+    if (!note) throw new Error("A selected card no longer exists.");
+    if (home(index, note).id === destination) continue;
+    moved.set(id, { ...note, schedules: editedSchedules(note, destination, mod) });
+  }
+  if (!moved.size) return index;
+  const notes = index.data.notes.map((n) => moved.get(n.id) ?? n);
+  return indexLibrary({ ...index.data, notes });
+}
+
 // A new card needs a complete form. Edits can supply just the changed fields.
 export function editCard(index: Index, nid: number | undefined, edit: CardEdit): Index;
 export function editCard(index: Index, nid: number, edit: Partial<CardEdit>): Index;
@@ -101,11 +129,7 @@ export function editCard(index: Index, nid: number | undefined, edit: Partial<Ca
   if (edit.captureDate !== undefined) changed.fields.CaptureDate = edit.captureDate;
   if (!old || edit.maction !== undefined) changed.fields.Maction = edit.maction ?? "";
   changed.live = edit.live ?? note.live ?? false;
-  changed.schedules = note.schedules.map((s) => ({
-    ...s,
-    ...(moved ? { folderId: folder, originalFolderId: 0 } : {}),
-    mod: Math.floor(Date.now() / 1000),
-  }));
+  changed.schedules = editedSchedules(note, moved ? folder : undefined);
   const notes = old ? data.notes.map((n) => n.id === nid ? changed : n) : [...data.notes, changed];
   return indexLibrary({ ...data, info: { ...data.info, count: notes.length }, notes });
 }

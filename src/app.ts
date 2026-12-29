@@ -47,6 +47,7 @@ import {
   edit,
   editCardField,
   historyButtons,
+  moveCardsDialog,
   newFolder,
   touchButtons,
 } from "./edit-ui.ts";
@@ -114,6 +115,50 @@ function rowName(index: Index, name: string, item: Note | Folder) {
   return markTitle(label, index, item);
 }
 
+// Only the IDs persist across filtering, sorting and Tree navigation.
+// The visible rows are rebuilt with the list and never include folders.
+let selection: { ids: Set<number>; visible: HTMLButtonElement[] } | undefined;
+const moveSelected = element<HTMLButtonElement>("move-cards");
+const selectVisible = element<HTMLButtonElement>("select-visible");
+
+function paintSelection() {
+  element("selection-tools").hidden = !selection;
+  element("column-title").hidden = !!selection;
+  selectVisible.hidden = !selection;
+  if (!selection) return;
+  const { ids, visible } = selection;
+  element("selected-count").textContent = ids.size.toLocaleString() + " selected";
+  moveSelected.disabled = !ids.size;
+  selectVisible.disabled = !visible.length;
+  const all = visible.length > 0 && visible.every((row) => ids.has(Number(row.dataset.nid)));
+  selectVisible.textContent = all ? "Clear visible" : "Select visible";
+  selectVisible.setAttribute("aria-label", all ? "Clear visible cards" : "Select visible cards");
+}
+
+function selectRow(row: HTMLButtonElement, selected: boolean) {
+  if (!selection) return;
+  const id = Number(row.dataset.nid);
+  if (selected) selection.ids.add(id);
+  else selection.ids.delete(id);
+  row.setAttribute("aria-pressed", String(selected));
+}
+
+selectVisible.onclick = () => {
+  if (!selection) return;
+  const { ids, visible } = selection;
+  const select = visible.some((row) => !ids.has(Number(row.dataset.nid)));
+  for (const row of visible) selectRow(row, select);
+  paintSelection();
+};
+moveSelected.onclick = () => {
+  if (selection?.ids.size && local.library) moveCardsDialog(local.library, actions, selection.ids);
+};
+element("cancel-selection").onclick = () => {
+  selection = undefined;
+  renderList();
+  element("select-cards").focus({ preventScroll: true });
+};
+
 function renderList(initialRows?: number) {
   const library = local?.library;
   if (!library) return;
@@ -151,6 +196,7 @@ function renderList(initialRows?: number) {
     : "No folders or cards yet.";
 
   const fragment = document.createDocumentFragment();
+  if (selection) selection.visible = [];
   const addFolderRow = (folder: Folder, name: string, value: HTMLElement) => {
     const tournament = startsPriorityTournament(library, folder.id);
     const button = node("button", undefined, tournament ? "row folder tournament" : "row folder");
@@ -172,6 +218,10 @@ function renderList(initialRows?: number) {
     const button = node("button", undefined, "row");
     button.id = "note-" + note.id;
     button.dataset.nid = String(note.id);
+    if (selection) {
+      selection.visible.push(button);
+      button.setAttribute("aria-pressed", String(selection.ids.has(note.id)));
+    }
     if (currentFolder) button.append(icon("cards"));
     button.append(rowName(library, title(note), note));
     if (renderedList === "#browse") {
@@ -218,6 +268,7 @@ function renderList(initialRows?: number) {
     }
   }
   rows.replaceChildren(fragment);
+  paintSelection();
 }
 
 function section(title: string) {
@@ -740,6 +791,11 @@ function navigate() {
   for (const m of menus) element(m.route.slice(1) + "-menu").hidden = route !== m.route;
   const workflow = workflows.includes(route) || !!rate;
   const inTree = /^#tree(?:\/\d+)?$/.test(route);
+  if (selection && !inTree && route !== "#browse") {
+    selection = undefined;
+    renderedList = "";
+    paintSelection();
+  }
   const gaps = route === "#gaps";
   const browsing = !note && (workflow || !!activity || route === "#browse" || gaps || inTree);
   element("home").hidden = menu || browsing || !!note;
@@ -841,7 +897,13 @@ function navigate() {
     );
   } else if (!activity && folder) {
     const tools = element("library-tools");
-    tools.append(button("New card", () => edit(library, actions, folder)));
+    const select = button("Select", () => {
+      selection = { ids: new Set(), visible: [] };
+      renderList();
+      element("cancel-selection").focus({ preventScroll: true });
+    });
+    select.id = "select-cards";
+    tools.append(select, button("New card", () => edit(library, actions, folder)));
     if (currentFolder) {
       tools.append(button("New folder", () => newFolder(library, actions, folder)));
       if (currentFolder.parent) {
@@ -927,6 +989,11 @@ rows.onclick = (event) => {
   if (!button) return;
   const { folder, nid } = button.dataset;
   if (!folder && !nid) return;
+  if (selection && nid) {
+    selectRow(button, !selection.ids.has(Number(nid)));
+    paintSelection();
+    return;
+  }
   openPage(folder ? "#tree/" + folder : "#card/" + nid, button.id);
 };
 search.oninput = () => renderList();
@@ -1039,6 +1106,9 @@ function display(next: Local) {
     : "—";
   updateControls();
   if (!changed) return;
+  // A successful move or replacement library invalidates the old selection.
+  selection = undefined;
+  paintSelection();
   if (library) rememberList();
   else {
     positions.clear();

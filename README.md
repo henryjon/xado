@@ -21,6 +21,10 @@ Tap the card title or a field marked with a pencil to edit it directly. Tap **No
 
 Tap **Folder** to move the card. The tree opens with its current folder selected. Tap the arrow beside a folder to expand or collapse it. Tap a name to select it, check the full path, then tap **Move card**. Choose **No folder** to move the card to the top level. **Cancel** leaves the card in place.
 
+To move several cards together, tap **Select** in **Browse** or **Tree**. Tap a card to select or deselect it. **Select visible** and **Clear visible** apply only to the cards in the current list. Your selection follows you as you search, sort or open another folder in Tree.
+
+Tap **Move to folder**. Expand the selected card count to review all the titles and their current folders, including cards hidden by a search. Pick a destination and confirm the move. Cancelling the dialog keeps your selection. **Cancel** on the list exits selection mode.
+
 A card is **Inactive** whenever **Live** is on or a lockout applies to the card or one of its parent folders. Inactive titles appear in grey. The orange dot still identifies Live cards. You can open, edit, touch and claim them as usual. Requirements and preset limits affect individual Contract draws only.
 
 Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract and Rate. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time. A lockout leaves the touch history unchanged.

@@ -55,7 +55,7 @@ function browser() {
   const state = { reloads: 0 };
   const globals = {
     document: {
-      getElementById: get,
+      getElementById: (id) => get(id) ?? get("library-tools").all.find((el) => el.id === id),
       documentElement: new Element(),
       createElement: () => new Element(),
       createDocumentFragment: () => new Element(),
@@ -95,7 +95,87 @@ function browser() {
   return { get, storage, state, [Symbol.dispose]: () => restore.forEach((f) => f()) };
 }
 
-Deno.test("the built HTML entry loads real app modules and opens saved cards offline", async () => {
+function clickRow(get, key, id) {
+  const row = get("rows").all.find((el) => el.dataset[key] === String(id));
+  assert.ok(row, key + " " + id);
+  get("rows").onclick({ target: { closest: () => row } });
+}
+
+async function selectInTree(get) {
+  await document.getElementById("select-cards").onclick();
+  assert.ok(get("move-cards").disabled);
+  clickRow(get, "nid", 2);
+  assert.equal(location.hash, "#tree");
+  assert.equal(get("selected-count").textContent, "1 selected");
+  clickRow(get, "folder", 2);
+  assert.ok(get("select-visible").disabled);
+  clickRow(get, "folder", 3);
+  assert.equal(location.hash, "#tree/3");
+  assert.equal(get("selected-count").textContent, "1 selected");
+  clickRow(get, "nid", 1);
+  assert.equal(get("selected-count").textContent, "2 selected");
+  get("move-cards").onclick();
+  const dialog = get("edit-dialog");
+  assert.ok(dialog.open);
+  assert.equal(dialog.all.find((el) => el.className === "move-preview").children.length, 2);
+  assert.equal(
+    dialog.all.find((el) => el.className === "folder-selection").textContent,
+    "Choose folder",
+  );
+  assert.ok(dialog.all.find((el) => el.type === "submit").disabled);
+  await dialog.all.find((el) => el.textContent === "Cancel").onclick();
+  assert.equal(get("selected-count").textContent, "2 selected");
+  get("cancel-selection").onclick();
+  assert.ok(get("selection-tools").hidden);
+  clickRow(get, "nid", 1);
+  assert.equal(location.hash, "#card/1");
+}
+
+async function moveInBrowse(get, paths) {
+  get("browse").onclick();
+  await document.getElementById("select-cards").onclick();
+  clickRow(get, "nid", 1);
+  get("sort").onclick();
+  const card = (nid) => get("rows").all.find((el) => el.dataset.nid === String(nid));
+  assert.equal(card(1)["aria-pressed"], "true");
+  assert.equal(card(2)["aria-pressed"], "false");
+  get("search").value = "same";
+  get("search").oninput();
+  assert.equal(card(1), undefined);
+  get("select-visible").onclick();
+  assert.equal(get("selected-count").textContent, "2 selected");
+  get("select-visible").onclick();
+  assert.equal(get("selected-count").textContent, "1 selected");
+  clickRow(get, "nid", 2);
+  get("move-cards").onclick();
+  const dialog = get("edit-dialog");
+  const picker = dialog.all.find((el) => el.className === "folder-picker");
+  picker.ontoggle();
+  const confirm = dialog.all.find((el) => el.type === "submit");
+  assert.ok(confirm.disabled);
+  picker.all.find((el) => el["aria-label"] === "Expand Child").onclick();
+  picker.all.find((el) => el.className === "folder-choice" && el.value === "3").onclick();
+  assert.equal(confirm.disabled, false);
+  assert.equal(confirm.textContent, "Move 2 cards");
+  await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+  assert.equal(dialog.open, false);
+  assert.equal(location.hash, "#browse");
+  assert.ok(get("selection-tools").hidden);
+  assert.equal(get("search").value, "same");
+  get("search").value = "";
+  get("search").oninput();
+  assert.deepEqual(paths(), ["Child::Nested", "Child::Nested"]);
+  assert.equal(card(1)["aria-pressed"], undefined);
+  const db = await openLibrary();
+  const { library } = await loadLocal(db);
+  db.close();
+  assert.equal(library.tree.byId.get(3).total, 2);
+  assert.equal(library.notes.get(1).live, true);
+  assert.equal(library.notes.get(1).body, "Changed offline");
+  assert.equal(library.tree.root.cards.length, 0);
+}
+
+Deno.test("the built HTML entry opens saved cards and supports individual and group edits offline", async () => {
   using env = browser();
   const data = fixture();
   data.folders.push(fixtureFolder(3, 2, "xado::Child::Nested"));
@@ -168,8 +248,7 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   assert.equal(get("column-folder").hidden, true);
   assert.ok(!get("rows").all.some((el) => el.className === "row-folder"));
 
-  history.pushState({ trail: ["#tree"] }, "", "#card/1");
-  dispatchEvent(new Event("popstate"));
+  await selectInTree(get);
   const dialog = get("edit-dialog");
   const field = (name) => get("metadata").all.find((el) => el["aria-label"] === "Edit " + name);
   const save = () => dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
@@ -209,6 +288,7 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   assert.equal(saved.live, true);
   assert.equal(saved.schedules[0].folderId, 1);
   assert.equal(saved.schedules[0].originalFolderId, 0);
+  await moveInBrowse(get, paths);
 });
 
 Deno.test("a missing export leaves offline repair and private diagnostics working", async () => {

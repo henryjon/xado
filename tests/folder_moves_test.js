@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { refit } from "../dist/actions.js";
 import { answer, problem } from "../dist/competitions.js";
 import { cardLockouts, prepare } from "../dist/contract.js";
-import { addFolder, editFolder, ensureFolder, planFolderDeletion } from "../dist/editor.js";
+import {
+  addFolder,
+  editFolder,
+  ensureFolder,
+  moveCards,
+  planFolderDeletion,
+} from "../dist/editor.js";
 import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
 import { qualifiedRule, relativeRule } from "../dist/rules.js";
 import { indexLibrary, loadLocal, openLibrary, readBackup, writeLocal } from "../dist/storage.js";
@@ -68,6 +74,50 @@ function move(index, parentId, name = "Child") {
     url: "",
   });
 }
+
+Deno.test("a group move changes all selected schedules together and preserves history and preferences", () => {
+  const data = library().data;
+  data.notes[0].live = true;
+  data.notes[1].recurring = true;
+  data.notes[1].schedules.push({ ...data.notes[1].schedules[0], template: "Other" });
+  data.notes.push({ ...structuredClone(data.notes[0]), id: 100, touches: [] });
+  data.info.count++;
+  const base = indexLibrary(data);
+  const original = structuredClone(base.data);
+  const ids = new Set([1, 2]);
+  const moved = moveCards(base, ids, 6);
+  assert.deepEqual(base.data, original);
+  assert.equal(moved.notes.get(100), base.notes.get(100));
+  assert.equal(moved.tree.byId.get(2).total, 1);
+  assert.equal(moved.tree.byId.get(6).total, 2);
+  assert.equal(moved.data.comparisons, base.data.comparisons);
+  assert.equal(moved.data.touches, base.data.touches);
+  assert.equal(moved.data.info.lockouts, base.data.info.lockouts);
+  for (const id of ids) {
+    const note = moved.notes.get(id);
+    assert.deepEqual({ ...note, schedules: base.notes.get(id).schedules }, base.notes.get(id));
+    assert.ok(note.schedules.every((s) => s.folderId === 6 && !s.originalFolderId));
+    assert.deepEqual(cardLockouts(moved, note).map((l) => l.id), [5]);
+    assert.deepEqual(prepare(moved).items.get(id).needs, ["At work"]);
+    assert.equal(resolveParameter(moved, moved.folders.get(6), "Frog", note).owner.id, 5);
+  }
+  assert.equal(moved.notes.get(2).schedules.length, 2);
+  assert.deepEqual(readBackup(JSON.stringify(moved.data)).data, moved.data);
+  assert.equal(moveCards(moved, ids, 6), moved);
+  assert.equal(moveCards(base, new Set([1, 2]), 2).notes.get(1), base.notes.get(1));
+});
+
+Deno.test("a missing card, folder representative or invalid destination rejects the entire move", () => {
+  const base = library();
+  const original = structuredClone(base.data);
+  for (const id of [9999, base.folders.get(2).metadata.id]) {
+    assert.throws(() => moveCards(base, new Set([1, id]), 5), /selected card/);
+  }
+  for (const folder of [8, 9999]) {
+    assert.throws(() => moveCards(base, new Set([1, 2]), folder), /folder/);
+  }
+  assert.deepEqual(base.data, original);
+});
 
 Deno.test("moving a branch changes only its parent link, keeps ID references and reapplies ancestor settings", () => {
   const before = library();

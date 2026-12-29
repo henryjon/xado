@@ -138,6 +138,11 @@
             <input type="search" id="search" placeholder="Search titles" aria-label="Search titles" autocomplete="off" spellcheck="false">
           </label>
         </div>
+        <div id="selection-tools" hidden>
+          <strong id="selected-count" role="status"></strong>
+          <button id="move-cards" class="action primary" aria-haspopup="dialog" disabled>Move to folder</button>
+          <button id="cancel-selection" class="action">Cancel</button>
+        </div>
         <div id="library-tools" class="tools"></div>
         <div id="history-filters" hidden>
           <select id="history-field" aria-label="Comparison field"></select>
@@ -151,6 +156,7 @@
         <div class="paper">
           <div class="columns">
             <span id="column-title">Title</span>
+            <button id="select-visible" hidden>Select visible</button>
             <span id="column-folder" hidden>Folder</span>
             <button id="sort" title="Change date order">Created ↓</button>
           </div>

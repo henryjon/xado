@@ -10,6 +10,7 @@ import {
   cardViews,
   edit,
   editCardField,
+  moveCardsDialog,
   newFolder,
   touchButtons,
 } from "../dist/edit-ui.js";
@@ -4191,6 +4192,45 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("a mixed selection requires a destination and saves one change for all fields", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.info.fields.Frog = {};
+    for (const f of data.folders) f.parameters.one.Frog = false;
+    for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
+    data.notes[0].schedules[0].folderId = 1;
+    const base = indexLibrary(data);
+    const writes = [];
+    const picked = new Set([1, 2]);
+    moveCardsDialog(base, {
+      save(from, apply, fields) {
+        assert.equal(from, base);
+        writes.push({ next: apply(), fields });
+      },
+    }, picked);
+    picked.clear();
+    const save = () => dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    await save();
+    assert.ok(dialog.open);
+    assert.equal(writes.length, 0);
+    chooseFolder(dialog, 1);
+    assert.equal(selectionIn(dialog), "No folder");
+    await save();
+    assert.equal(writes.length, 1);
+    assert.deepEqual(writes[0].fields, ["Priority", "Frog"]);
+    assert.equal(writes[0].next.tree.root.cards.length, 2);
+    assert.equal(writes[0].next.notes.get(1), base.notes.get(1));
+    assert.ok(!dialog.open);
+  } finally {
+    globalThis.document = previous;
   }
 });
 

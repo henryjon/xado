@@ -286,7 +286,7 @@ export function modal(
   form.append(fields);
   form.onsubmit = async (e) => {
     e.preventDefault();
-    if (fields.disabled) return;
+    if (fields.disabled || submitButton.disabled) return;
     fields.disabled = true;
     status.textContent = "Saving…";
     try {
@@ -306,4 +306,5 @@ export function modal(
   heading.id = "edit-heading";
   dialog.replaceChildren(heading, form);
   dialog.showModal();
+  return submitButton;
 }
