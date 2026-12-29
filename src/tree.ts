@@ -48,6 +48,10 @@ export function itemNotes(note?: Note) {
   return note?.body || note?.fields.Notes || "";
 }
 
+export function urlField(note?: Note) {
+  return Object.keys(note?.fields ?? {}).find((key) => key.toLowerCase() === "url") ?? "Url";
+}
+
 export interface FolderNode {
   id: number;
   name: string;

@@ -1,6 +1,6 @@
 import { home } from "./editor.ts";
 import { itemRecurrence } from "./parameters.ts";
-import { itemNotes } from "./tree.ts";
+import { itemNotes, urlField } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
 import type { Index, Note } from "./storage.ts";
 
@@ -75,22 +75,49 @@ export function cardTable(label: string, style: string, columns: string[]) {
   return { wrap, body };
 }
 
-export function pair(label: string, value: string | HTMLElement) {
+export function editLabel(label: string, edit: () => void) {
+  const control = node("button", label, "edit-label");
+  control.type = "button";
+  control.setAttribute("aria-label", "Edit " + label);
+  control.onclick = edit;
+  return control;
+}
+
+export function pair(label: string, value: string | HTMLElement, edit?: () => void) {
   const line = node("div");
   const dd = node("dd");
   dd.append(value || "—");
-  line.append(node("dt", label), dd);
+  const dt = node("dt");
+  if (edit) {
+    dt.append(editLabel(label, edit));
+    line.className = "editable-field";
+    dd.onclick = (event) => {
+      if ((event.target as HTMLElement).closest("a") || document.getSelection()?.toString()) return;
+      edit();
+    };
+  } else dt.textContent = label;
+  line.append(dt, dd);
   return line;
 }
 
-export function detailFields(note: Note, isFolder: boolean) {
+export type CardField = "Title" | "Folder" | "Tags" | "Maction" | "Notes" | "URL" | "Domain";
+
+export function detailFields(note: Note, isFolder: boolean, edit?: (field: CardField) => void) {
   // Keep the two card text fields together regardless of storage order.
-  const values = isFolder ? note.fields : { Maction: "", Notes: "", ...note.fields };
+  const values = isFolder ? note.fields : {
+    Maction: "",
+    Notes: "",
+    [urlField(note)]: "",
+    Domain: "",
+    ...note.fields,
+  };
   const rows = [];
   for (const [key, value] of Object.entries(values)) {
     if (key === "Title" || (isFolder && Object.hasOwn(note.ratings, key))) continue;
-    if (key.toLowerCase() === "url") rows.push(pair("URL", webLink(value)));
-    else rows.push(pair(key, key === "Notes" ? itemNotes(note) : value));
+    const name = key.toLowerCase() === "url" ? "URL" : key;
+    const content = name === "URL" ? webLink(value) : name === "Notes" ? itemNotes(note) : value;
+    const editable = name === "Maction" || name === "Notes" || name === "URL" || name === "Domain";
+    rows.push(pair(name, content, editable && edit && !isFolder ? () => edit(name) : undefined));
   }
   return rows;
 }

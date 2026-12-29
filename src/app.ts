@@ -23,6 +23,7 @@ import {
 import {
   cardScoreFormat,
   detailFields,
+  editLabel,
   element,
   folderBreadcrumbs,
   folderRoute,
@@ -33,6 +34,7 @@ import {
   raw,
   timestamp,
 } from "./ui.ts";
+import type { CardField } from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, details, message, refit, setFitLog, switchControl } from "./actions.ts";
@@ -41,6 +43,7 @@ import {
   cardActions,
   cardViews,
   edit,
+  editCardField,
   historyButtons,
   newFolder,
   touchButtons,
@@ -233,12 +236,10 @@ function bindDetailSwitch(
   el.disabled = busy || !!conflict;
   el.onchange = async () => {
     const route = location.hash;
-    const y = scrollY;
     const checked = el.checked;
     try {
       await saveEdit(index, () => change(checked), fields);
       if (location.hash === route) {
-        if (route.startsWith("#card/")) scrollTo(0, y);
         document.getElementById(el.id)?.focus({ preventScroll: true });
       }
     } catch (error) {
@@ -305,10 +306,9 @@ function metadataSections(
   folderValues?: ReturnType<typeof parameterValues>,
 ) {
   const isFolder = folderValues !== undefined;
-  const { originalFolderId } = note.schedules[0];
-  const home = !isFolder && originalFolderId && index.tree.byId.has(originalFolderId)
-    ? index.folders.get(originalFolderId)!
-    : folder;
+  const editField = isFolder
+    ? undefined
+    : (field: CardField) => editCardField(index, actions, note, field);
   const overview = section(isFolder ? "Folder details" : "Card details");
   const fields = node("dl");
   const gaps = isFolder ? undefined : cardGapHistory(index, note);
@@ -319,17 +319,18 @@ function metadataSections(
   fields.append(
     pair("Note ID", String(note.id)),
     pair("Created", timestamp.format(note.id)),
-    pair("Folder", folderLabel(index, folder)),
+    pair("Folder", folderLabel(index, folder), editField && (() => editField("Folder"))),
     pair("Last touch", last === undefined ? "" : timestamp.format(last)),
   );
   const refreshGaps = gaps && gapFields(fields, gaps);
-  if (originalFolderId) {
-    fields.append(pair("Home folder", folderLabel(index, index.folders.get(originalFolderId)!)));
+  const scheduled = note.schedules[0].folderId;
+  if (!isFolder && scheduled !== folder.id) {
+    fields.append(pair("Filtered folder", folderLabel(index, index.folders.get(scheduled)!)));
   }
   const tags = node("div");
   for (const tag of note.tags) tags.append(node("span", tag, "tag"));
-  fields.append(pair("Tags", note.tags.length ? tags : ""));
-  fields.append(...detailFields(note, isFolder));
+  fields.append(pair("Tags", note.tags.length ? tags : "", editField && (() => editField("Tags"))));
+  fields.append(...detailFields(note, isFolder, editField));
   const score = node("span");
   if (!isFolder) {
     score.id = "card-score";
@@ -343,7 +344,7 @@ function metadataSections(
       "Live",
       (checked) => setLive(index, note.id, checked),
     );
-    switches.append(recurringControl(index, home, note), live.control);
+    switches.append(recurringControl(index, folder, note), live.control);
     overview.append(switches);
   }
   overview.append(fields);
@@ -356,7 +357,7 @@ function metadataSections(
     for (const update of refreshRatings) update(now);
   };
   const blocks = [overview];
-  const visible = folderValues ?? parameterValues(index, home, note);
+  const visible = folderValues ?? parameterValues(index, folder, note);
   if (!visible.length) return { blocks, refresh };
   const ratings = section("Continuous parameters");
   if (visible.some((v) => v.sigma !== null)) {
@@ -430,9 +431,13 @@ function metadataSections(
 let refreshVisiblePage: (() => void) | undefined;
 
 function renderCard(note: Note, index: Index) {
-  const folder = index.folders.get(note.schedules[0].folderId)!;
-  element("title").textContent = note.title || "Untitled";
-  markTitle(element("title"), index, note);
+  const folder = home(index, note);
+  const title = editLabel(
+    note.title || "Untitled",
+    () => editCardField(index, actions, note, "Title"),
+  );
+  title.setAttribute("aria-label", "Edit title · " + (note.title || "Untitled"));
+  element("title").replaceChildren(markTitle(title, index, note));
   const details = metadataSections(index, folder, note);
   element("metadata").replaceChildren(...details.blocks);
   const views = cardViews(index, actions, note);
@@ -488,7 +493,10 @@ async function saveEdit(
     if (location.hash.startsWith("#card/") && !next.notes.has(Number(location.hash.slice(6)))) {
       history.replaceState(history.state, "", trail().at(-1) || "#browse");
     }
+    // A field save redraws the open card, including its breadcrumbs after a move.
+    const cardY = location.hash.startsWith("#card/") ? scrollY : undefined;
     display(saved);
+    if (cardY !== undefined) scrollTo(0, cardY);
     if (link) uploadTimer = setTimeout(() => void synchronize(), 1200);
     return next;
   } finally {

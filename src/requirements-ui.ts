@@ -10,7 +10,8 @@ import {
 } from "./competitions.ts";
 import { baselineEntropy } from "./contract.ts";
 import { home } from "./editor.ts";
-import { explain, matches, qualifiedRule, relativeRule } from "./rules.ts";
+import { explain, matches, qualifiedRule, relativeFolder, relativeRule } from "./rules.ts";
+import { folderPicker } from "./folder-picker.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
 import type { Preset, Rule, Settings } from "./rules.ts";
 import {
@@ -46,6 +47,13 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
   const tags = input(rule?.tags.join(" "));
   const folders = area(rule ? relativeRule(index, rule).folders.join("\n") : "", 3);
   folders.placeholder = "inbox\nwork::projects";
+  const picker = folderPicker(index, { label: "Add folder to rule", rootLabel: "All folders" });
+  picker.onchange = () => {
+    const folder = index.folders.get(Number(picker.value))!;
+    const path = relativeFolder(index, folder.name);
+    const paths = folders.value.split("\n").map((s) => s.trim()).filter(Boolean);
+    if (!paths.includes(path)) folders.value = [...paths, path].join("\n");
+  };
   const outside = toggle("Match outside these folders", !!rule?.outside);
   const detector = select([["manual", "Manual"], ["hours", "Weekends and outside 08–18"], [
     "location",
@@ -60,6 +68,7 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
     label("Description", description),
     label("Any tag · separated by spaces", tags),
     label("Or any folder · one path per line", folders),
+    picker.field,
     outside.control,
     label("How to determine status", detector),
     details("Also satisfies", ...other.map((t) => t.control)),

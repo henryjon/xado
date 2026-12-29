@@ -17,7 +17,7 @@ import { claimButton, edit, lockoutButton, touchWithNoteButton } from "./edit-ui
 import { lock, setLive, touch } from "./editor.ts";
 import { earnedScore, needsClaim } from "./history.ts";
 import { samplingTables } from "./tables.ts";
-import { folderLabel, itemNotes } from "./tree.ts";
+import { folderLabel, itemNotes, urlField } from "./tree.ts";
 import { cardTable, markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
 
 function session(): Session {
@@ -402,7 +402,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
           if (choosing) return;
           choosing = true;
           try {
-            const url = note.fields.Url?.trim() || "";
+            const url = note.fields[urlField(note)]?.trim() || "";
             const copying = url && navigator.clipboard
               ? navigator.clipboard.writeText(url).then(() => true, () => false)
               : false;

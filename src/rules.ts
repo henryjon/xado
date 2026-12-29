@@ -94,7 +94,7 @@ function qualifyFolder(index: Index, path: string) {
 
 // Only shorten a path if saving the result would still target the same folder.
 // "/" and the root name both have special meanings in requirement rules.
-function relativeFolder(index: Index, path: string) {
+export function relativeFolder(index: Index, path: string) {
   const relative = folderPath(index, path) || "/";
   return qualifyFolder(index, relative) === path ? relative : path;
 }

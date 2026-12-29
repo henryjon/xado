@@ -9,6 +9,7 @@ const files = [
   "app.ts",
   "actions.ts",
   "edit-ui.ts",
+  "folder-picker.ts",
   "claim-ui.ts",
   "tables.ts",
   "charts.ts",

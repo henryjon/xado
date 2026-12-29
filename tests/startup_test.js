@@ -10,11 +10,19 @@ class Element {
   constructor(hidden = false) {
     this.hidden = hidden;
     this.dataset = {};
+    this.children = [];
   }
   querySelector() {
     return new Element();
   }
   focus() {}
+  showModal() {
+    this.open = true;
+  }
+  close() {
+    this.open = false;
+    this.onclose?.();
+  }
   setAttribute(name, value) {
     this[name] = value;
   }
@@ -22,13 +30,16 @@ class Element {
     this.children = children;
   }
   append(...children) {
-    this.children = [...this.children ?? [], ...children];
+    this.children = [...this.children, ...children];
+  }
+  prepend(...children) {
+    this.children = [...children, ...this.children];
   }
   before(element) {
     this.previous = element;
   }
   get all() {
-    return [this, ...(this.children ?? []).flatMap((child) => child.all ?? [])];
+    return [this, ...this.children.flatMap((child) => child.all ?? [])];
   }
 }
 
@@ -153,6 +164,47 @@ Deno.test("the built HTML entry loads real app modules and opens saved cards off
   get("tree").onclick();
   assert.equal(get("column-folder").hidden, true);
   assert.ok(!get("rows").all.some((el) => el.className === "row-folder"));
+
+  history.pushState({ trail: ["#tree"] }, "", "#card/1");
+  dispatchEvent(new Event("popstate"));
+  const dialog = get("edit-dialog");
+  const field = (name) => get("metadata").all.find((el) => el["aria-label"] === "Edit " + name);
+  const save = () => dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+  assert.equal(get("detail").hidden, false);
+  assert.deepEqual(
+    get("metadata").all.filter((el) => el.className === "edit-label").map((el) => el.textContent),
+    ["Folder", "Tags", "Maction", "Notes", "URL", "Domain"],
+  );
+  get("title").children[0].onclick();
+  assert.equal(dialog.all.find((el) => el.autofocus).value, "Private card");
+  await dialog.all.find((el) => el.textContent === "Cancel").onclick();
+  field("Notes").onclick();
+  assert.ok(dialog.open);
+  dialog.all.find((el) => el.autofocus).value = "Changed offline";
+  await save();
+  assert.equal(dialog.open, false);
+  assert.equal(location.hash, "#card/1");
+  field("Folder").onclick();
+  const picker = dialog.all.find((el) => el.className === "folder-picker");
+  assert.ok(picker.open);
+  picker.ontoggle();
+  assert.equal(
+    picker.all.find((el) => el.className === "folder-selection").textContent,
+    "Child::Nested",
+  );
+  picker.all.find((el) => el.className === "folder-choice" && el.value === "1").onclick();
+  await save();
+  assert.equal(dialog.open, false);
+  assert.deepEqual(get("path").children.map((el) => el.textContent), ["Home", "Tree"]);
+  const reopened = await openLibrary();
+  const saved = (await loadLocal(reopened)).library.notes.get(1);
+  reopened.close();
+  assert.equal(saved.fields.Notes, "Changed offline");
+  assert.equal(saved.body, "Changed offline");
+  assert.equal(saved.title, "Private card");
+  assert.equal(saved.live, true);
+  assert.equal(saved.schedules[0].folderId, 1);
+  assert.equal(saved.schedules[0].originalFolderId, 0);
 });
 
 Deno.test("a missing export leaves offline repair and private diagnostics working", async () => {

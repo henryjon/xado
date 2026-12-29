@@ -15,9 +15,11 @@ On Home, tap **Live cards** beside the orange dot to see titles and folder paths
 - **Statistics** plots daily Score totals and a running total that starts at local midnight by default. Expand **Touches** below the charts for the full touch history.
 - **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
 
-Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. The path above its title shows **Home → Tree** followed by the card’s folders, wherever you opened the card. Tap any folder in the path to see its full contents. Use your device’s Back gesture or browser Back to return to the previous screen. Tap the **URL** to open a web link separately and keep your place in xado. The creation date comes from the Note ID.
+Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. The path above its title shows **Home → Tree** followed by the card’s folders, wherever you opened the card. Tap any folder in the path to see its full contents. Use your device’s Back gesture or browser Back to return to the previous screen. The creation date comes from the Note ID.
 
-**Maction** is an optional text field directly above **Notes**. Use **Edit card** to change it or **Add → More details** to fill it in when creating a card.
+Tap the card title or a field marked with a pencil to edit it directly. Tap **Notes**, **Maction**, **Tags** or **Domain** to change just that field, then tap **Save**. Tap the **URL** label to edit the address. Tapping the link itself opens it separately. Use **Edit card** to change several fields together.
+
+Tap **Folder** to move the card. The tree opens with its current folder selected. Tap the arrow beside a folder to expand or collapse it. Tap a name to select it, check the full path, then tap **Move card**. Choose **No folder** to move the card to the top level. **Cancel** leaves the card in place.
 
 Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time. A lockout leaves the touch history unchanged.
 
@@ -90,7 +92,7 @@ Both **Touches** and **Comparisons** start with the newest event. Tap **Date** t
 
 Tap the gear on the home screen. Use **Settings** above each screen to return to the menu.
 
-- **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Enter one folder path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
+- **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Use **Add folder to rule** to select a folder from the tree, or type one path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
 - **Parameters** lets you save each setting separately.
   - **Rate** opens a folder with five settings.
@@ -160,7 +162,9 @@ For each candidate question, Rate estimates the **expected reduction in each cur
 
 Under **Continuous parameters**, each fitted value shows a smaller **± 1 SD** when the fit includes uncertainty data. For example, `3.2000 ± 0.20` means the estimated standard deviation is 0.20. Both numbers use the current touch age for recurring Priority, including the folder’s own touch age for an inherited rating.
 
-Use **New card** in **Tree** or **Browse**. Choose **No folder** to put a card at the top level of Tree. Use **New folder** at the top level or inside an existing folder. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, notes, URL, domain, tags, Recurring, Live or destination folder. **Touch now** logs a touch directly.
+Use **New card** in **Tree** or **Browse**. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, Maction, notes, URL, domain, tags, Recurring, Live or destination folder. **Touch now** logs a touch directly.
+
+The folder picker uses the same hierarchy as **Tree**. In **New folder** or **Edit folder**, choose **Parent folder** to set its location. When moving a folder, its own branch is hidden from the choices. In **Lockout**, choose the card itself or one of its parent folders.
 
 An amber dot beside a title marks a **Live** card. A card can show both the dot and the green **∞** for **Recurring**. The **Live** switch syncs with the library. In a requirement, enter `live` under **Any tag** to match cards with the switch on.
 

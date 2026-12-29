@@ -5,7 +5,14 @@ import { setFitLog, tournamentRankings, withTotalVariance } from "../dist/action
 import { renderActivity } from "../dist/activity.js";
 import { itemScore } from "../dist/contract.js";
 import { contractView, renderLiveCards, tournamentTablesPage } from "../dist/contract-ui.js";
-import { cardActions, cardViews, edit, newFolder, touchButtons } from "../dist/edit-ui.js";
+import {
+  cardActions,
+  cardViews,
+  edit,
+  editCardField,
+  newFolder,
+  touchButtons,
+} from "../dist/edit-ui.js";
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsView } from "../dist/statistics.js";
 import { varianceChart } from "../dist/rate-chart.js";
@@ -82,6 +89,16 @@ class Element {
   append(...children) {
     this.children.push(...children);
   }
+  prepend(...children) {
+    this.children.unshift(...children);
+  }
+  focus() {
+    this.focused = true;
+  }
+  querySelector(selector) {
+    assert.equal(selector, '[aria-pressed="true"]');
+    return this.all.find((el) => el["aria-pressed"] === "true") ?? null;
+  }
   setAttribute(name, value) {
     this[name] = value;
   }
@@ -91,6 +108,32 @@ class Element {
   get all() {
     return [this, ...this.children.flatMap((c) => c.all ?? [])];
   }
+}
+
+function selectionIn(dialog) {
+  return dialog.all.find((el) => el.className === "folder-selection").textContent;
+}
+
+function openFolders(dialog) {
+  const picker = dialog.all.find((el) => el.className === "folder-picker");
+  picker.open = true;
+  picker.ontoggle();
+  return picker;
+}
+
+function folderChoices(picker) {
+  return picker.all.filter((el) => el.className === "folder-choice").map((
+    el,
+  ) => [el.value, el.textContent]);
+}
+
+function chooseFolder(dialog, id, ...ancestors) {
+  const picker = openFolders(dialog);
+  for (const name of ancestors) {
+    picker.all.find((el) => el["aria-label"] === "Expand " + name).onclick();
+  }
+  picker.all.find((el) => el.className === "folder-choice" && el.value === String(id)).onclick();
+  assert.equal(picker.open, false);
 }
 
 Deno.test("card shows ± 1 SD at the source's touch age and updates both values together", () => {
@@ -2989,7 +3032,7 @@ Deno.test("Home locks a Live card until a 24-hour time and brings it back at exp
     render();
     const open = () => list.all.find((el) => el["aria-label"] === "Lockout · Second").onclick();
     await open();
-    assert.equal(dialog.all.find((el) => el.tag === "select").value, "note");
+    assert.equal(selectionIn(dialog), "Lock this card");
     await dialog.all.find((el) => el.textContent === "Cancel").onclick();
     assert.equal(index.data.info.lockouts, undefined);
     await open();
@@ -3229,8 +3272,7 @@ Deno.test("a folder lockout accepts a future local time or a duration from save"
       dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     const page = cardActions(index, actions, index.notes.get(1));
     await page.all.find((el) => el.textContent === "Lockout").onclick();
-    const scope = dialog.all.find((el) => el.tag === "select");
-    scope.value = "2";
+    chooseFolder(dialog, 2);
     assert.ok(dialog.all.some((el) => el.value === "duration" && el.checked));
     assert.ok(!dialog.all.some((el) => el.type === "date"));
     const duration = dialog.all.find((el) => el.tag === "input" && el.type !== "radio");
@@ -3375,15 +3417,15 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     edit(index, actions);
     assert.ok(find("input").autofocus && find("input").required);
     assert.equal(live().checked, false);
-    assert.equal(find("summary").textContent, "More details");
-    assert.equal(find("select").value, "inbox");
+    assert.ok(dialog.all.some((el) => el.tag === "summary" && el.textContent === "More details"));
+    assert.equal(selectionIn(dialog), "inbox");
     await dialog.all.find((el) => el.textContent === "Cancel").onclick();
     assert.equal(changes.length, 0);
     assert.equal(index.folders.size, 3);
 
     edit(index, actions);
     find("input").value = "Another destination";
-    find("select").value = "2";
+    chooseFolder(dialog, 2);
     await submit();
     assert.equal(changes[0].next.folders.size, 3);
     assert.equal(changes[0].next.data.notes.at(-1).schedules[0].folderId, 2);
@@ -3403,7 +3445,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     assert.equal(inbox.cards[0].live, true);
 
     edit(index, actions);
-    assert.equal(find("select").value, String(inbox.id));
+    assert.equal(selectionIn(dialog), "inbox");
     find("input").value = "Second capture";
     dialog.all.find((el) => el.textContent === "Maction").children[0].value = "First step";
     dialog.all.find((el) => el.textContent === "Notes").children[0].value = "Details";
@@ -3414,13 +3456,144 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     assert.equal(index.data.notes.at(-1).fields.Maction, "First step");
     assert.equal(index.data.notes.at(-1).body, "Details");
     edit(index, actions, index.folders.get(2));
-    assert.equal(find("select").value, "2");
+    assert.equal(selectionIn(dialog), "Child");
     edit(index, actions, index.folders.get(inbox.id), inbox.cards[0]);
     assert.equal(live().checked, true);
     live().checked = false;
     await submit();
     assert.equal(changes[3].next.notes.get(inbox.cards[0].id).live, false);
     assert.deepEqual(changes[3].fields, []);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("direct card edits keep unrelated values, validate input and refit only after a move", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = {
+    createElement: (tag) => new Element(tag),
+    getElementById: () => dialog,
+    getSelection: () => null,
+  };
+  try {
+    const data = fixture();
+    data.folders.push(
+      fixtureFolder(3, 2, "xado::Child::Inside"),
+      fixtureFolder(4, 1, "xado::Other"),
+      fixtureFolder(5, 4, "xado::Other::Inside"),
+    );
+    const original = data.notes[0];
+    original.schedules[0].folderId = 3;
+    original.fields.URL = "https://example.com/";
+    original.fields.Domain = "  example.com  ";
+    original.fields.Maction = "First step";
+    original.fields.Custom = "Preserve";
+    original.live = true;
+    original.recurring = true;
+    let index = indexLibrary(data);
+    const note = () => index.notes.get(1);
+    const saves = [];
+    const actions = {
+      save: (from, apply, fields = []) => {
+        assert.equal(from, index);
+        index = apply();
+        saves.push(fields);
+      },
+    };
+    const open = (name) => editCardField(index, actions, note(), name);
+    const save = () => dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    const input = () => dialog.all.find((el) => el.autofocus);
+    const change = async (name, text) => {
+      open(name);
+      input().value = text;
+      await save();
+      assert.equal(dialog.open, false);
+    };
+    const rows = detailFields(note(), false, open);
+    const row = (name) => rows.find((line) => line.children[0].children[0]?.textContent === name);
+    assert.equal(row("Custom"), undefined);
+    row("URL").children[1].onclick({ target: { closest: () => true } });
+    assert.ok(!dialog.open);
+    row("URL").children[0].children[0].onclick();
+    assert.equal(input().value, "https://example.com/");
+    await save();
+    row("Notes").children[1].onclick({ target: { closest: () => null } });
+    assert.equal(input().value, "<br>");
+    input().value = "Unsaved";
+    await dialog.all.find((el) => el.textContent === "Cancel").onclick();
+    for (
+      const [name, value, reason] of [["Title", "   ", /title/], ["Tags", "live", /Live switch/]]
+    ) {
+      open(name);
+      input().value = value;
+      await save();
+      assert.ok(dialog.open);
+      assert.match(dialog.all.find((el) => el.role === "status").textContent, reason);
+      await dialog.all.find((el) => el.textContent === "Cancel").onclick();
+    }
+    assert.equal(saves.length, 0);
+    await change("Title", "  New title ");
+    assert.equal(note().title, "New title");
+    assert.deepEqual(note().fields, { ...original.fields, Title: "New title" });
+    await change("Notes", "Line one\nLine two");
+    assert.equal(note().body, "Line one\nLine two");
+    await change("Notes", "");
+    assert.equal(note().body, "");
+    await change("Maction", "Next");
+    await change("Tags", " one two one ");
+    await change("URL", " https://example.org/ ");
+    await change("Domain", " example.org ");
+    assert.deepEqual(note().fields, {
+      Title: "New title",
+      Notes: "",
+      Maction: "Next",
+      URL: "https://example.org/",
+      Domain: "example.org",
+      Custom: "Preserve",
+    });
+    assert.ok(saves.every((fields) => !fields.length));
+    open("Folder");
+    assert.equal(selectionIn(dialog), "Child::Inside");
+    chooseFolder(dialog, 5, "Other");
+    assert.equal(selectionIn(dialog), "Other::Inside");
+    assert.equal(note().schedules[0].folderId, 3);
+    await save();
+    assert.deepEqual(saves.at(-1), ["Priority"]);
+    assert.equal(note().schedules[0].folderId, 5);
+    assert.ok(note().live && note().recurring);
+    assert.deepEqual(note().tags, ["one", "two"]);
+    assert.deepEqual(note().touches, original.touches);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("adding a folder from the tree keeps typed requirement paths and skips duplicates", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = requirementFixture().data;
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+    let index = indexLibrary(data);
+    const root = new Element("section");
+    settingsPage(root, index, { save: (_, apply) => index = apply() }, "#requirements");
+    await root.all.find((el) => el.textContent === "New requirement").onclick();
+    dialog.all.find((el) => el.textContent === "Name").children[0].value = "Location";
+    const paths = dialog.all.find((el) => el.tag === "textarea");
+    paths.value = "Child";
+    chooseFolder(dialog, 3, "Child");
+    chooseFolder(dialog, 2);
+    assert.equal(paths.value, "Child\nChild::Inside");
+    await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    assert.deepEqual(index.data.info.settings.rules.at(-1).folders, [
+      "xado::Child",
+      "xado::Child::Inside",
+    ]);
   } finally {
     globalThis.document = previous;
   }
@@ -3441,7 +3614,7 @@ Deno.test("Maction sits above Notes on existing cards and can be edited and clea
       dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     const field = (name) => dialog.all.find((el) => el.textContent === name).children[0];
     const value = "Open the file\nCheck the totals";
-    assert.deepEqual(labels(detailFields(note(), false)), ["Maction", "Notes"]);
+    assert.deepEqual(labels(detailFields(note(), false)), ["Maction", "Notes", "URL", "Domain"]);
     assert.deepEqual(labels(detailFields(note(), true)), ["Notes"]);
     open();
     assert.deepEqual(
@@ -3823,10 +3996,12 @@ Deno.test("card details separate a past touch from locking the card or its folde
     const touches = index.data.touches;
     for (const [kind, id] of [["note", 1], ["folder", 2]]) {
       await open("Lockout");
-      const scope = field("select");
-      assert.equal(scope.value, "note");
-      assert.deepEqual(scope.children.map((o) => o.value), ["note", "2"]);
-      if (kind === "folder") scope.value = "2";
+      assert.equal(selectionIn(dialog), "Lock this card");
+      assert.deepEqual(folderChoices(openFolders(dialog)), [["note", "Lock this card"], [
+        "2",
+        "Child",
+      ]]);
+      if (kind === "folder") chooseFolder(dialog, 2);
       field("input").value = "2h";
       await submit();
       const entry = index.data.info.lockouts.at(-1);
@@ -3892,7 +4067,7 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
     assert.deepEqual(titles(), [a, b]);
     const beforeLock = index.data.touches;
     await click(boxes()[1], "Lockout");
-    assert.equal(dialog.all.find((el) => el.tag === "select").value, "note");
+    assert.equal(selectionIn(dialog), "Lock this card");
     const year = new Date().getFullYear() + 1;
     selectTimingMode(dialog, "until");
     localTimeFields(dialog).value = year + "-01-10T09:30";
@@ -3920,23 +4095,33 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
   try {
     const data = fixture();
     data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+    data.folders.push(fixtureFolder(4, 1, "xado::Other"));
     data.notes[1].schedules[0].folderId = 3;
     const index = indexLibrary(data);
     const folder = index.folders.get(3);
-    const options = () =>
-      dialog.all.filter((el) => el.tag === "option").map((el) => [
-        el.value,
-        el.textContent,
-      ]);
     edit(index, {}, folder, index.notes.get(2));
-    assert.deepEqual(options(), [["1", "No folder"], ["2", "Child"], ["3", "Child::Inside"]]);
+    assert.equal(selectionIn(dialog), "Child::Inside");
+    const picker = openFolders(dialog);
+    assert.deepEqual(folderChoices(picker), [["1", "No folder"], ["2", "Child"], ["3", "Inside"], [
+      "4",
+      "Other",
+    ]]);
+    assert.equal(picker.querySelector('[aria-pressed="true"]').value, "3");
+    const collapse = picker.all.find((el) => el["aria-label"] === "Collapse Child");
+    collapse.onclick();
+    assert.equal(collapse["aria-expanded"], "false");
+    assert.equal(selectionIn(dialog), "Child::Inside");
+    assert.ok(picker.open);
     const actions = cardActions(index, {}, index.notes.get(2));
     await actions.children.find((b) => b.textContent === "Lockout").onclick();
-    assert.deepEqual(options(), [
-      ["note", "Lock this card"],
-      ["3", "Lock Child::Inside"],
-      ["2", "Lock Child"],
-    ]);
+    const scope = openFolders(dialog);
+    assert.deepEqual(folderChoices(scope), [["note", "Lock this card"], ["2", "Child"]]);
+    scope.all.find((el) => el["aria-label"] === "Expand Child").onclick();
+    assert.deepEqual(folderChoices(scope), [["note", "Lock this card"], ["2", "Child"], [
+      "3",
+      "Inside",
+    ]]);
+    assert.equal(selectionIn(dialog), "Lock this card");
   } finally {
     globalThis.document = previous;
   }
@@ -3968,11 +4153,7 @@ Deno.test("flat folders expose both rules and card and folder editors follow the
     const submit = () =>
       dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     const recurring = () => dialog.all.find((el) => el.id === "edit-recurring");
-    const move = (id) => {
-      const destination = dialog.all.find((el) => el.tag === "select");
-      destination.value = String(id);
-      destination.onchange();
-    };
+    const move = (id) => id === 3 ? chooseFolder(dialog, id, "Child") : chooseFolder(dialog, id);
     const inherited = () => {
       assert.ok(recurring().checked && recurring().disabled);
       const hint = dialog.all.find((el) => el.id === recurring()["aria-describedby"]);
@@ -4091,10 +4272,13 @@ Deno.test("New folder and Edit folder offer Title regardless of the previous lab
       assert.equal(index.folders.get(3).metadata.title, "Inside");
     }
     newFolder(index, actions, index.folders.get(2));
+    assert.equal(selectionIn(dialog), "Child");
+    chooseFolder(dialog, 3, "Child");
     field("Folder name").value = "Books";
     field("Title").value = "Read a book";
     await submit();
     open(index.data.folders.at(-1).id);
+    assert.equal(selectionIn(dialog), "Child::Inside");
     assert.equal(field("Folder name").value, "Books");
     assert.equal(field("Title").value, "Read a book");
   } finally {
@@ -4132,14 +4316,14 @@ Deno.test("the folder editor renames the Tree entry and the card picker, indepen
     assert.equal(index.folders.get(2).metadata.fields.Notes, "");
     assert.deepEqual(index.folders.get(2).metadata.tags, ["one", "two"]);
     edit(index, actions, index.folders.get(2), index.notes.get(1));
-    assert.equal(field("Folder").children.find((el) => el.value === "2").textContent, "Projects");
+    assert.equal(selectionIn(dialog), "Projects");
     field("Title").value = "Revised card";
     field("Maction").value = "Next step";
     field("Notes").value = "Revised notes";
     field("URL").value = "https://example.org/revised";
     field("Domain").value = "example.org";
     field("Tags · separate with spaces").value = "one one two";
-    field("Folder").value = "1";
+    chooseFolder(dialog, 1);
     for (const toggle of dialog.all.filter((el) => el.role === "switch")) toggle.checked = true;
     await submit();
     const note = index.notes.get(1);
@@ -4191,24 +4375,24 @@ Deno.test("Edit folder offers valid parents, remembers the parent and refits onl
       dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     const open = () => {
       edit(index, actions, index.folders.get(2), undefined, true);
-      return field("Parent folder");
+      return openFolders(dialog);
     };
     const parent = open();
-    assert.equal(parent.value, "1");
-    assert.deepEqual(parent.children.map((o) => [o.value, o.textContent]), [
-      ["1", "Top level"],
-      ["5", "Office"],
-      ["6", "Office::Team"],
-    ]);
-    parent.value = "6";
+    assert.equal(selectionIn(dialog), "Top level");
+    assert.deepEqual(folderChoices(parent), [["1", "Top level"], ["5", "Office"]]);
+    parent.all.find((el) => el["aria-label"] === "Expand Office").onclick();
+    assert.deepEqual(folderChoices(parent), [["1", "Top level"], ["5", "Office"], ["6", "Team"]]);
+    chooseFolder(dialog, 6, "Office");
     field("Folder name").value = "Projects";
     await submit();
     assert.equal(index.folders.get(4).name, "xado::Office::Team::Projects::Inside::Deep");
-    assert.equal(open().value, "6");
+    open();
+    assert.equal(selectionIn(dialog), "Office::Team");
     field("Notes").value = "Keep the new parent";
     await submit();
     assert.equal(index.folders.get(2).parentId, 6);
-    open().value = "1";
+    open();
+    chooseFolder(dialog, 1);
     await submit();
     assert.equal(index.folders.get(4).name, "xado::Projects::Inside::Deep");
     assert.equal(index.folders.get(2).metadata.body, "Keep the new parent");

@@ -14,7 +14,9 @@ import {
   touchAndClaim,
   touchTarget,
 } from "./editor.ts";
-import type { TouchTarget } from "./editor.ts";
+import type { CardEdit, TouchTarget } from "./editor.ts";
+import { folderPicker } from "./folder-picker.ts";
+import type { FolderPicker } from "./folder-picker.ts";
 import {
   area,
   bar,
@@ -41,8 +43,10 @@ import {
   folderTitleMode,
   itemNotes,
   itemTitle,
+  urlField,
 } from "./tree.ts";
 import { element, node, scoreLabel, timestamp } from "./ui.ts";
+import type { CardField } from "./ui.ts";
 
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
   const remove = button("Delete card", async () => {
@@ -111,27 +115,26 @@ function deleteFolderButton(index: Index, actions: Actions, folder: Folder) {
   return remove;
 }
 
-function folderOptions(index: Index, rootLabel: string, exclude?: Set<number>) {
-  const { root, byId } = index.tree;
-  const options: [number, string][] = [[root.id, rootLabel]];
-  const folders = index.data.folders.filter((d) =>
-    d.id !== root.id && byId.has(d.id) && !exclude?.has(d.id)
-  ).sort((a, b) => a.name.localeCompare(b.name));
-  for (const folder of folders) options.push([folder.id, folderLabel(index, folder)]);
-  return options;
-}
-
 function parentPicker(index: Index, folder: Folder) {
   const branch = folderBranch(index, folder.id);
-  return select(folderOptions(index, "Top level", branch.ids), branch.parent.id);
+  return folderPicker(index, {
+    label: "Parent folder",
+    rootLabel: "Top level",
+    selected: branch.parent.id,
+    allowed: (candidate) => !branch.ids.has(candidate.id),
+  });
 }
 
-function folderPicker(index: Index, selected?: Folder) {
-  const options = folderOptions(index, "No folder");
-  if (selected) return select(options, selected.id);
-  const inbox = index.tree.root.children.find((child) => child.name.toLowerCase() === "inbox");
-  if (inbox) return select(options, inbox.id);
-  return select([["inbox", "inbox"], ...options], "inbox");
+function cardDestination(index: Index, selected?: Folder, open = false) {
+  const id = selected?.id ??
+    index.tree.root.children.find((child) => child.name.toLowerCase() === "inbox")?.id;
+  return folderPicker(index, {
+    label: "Folder",
+    rootLabel: "No folder",
+    selected: id ?? "inbox",
+    extra: id === undefined ? ["inbox", "inbox"] : undefined,
+    open,
+  });
 }
 
 function folderFields(index: Index, folder?: Folder) {
@@ -143,6 +146,7 @@ function folderFields(index: Index, folder?: Folder) {
     initial,
     folder && mode === "path" ? folderLabel(index, folder) : "Defaults to folder name",
   );
+  title.required = false;
   return {
     controls: [label("Folder name", name), label("Title", title)],
     name,
@@ -154,7 +158,7 @@ function folderFields(index: Index, folder?: Folder) {
 // Keep the draft choice separate from the checked state shown while inherited.
 function recurringField(
   index: Index,
-  destination: HTMLSelectElement,
+  destination: FolderPicker,
   note?: Note,
   folder?: Folder,
 ) {
@@ -178,6 +182,66 @@ function recurringField(
   return { field, value };
 }
 
+function tagList(text: string) {
+  return text.trim().split(/\s+/).filter(Boolean);
+}
+
+const textKeys = {
+  Title: "title",
+  Maction: "maction",
+  Notes: "notes",
+  URL: "url",
+  Domain: "domain",
+} as const satisfies Record<Exclude<CardField, "Tags" | "Folder">, keyof CardEdit>;
+
+function textControl(field: Exclude<CardField, "Folder">, note?: Note) {
+  switch (field) {
+    case "Title": {
+      const title = input(note?.title);
+      title.required = true;
+      return title;
+    }
+    case "Maction":
+      return area(note?.fields.Maction ?? "", 2);
+    case "Notes":
+      return area(itemNotes(note));
+    case "URL":
+      return input(note?.fields[urlField(note)]);
+    case "Domain":
+      return input(note?.fields.Domain);
+    case "Tags":
+      return input(note?.tags.join(" "));
+  }
+}
+
+export function editCardField(index: Index, actions: Actions, note: Note, field: CardField) {
+  if (field === "Folder") {
+    const folder = home(index, note);
+    const destination = cardDestination(index, folder, true);
+    modal("Move card", [destination.field], () => {
+      const id = Number(destination.value);
+      if (id === folder.id) return;
+      return actions.save(
+        index,
+        () => editCard(index, note.id, { folder: id }),
+        Object.keys(index.data.info.fields),
+      );
+    }, "Move card");
+    return;
+  }
+  const control = textControl(field, note);
+  control.autofocus = true;
+  const before = control.value;
+  const caption = field === "Tags" ? "Tags · separate with spaces" : field;
+  modal("Edit " + field, [label(caption, control)], () => {
+    if (control.value === before) return;
+    const change: Partial<CardEdit> = field === "Tags"
+      ? { tags: tagList(control.value) }
+      : { [textKeys[field]]: control.value };
+    return actions.save(index, () => editCard(index, note.id, change));
+  });
+}
+
 export function edit(
   index: Index,
   actions: Actions,
@@ -190,19 +254,18 @@ export function edit(
   if (isFolder && folder.id === index.tree.root.id) return;
   const note = isFolder ? folder.metadata : existing;
   const folderInputs = isFolder ? folderFields(index, folder) : undefined;
-  const title = folderInputs?.title ?? input(note?.title);
-  title.required = !isFolder;
+  const title = folderInputs?.title ?? textControl("Title", note);
   if (capture) {
     title.autofocus = true;
     title.enterKeyHint = "done";
   }
-  const maction = isFolder ? undefined : area(note?.fields.Maction ?? "", 2);
-  const notes = area(itemNotes(note));
-  const url = input(note?.fields.Url);
-  const domain = input(note?.fields.Domain);
-  const tags = input(note?.tags.join(" "));
+  const maction = isFolder ? undefined : textControl("Maction", note);
+  const notes = textControl("Notes", note);
+  const url = textControl("URL", note);
+  const domain = textControl("Domain", note);
+  const tags = textControl("Tags", note);
   const live = isFolder ? undefined : switchControl("Live", !!note?.live);
-  const destination = isFolder ? parentPicker(index, folder) : folderPicker(index, selected);
+  const destination = isFolder ? parentPicker(index, folder) : cardDestination(index, selected);
   const recurring = recurringField(index, destination, note, isFolder ? folder : undefined);
   const metadata = [
     ...(maction ? [label("Maction", maction)] : []),
@@ -216,18 +279,18 @@ export function edit(
   const controls: HTMLElement[] = folderInputs?.controls ?? [label("Title", title)];
   if (isFolder) {
     controls.push(
-      label("Parent folder", destination),
+      destination.field,
       node("p", "Changing the parent moves this folder and all its contents.", "sub"),
     );
   }
   if (capture) {
     controls.push(
-      label("Folder", destination),
+      destination.field,
       details("More details", ...metadata),
     );
   } else {
     controls.push(...metadata);
-    if (!isFolder) controls.push(label("Folder", destination));
+    if (!isFolder) controls.push(destination.field);
   }
   const remove = existing
     ? deleteCardButton(index, actions, existing)
@@ -242,7 +305,7 @@ export function edit(
         notes: notes.value,
         url: url.value,
         domain: domain.value,
-        tags: tags.value.trim().split(/\s+/).filter(Boolean),
+        tags: tagList(tags.value),
         recurring: recurring.value(),
       };
       const destinationId = Number(destination.value);
@@ -285,12 +348,20 @@ export function edit(
 }
 export function newFolder(index: Index, actions: Actions, parent: Folder) {
   const { name, title, controls } = folderFields(index);
+  const destination = folderPicker(index, {
+    label: "Parent folder",
+    rootLabel: "Top level",
+    selected: parent.id,
+  });
   modal(
     "New folder",
-    parent.id === index.tree.root.id
-      ? controls
-      : [node("p", folderLabel(index, parent)), ...controls],
-    () => actions.save(index, () => addFolder(index, parent, name.value, title.value)),
+    [...controls, destination.field],
+    () =>
+      actions.save(
+        index,
+        () =>
+          addFolder(index, index.folders.get(Number(destination.value))!, name.value, title.value),
+      ),
     "Create folder",
   );
 }
@@ -474,14 +545,19 @@ export function lockoutButton(
 ) {
   return button("Lockout", () => {
     const timing = lockoutTiming(index, actions);
-    const scopes: [string, string][] = [["note", "Lock this card"]];
+    const ancestors = new Set<number>();
     for (let f = index.tree.byId.get(folder.id); f?.parent; f = f.parent) {
-      scopes.push([String(f.id), "Lock " + folderLabel(index, index.folders.get(f.id)!)]);
+      ancestors.add(f.id);
     }
-    const scope = select(scopes, "note");
+    const scope = folderPicker(index, {
+      label: "Lockout scope",
+      selected: "note",
+      extra: ["note", "Lock this card"],
+      allowed: (candidate) => ancestors.has(candidate.id),
+    });
     modal("Lockout", [
       node("p", note.title),
-      label("Lockout scope", scope),
+      scope.field,
       node("p", "Temporarily exclude this selection from Contract."),
       ...timing.fields,
     ], () => {

@@ -6,7 +6,14 @@ import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import { itemRecurrence, modeFor, recurrenceAt, resolveParameter } from "./parameters.ts";
 import { folderLocation, relocateFolder, withFolderTitle } from "./folders.ts";
 import type { FolderLocation } from "./folders.ts";
-import { folderBranch, folderName, folderTitleMode, itemNotes, itemTitle } from "./tree.ts";
+import {
+  folderBranch,
+  folderName,
+  folderTitleMode,
+  itemNotes,
+  itemTitle,
+  urlField,
+} from "./tree.ts";
 import { qualifiedRule } from "./rules.ts";
 import type { Historical, Lockout } from "./rules.ts";
 
@@ -66,46 +73,58 @@ function fresh(index: Index, id: number, folderId: number, title: string): Note 
     ),
   };
 }
-export function editCard(index: Index, nid: number | undefined, edit: CardEdit): Index {
+// A new card needs a complete form. Edits can supply just the changed fields.
+export function editCard(index: Index, nid: number | undefined, edit: CardEdit): Index;
+export function editCard(index: Index, nid: number, edit: Partial<CardEdit>): Index;
+export function editCard(index: Index, nid: number | undefined, edit: Partial<CardEdit>): Index {
   const { data } = index;
   const old = nid === undefined ? undefined : index.notes.get(nid);
   if (nid !== undefined && !old) throw new Error("Card no longer exists.");
-  if (!edit.title.trim() || !index.tree.byId.has(edit.folder) || !index.folders.has(edit.folder)) {
+  const title = edit.title?.trim() ?? old?.title;
+  const previous = old && home(index, old).id;
+  const folder = edit.folder ?? previous;
+  if (
+    title === undefined || (edit.title !== undefined && !title) ||
+    folder === undefined || !index.tree.byId.has(folder) || !index.folders.has(folder)
+  ) {
     throw new Error("Choose a title and folder.");
   }
-  if (edit.tags.some((t) => /^live$/i.test(t))) {
+  if (edit.tags?.some((t) => /^live$/i.test(t))) {
     throw new Error("Use the Live switch instead of the live tag.");
   }
-  const note = old ?? fresh(index, newId(index), edit.folder, edit.title);
-  const moved = old && home(index, old).id !== edit.folder;
-  const changed = editNote(note, edit.title.trim(), edit);
-  if (recurrenceAt(index, edit.folder, note.recurring).forcedBy !== undefined) {
+  const note = old ?? fresh(index, newId(index), folder, title);
+  const moved = old && previous !== folder;
+  const changed = editNote(note, title, edit);
+  if (recurrenceAt(index, folder, note.recurring).forcedBy !== undefined) {
     changed.recurring = note.recurring;
   }
   if (edit.captureDate !== undefined) changed.fields.CaptureDate = edit.captureDate;
-  changed.fields.Maction = edit.maction ?? note.fields.Maction ?? "";
+  if (!old || edit.maction !== undefined) changed.fields.Maction = edit.maction ?? "";
   changed.live = edit.live ?? note.live ?? false;
   changed.schedules = note.schedules.map((s) => ({
     ...s,
-    ...(moved ? { folderId: edit.folder, originalFolderId: 0 } : {}),
+    ...(moved ? { folderId: folder, originalFolderId: 0 } : {}),
     mod: Math.floor(Date.now() / 1000),
   }));
   const notes = old ? data.notes.map((n) => n.id === nid ? changed : n) : [...data.notes, changed];
   return indexLibrary({ ...data, info: { ...data.info, count: notes.length }, notes });
 }
-function editNote<T extends Note>(note: T, title: string, edit: Details): T {
+function editNote<T extends Note>(note: T, title: string, edit: Partial<Details>): T {
   const fields = { ...note.fields };
   if (title !== note.title) fields.Title = title;
-  if (edit.notes !== itemNotes(note)) fields.Notes = edit.notes;
+  if (edit.notes !== undefined && edit.notes !== itemNotes(note)) fields.Notes = edit.notes;
   if (edit.domain !== undefined) fields.Domain = edit.domain.trim();
-  if (edit.url !== (note.fields.Url ?? "")) fields.Url = edit.url.trim();
+  if (edit.url !== undefined) {
+    const key = urlField(note);
+    if (edit.url !== (note.fields[key] ?? "")) fields[key] = edit.url.trim();
+  }
   return {
     ...note,
     title,
-    body: edit.notes,
+    ...(edit.notes === undefined ? {} : { body: edit.notes }),
     fields,
-    tags: [...new Set(edit.tags.filter(Boolean))],
-    recurring: edit.recurring,
+    tags: edit.tags ? [...new Set(edit.tags.filter(Boolean))] : note.tags,
+    recurring: edit.recurring ?? note.recurring,
   };
 }
 export function setLive(index: Index, nid: number, live: boolean) {
