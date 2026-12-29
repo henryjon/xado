@@ -98,7 +98,7 @@ Both **Touches** and **Comparisons** start with the newest event. Tap **Date** t
 
 Tap the gear on the home screen. Use **Settings** above each screen to return to the menu.
 
-- **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Use **Add folder to rule** to select a folder from the tree, or type one path per line, such as `inbox` or `work::projects`. Each path includes its subfolders.
+- **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Use **Add folder to rule** to select a folder from the tree, or type one path per line, such as `inbox` or `work/projects`. Each path includes its subfolders. Use `/` by itself for all folders.
 - **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
 - **Parameters** lets you save each setting separately.
   - **Rate** opens a folder with five settings.

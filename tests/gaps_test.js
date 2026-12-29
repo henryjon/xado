@@ -255,7 +255,7 @@ Deno.test("outer gap groups cover nested groups until disabled or moved", () => 
   const restored = readBackup(JSON.stringify(both.data));
   assert.deepEqual(rank(group(restored, 2, false)), rank(inner));
   const moved = indexLibrary(relocateFolder(both, 3, { parentId: 5, name: "Moved" }));
-  assert.deepEqual(rank(moved).map((r) => r.title), ["Other::Moved", "Child", "Morning"]);
+  assert.deepEqual(rank(moved).map((r) => r.title), ["Other/Moved", "Child", "Morning"]);
   checkStats(rank(moved)[0].stats, 90, [180, 5]);
   const changed = editCard(moved, 1, {
     title: "Morning",
@@ -265,7 +265,7 @@ Deno.test("outer gap groups cover nested groups until disabled or moved", () => 
     url: "",
     notes: "",
   });
-  assert.deepEqual(rank(changed).map((r) => r.title), ["Other::Moved", "Morning"]);
+  assert.deepEqual(rank(changed).map((r) => r.title), ["Other/Moved", "Morning"]);
   assert.deepEqual(rank(changed)[0].stats, rank(both)[0].stats);
 });
 

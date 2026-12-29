@@ -1,11 +1,26 @@
 import type { Folder, Index, Library, Note } from "./storage.ts";
 
-// Backups and model fits use qualified paths. IDs survive moves and renames.
-// Only remove a leading path component, never a matching word deeper down.
-export function folderPath(index: Index, name: string) {
+// Folder keys are shared by backups, sync, requirements and model fits.
+export const folderKeySeparator = "::";
+
+export function relativeFolderKey(index: Index, name: string) {
   const root = index.data.info.root;
   if (name === root) return "";
-  return name.startsWith(root + "::") ? name.slice(root.length + 2) : name;
+  const prefix = root + folderKeySeparator;
+  return name.startsWith(prefix) ? name.slice(prefix.length) : name;
+}
+
+// Escape literal slashes in existing names so paths can be edited unambiguously.
+export function displayFolderPath(key: string) {
+  return key.replaceAll("\\", "\\\\").replaceAll("/", "\\/").replaceAll(folderKeySeparator, "/");
+}
+
+export function parseFolderPath(path: string) {
+  return path.replace(/\\([\\/])|\//g, (_, literal) => literal ?? folderKeySeparator);
+}
+
+export function folderPath(index: Index, name: string) {
+  return displayFolderPath(relativeFolderKey(index, name));
 }
 
 export function folderLabel(index: Index, folder: Folder) {
@@ -13,7 +28,7 @@ export function folderLabel(index: Index, folder: Folder) {
 }
 
 export function folderName(folder: Folder) {
-  return folder.name.split("::").at(-1)!;
+  return folder.name.split(folderKeySeparator).at(-1)!;
 }
 
 // Older libraries stored the generated label itself. Keep that default until
@@ -22,7 +37,7 @@ export function folderTitleMode(index: Index, folder: Folder) {
   const m = folder.metadata;
   if (m?.titleMode) return m.titleMode;
   if (!m?.title || m.title === folderName(folder)) return "name";
-  if (m.title === folder.name || m.title === folderPath(index, folder.name)) return "path";
+  if (m.title === folder.name || m.title === relativeFolderKey(index, folder.name)) return "path";
   return "custom";
 }
 

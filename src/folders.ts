@@ -1,7 +1,7 @@
 import { mapRuleFolders } from "./rules.ts";
 import type { Historical } from "./rules.ts";
 import type { Fit, Folder, FolderMetadata, Index, Library } from "./storage.ts";
-import { folderBranch, folderName, folderTitleMode } from "./tree.ts";
+import { folderBranch, folderKeySeparator, folderName, folderTitleMode } from "./tree.ts";
 
 // The editor supplies one name and the ID of its parent. Qualified paths
 // are derived here for storage, requirement matching and model grouping.
@@ -11,7 +11,7 @@ export interface FolderLocation {
 }
 
 function childPath(parent: Folder, name: string) {
-  return parent.name + "::" + name;
+  return parent.name + folderKeySeparator + name;
 }
 
 export function folderLocation(index: Index, location: FolderLocation, except?: number) {
@@ -19,8 +19,12 @@ export function folderLocation(index: Index, location: FolderLocation, except?: 
   const node = index.tree.byId.get(location.parentId);
   if (!parent || !node) throw new Error("Choose an existing parent folder.");
   const name = location.name.trim();
+  const previousName = except === undefined ? undefined : index.tree.byId.get(except)?.name;
+  if (name !== previousName && name.includes("/")) {
+    throw new Error("Choose a folder name without “/”. Use the parent folder to set its location.");
+  }
   if (
-    !name || name.includes("::") || name.startsWith(":") || name.endsWith(":") ||
+    !name || name.includes(folderKeySeparator) || name.startsWith(":") || name.endsWith(":") ||
     name.includes("\n") || name.includes("\r")
   ) throw new Error("Provide a folder name without a path separator.");
   const key = name.toLowerCase();
@@ -77,7 +81,9 @@ export function relocateFolder(index: Index, id: number, destination: FolderLoca
   // Match a complete path component to leave similarly named siblings alone.
   const before = folder.name;
   const replacePath = (value: string) =>
-    value === before || value.startsWith(before + "::") ? path + value.slice(before.length) : value;
+    value === before || value.startsWith(before + folderKeySeparator)
+      ? path + value.slice(before.length)
+      : value;
   return updateReferences(index, moved, replacePath);
 }
 

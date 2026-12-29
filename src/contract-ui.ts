@@ -154,9 +154,9 @@ function excuses(items: Item[], filters: Session, refresh: () => void) {
 }
 
 function folderCell(index: Index, source: Folder) {
-  const [first, ...rest] = folderLabel(index, source).split("::");
+  const [first, ...rest] = folderLabel(index, source).split("/");
   const folder = node("td", first);
-  for (const part of rest) folder.append("::", node("wbr"), part);
+  for (const part of rest) folder.append("/", node("wbr"), part);
   return folder;
 }
 

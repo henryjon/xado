@@ -780,7 +780,7 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
     assert.ok(!find(child, "one-Capacity").disabled);
     assert.equal(find(end, "one-Capacity"), undefined);
     assert.ok(
-      find(end, "score-Capacity").all.some((e) => e.textContent === "Inherited from Child::Middle"),
+      find(end, "score-Capacity").all.some((e) => e.textContent === "Inherited from Child/Middle"),
     );
     assert.ok(find(end, "score-Capacity").all.some((e) => e.textContent === "Unrated"));
     const card = parameterValues(index, index.folders.get(4), index.notes.get(2));
@@ -824,7 +824,7 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
     assert.ok(!find(render(4), "branch-one").disabled);
     assert.equal(
       render(4).values.find((v) => v.field === "Frog").origin,
-      "Inherited from Child::Middle",
+      "Inherited from Child/Middle",
     );
   } finally {
     globalThis.document = previous;
@@ -3226,7 +3226,7 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
       );
     };
     const parent = ["Folder · Child", 4000], card = ["This card", 3000];
-    check(0, [parent, card, ["Folder · Child::Inside", 1000], ["All cards", 500]], []);
+    check(0, [parent, card, ["Folder · Child/Inside", 1000], ["All cards", 500]], []);
     check(1000, [parent, card], []);
     check(2000, [parent, card], ["Outside"]);
     check(3000, [parent], ["Outside"]);
@@ -3238,7 +3238,7 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
       title.children[0].textContent,
       folder.textContent + folder.children.filter((c) => typeof c === "string").join(""),
     ]);
-    assert.deepEqual(folders.sort(), [["Filtered", "Child::Inside"], ["Outside", "Other"]]);
+    assert.deepEqual(folders.sort(), [["Filtered", "Child/Inside"], ["Outside", "Other"]]);
     assert.ok(index.data.notes.every((n) => n.live));
   } finally {
     Date.now = clock;
@@ -3664,9 +3664,9 @@ Deno.test("direct card edits keep unrelated values, validate input and refit onl
     });
     assert.ok(saves.every((fields) => !fields.length));
     open("Folder");
-    assert.equal(selectionIn(dialog), "Child::Inside");
+    assert.equal(selectionIn(dialog), "Child/Inside");
     chooseFolder(dialog, 5, "Other");
-    assert.equal(selectionIn(dialog), "Other::Inside");
+    assert.equal(selectionIn(dialog), "Other/Inside");
     assert.equal(note().schedules[0].folderId, 3);
     await save();
     assert.deepEqual(saves.at(-1), ["Priority"]);
@@ -3693,14 +3693,15 @@ Deno.test("adding a folder from the tree keeps typed requirement paths and skips
     await root.all.find((el) => el.textContent === "New requirement").onclick();
     dialog.all.find((el) => el.textContent === "Name").children[0].value = "Location";
     const paths = dialog.all.find((el) => el.tag === "textarea");
-    paths.value = "Child";
+    paths.value = "Child/Inside\n/";
     chooseFolder(dialog, 3, "Child");
     chooseFolder(dialog, 2);
-    assert.equal(paths.value, "Child\nChild::Inside");
+    assert.equal(paths.value, "Child/Inside\n/\nChild");
     await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
     assert.deepEqual(index.data.info.settings.rules.at(-1).folders, [
-      "xado::Child",
       "xado::Child::Inside",
+      "xado",
+      "xado::Child",
     ]);
   } finally {
     globalThis.document = previous;
@@ -4247,7 +4248,7 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
     const index = indexLibrary(data);
     const folder = index.folders.get(3);
     edit(index, {}, folder, index.notes.get(2));
-    assert.equal(selectionIn(dialog), "Child::Inside");
+    assert.equal(selectionIn(dialog), "Child/Inside");
     const picker = openFolders(dialog);
     assert.deepEqual(folderChoices(picker), [["1", "No folder"], ["2", "Child"], ["3", "Inside"], [
       "4",
@@ -4257,7 +4258,7 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
     const collapse = picker.all.find((el) => el["aria-label"] === "Collapse Child");
     collapse.onclick();
     assert.equal(collapse["aria-expanded"], "false");
-    assert.equal(selectionIn(dialog), "Child::Inside");
+    assert.equal(selectionIn(dialog), "Child/Inside");
     assert.ok(picker.open);
     const actions = cardActions(index, {}, index.notes.get(2));
     await actions.children.find((b) => b.textContent === "Lockout").onclick();
@@ -4304,7 +4305,7 @@ Deno.test("flat folders expose both rules and card and folder editors follow the
     const inherited = () => {
       assert.ok(recurring().checked && recurring().disabled);
       const hint = dialog.all.find((el) => el.id === recurring()["aria-describedby"]);
-      assert.equal(hint.textContent, "Inherited from Child::Inside · All recurring");
+      assert.equal(hint.textContent, "Inherited from Child/Inside · All recurring");
     };
     for (const folder of [false, true]) {
       if (folder) edit(index, actions, index.folders.get(4), undefined, true);
@@ -4408,7 +4409,7 @@ Deno.test("New folder and Edit folder offer Title regardless of the previous lab
       assert.equal(field("Folder name").value, "Inside");
       assert.equal(field("Title").required, false);
       assert.equal(field("Title").value, initial === "Walk" ? initial : "");
-      if (initial?.includes("::")) assert.equal(field("Title").placeholder, "Child::Inside");
+      if (initial?.includes("::")) assert.equal(field("Title").placeholder, "Child/Inside");
       field("Title").value = "Take a walk";
       await submit();
       open(3);
@@ -4425,7 +4426,7 @@ Deno.test("New folder and Edit folder offer Title regardless of the previous lab
     field("Title").value = "Read a book";
     await submit();
     open(index.data.folders.at(-1).id);
-    assert.equal(selectionIn(dialog), "Child::Inside");
+    assert.equal(selectionIn(dialog), "Child/Inside");
     assert.equal(field("Folder name").value, "Books");
     assert.equal(field("Title").value, "Read a book");
   } finally {
@@ -4534,7 +4535,7 @@ Deno.test("Edit folder offers valid parents, remembers the parent and refits onl
     await submit();
     assert.equal(index.folders.get(4).name, "xado::Office::Team::Projects::Inside::Deep");
     open();
-    assert.equal(selectionIn(dialog), "Office::Team");
+    assert.equal(selectionIn(dialog), "Office/Team");
     field("Notes").value = "Keep the new parent";
     await submit();
     assert.equal(index.folders.get(2).parentId, 6);

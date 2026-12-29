@@ -4,7 +4,7 @@ import { checkHistory } from "./history.ts";
 import type { HistoryData } from "./history.ts";
 import { checkSettings } from "./rules.ts";
 import type { Historical, Lockout, Settings } from "./rules.ts";
-import { buildTree } from "./tree.ts";
+import { buildTree, folderKeySeparator } from "./tree.ts";
 import { features, labels, mixed, touchAgeDays } from "./model.ts";
 
 export interface Schedule {
@@ -116,7 +116,7 @@ function checkLockouts(entries: Lockout[]) {
 
 function homeFolder(schedule: Schedule, folders: Map<number, Folder>, root: string) {
   const original = folders.get(schedule.originalFolderId);
-  return original && (original.name === root || original.name.startsWith(root + "::"))
+  return original && (original.name === root || original.name.startsWith(root + folderKeySeparator))
     ? original.id
     : schedule.folderId;
 }

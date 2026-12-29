@@ -164,7 +164,7 @@ async function moveInBrowse(get, paths) {
   assert.equal(get("search").value, "same");
   get("search").value = "";
   get("search").oninput();
-  assert.deepEqual(paths(), ["Child::Nested", "Child::Nested"]);
+  assert.deepEqual(paths(), ["Child/Nested", "Child/Nested"]);
   assert.equal(card(1)["aria-pressed"], undefined);
   const db = await openLibrary();
   const { library } = await loadLocal(db);
@@ -235,12 +235,12 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
       assert.equal(Date.parse(created.dateTime), Number(row.dataset.nid));
       return folder.textContent;
     });
-  assert.deepEqual(paths(), ["No folder", "Child::Nested"]);
+  assert.deepEqual(paths(), ["No folder", "Child/Nested"]);
   get("sort").onclick();
-  assert.deepEqual(paths(), ["Child::Nested", "No folder"]);
+  assert.deepEqual(paths(), ["Child/Nested", "No folder"]);
   get("search").value = "private";
   get("search").oninput();
-  assert.deepEqual(paths(), ["Child::Nested"]);
+  assert.deepEqual(paths(), ["Child/Nested"]);
   const liveTitle = get("rows").all.find((el) => el.className === "row-name");
   assert.equal(liveTitle["aria-description"], "Inactive · Live");
   assert.ok(liveTitle.all.some((el) => el.className === "live-mark"));
@@ -273,7 +273,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   picker.ontoggle();
   assert.equal(
     picker.all.find((el) => el.className === "folder-selection").textContent,
-    "Child::Nested",
+    "Child/Nested",
   );
   picker.all.find((el) => el.className === "folder-choice" && el.value === "1").onclick();
   await save();

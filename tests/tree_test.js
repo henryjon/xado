@@ -3,7 +3,7 @@ import { indexLibrary } from "../dist/storage.js";
 import { buildTree, folderLabel, folderPath, itemTitle, tournamentLabel } from "../dist/tree.js";
 import { addFolder, editFolder, ensureFolder, setRecurring } from "../dist/editor.js";
 import { prepare } from "../dist/contract.js";
-import { qualifiedRule, relativeRule } from "../dist/rules.js";
+import { explain, parseRuleFolderPath, qualifiedRule, ruleFolderPaths } from "../dist/rules.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
 Deno.test("Tree lists immediate children, empty folders and direct cards exactly once", () => {
@@ -56,7 +56,7 @@ Deno.test("the top level is unnamed and cannot be edited even when it has metada
   const inbox = next.data.folders.at(-1);
   assert.equal(folderLabel(next, inbox), "inbox");
   const nested = addFolder(next, inbox, "next");
-  assert.equal(folderLabel(nested, nested.data.folders.at(-1)), "inbox::next");
+  assert.equal(folderLabel(nested, nested.data.folders.at(-1)), "inbox/next");
   assert.deepEqual(nested.folders.get(top.id), top);
 });
 
@@ -77,13 +77,17 @@ Deno.test("relative and imported paths match the same subtree without changing s
   const index = indexLibrary(data);
   const old = qualifiedRule(index, rule);
   assert.deepEqual(old.folders, ["xado::Child::Inside"]);
-  assert.deepEqual(relativeRule(index, old), rule);
+  assert.deepEqual(ruleFolderPaths(index, old), ["Child/Inside"]);
+  assert.deepEqual(ruleFolderPaths(index, rule), ["Child/Inside"]);
+  assert.equal(explain(index, rule), "In Child/Inside (including subfolders)");
+  assert.equal(parseRuleFolderPath(index, "Child/Inside"), old.folders[0]);
   assert.deepEqual(qualifiedRule(index, old), old);
   assert.deepEqual(prepare(index).items.get(2).needs, ["Example"]);
   assert.deepEqual(prepare(index).items.get(1).needs, []);
   assert.deepEqual(index.data.info.settings.rules[0].folders, ["Child::Inside"]);
-  assert.equal(folderPath(index, "xado::Child::xado::Inside"), "Child::xado::Inside");
-  assert.equal(folderPath(index, "xado2::Inside"), "xado2::Inside");
+  assert.equal(folderPath(index, "xado::Child::xado::Inside"), "Child/xado/Inside");
+  assert.equal(folderPath(index, "xado2::Inside"), "xado2/Inside");
+  assert.equal(tournamentLabel(index, old.folders[0]), "Child/Inside");
   const metadata = ensureFolder(index, index.folders.get(3)).folders.get(3).metadata;
   delete metadata.titleMode; // Existing folder with a generated full-path title.
   const copy = indexLibrary({
@@ -92,11 +96,27 @@ Deno.test("relative and imported paths match the same subtree without changing s
       d.id === 3 ? { ...d, metadata: { ...metadata, title: d.name } } : d
     ),
   });
-  assert.equal(itemTitle(copy, copy.folders.get(3).metadata), "Child::Inside");
+  assert.equal(itemTitle(copy, copy.folders.get(3).metadata), "Child/Inside");
   assert.equal(
     itemTitle(copy, { ...copy.notes.get(2), title: "xado::a literal card title" }),
     "xado::a literal card title",
   );
+});
+
+Deno.test("folder paths distinguish the root, nested folders and literal slashes in existing names", () => {
+  const data = fixture();
+  data.folders.push(
+    fixtureFolder(3, 2, "xado::Child::AC/DC"),
+    fixtureFolder(4, 2, "xado::Child::AC"),
+    fixtureFolder(5, 4, "xado::Child::AC::DC"),
+    fixtureFolder(6, 2, "xado::Child::a\\b"),
+  );
+  const index = indexLibrary(data);
+  const folders = [1, 3, 5, 6].map((id) => index.folders.get(id).name);
+  const paths = ruleFolderPaths(index, { folders });
+  assert.deepEqual(paths, ["/", "Child/AC\\/DC", "Child/AC/DC", "Child/a\\\\b"]);
+  assert.deepEqual(paths.map((path) => parseRuleFolderPath(index, path)), folders);
+  assert.equal(folderLabel(index, index.folders.get(3)), paths[1]);
 });
 
 Deno.test("filtered cards use the original folder inside xado or the current one inside xado", () => {

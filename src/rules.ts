@@ -1,5 +1,10 @@
 import type { Index } from "./storage.ts";
-import { folderPath } from "./tree.ts";
+import {
+  displayFolderPath,
+  folderKeySeparator,
+  parseFolderPath,
+  relativeFolderKey,
+} from "./tree.ts";
 
 export interface Rule {
   name: string;
@@ -88,19 +93,28 @@ export function checkSettings(settings: Settings, fields: string[]) {
 function qualifyFolder(index: Index, path: string) {
   const root = index.data.info.root;
   if (path === "/") return root;
-  if (path === root || path.startsWith(root + "::")) return path;
-  return root + "::" + path;
+  if (path === root || path.startsWith(root + folderKeySeparator)) return path;
+  return root + folderKeySeparator + path;
 }
 
 // Only shorten a path if saving the result would still target the same folder.
 // "/" and the root name both have special meanings in requirement rules.
-export function relativeFolder(index: Index, path: string) {
-  const relative = folderPath(index, path) || "/";
+function relativeFolder(index: Index, path: string) {
+  const relative = relativeFolderKey(index, path) || "/";
   return qualifyFolder(index, relative) === path ? relative : path;
 }
 
-export function relativeRule(index: Index, rule: Rule): Rule {
-  return { ...rule, folders: rule.folders.map((path) => relativeFolder(index, path)) };
+export function ruleFolderPath(index: Index, key: string) {
+  const relative = relativeFolder(index, key);
+  return relative === "/" ? "/" : displayFolderPath(relative);
+}
+
+export function ruleFolderPaths(index: Index, rule: Rule) {
+  return rule.folders.map((key) => ruleFolderPath(index, key));
+}
+
+export function parseRuleFolderPath(index: Index, path: string) {
+  return qualifyFolder(index, path === "/" ? "/" : parseFolderPath(path));
 }
 
 export function qualifiedRule(index: Index, rule: Rule): Rule {
@@ -122,14 +136,17 @@ export function mapRuleFolders(index: Index, rule: Rule, update: (path: string) 
 export function matches(rule: Rule, folder: string, tags: string[], live = false) {
   // The Live switch is also available as a requirement predicate.
   if (rule.tags.some((t) => tags.includes(t) || (live && /^live$/i.test(t)))) return true;
-  const inside = rule.folders.some((d) => folder === d || folder.startsWith(d + "::"));
+  const inside = rule.folders.some((d) =>
+    folder === d || folder.startsWith(d + folderKeySeparator)
+  );
   return rule.folders.length > 0 && (rule.outside ? !inside : inside);
 }
-export function explain(rule: Rule) {
+export function explain(index: Index, rule: Rule) {
   const parts = rule.tags.map((t) => /^live$/i.test(t) ? "Live is on" : "Tag “" + t + "”");
   if (rule.folders.length) {
     parts.push(
-      (rule.outside ? "Outside " : "In ") + rule.folders.join(" or ") + " (including subfolders)",
+      (rule.outside ? "Outside " : "In ") + ruleFolderPaths(index, rule).join(" or ") +
+        " (including subfolders)",
     );
   }
   return parts.join(" or ") || "No matches";

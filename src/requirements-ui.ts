@@ -9,7 +9,14 @@ import {
 } from "./competitions.ts";
 import { baselineEntropy } from "./contract.ts";
 import { home } from "./editor.ts";
-import { explain, matches, qualifiedRule, relativeFolder, relativeRule } from "./rules.ts";
+import {
+  explain,
+  matches,
+  parseRuleFolderPath,
+  qualifiedRule,
+  ruleFolderPath,
+  ruleFolderPaths,
+} from "./rules.ts";
 import { folderPicker } from "./folder-picker.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
 import type { Preset, Rule, Settings } from "./rules.ts";
@@ -44,12 +51,12 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
   const name = input(rule?.name), description = input(rule?.description);
   name.required = true;
   const tags = input(rule?.tags.join(" "));
-  const folders = area(rule ? relativeRule(index, rule).folders.join("\n") : "", 3);
-  folders.placeholder = "inbox\nwork::projects";
+  const folders = area(rule ? ruleFolderPaths(index, rule).join("\n") : "", 3);
+  folders.placeholder = "inbox\nwork/projects";
   const picker = folderPicker(index, { label: "Add folder to rule", rootLabel: "All folders" });
   picker.onchange = () => {
     const folder = index.folders.get(Number(picker.value))!;
-    const path = relativeFolder(index, folder.name);
+    const path = ruleFolderPath(index, folder.name);
     const paths = folders.value.split("\n").map((s) => s.trim()).filter(Boolean);
     if (!paths.includes(path)) folders.value = [...paths, path].join("\n");
   };
@@ -75,9 +82,7 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
   function change(next?: Rule) {
     const replace = (names: string[]) =>
       names.flatMap((n) => n !== rule?.name ? [n] : next ? [next.name] : []);
-    const changed = next
-      ? update(rules, rule, qualifiedRule(index, next))
-      : rules.filter((r) => r !== rule);
+    const changed = next ? update(rules, rule, next) : rules.filter((r) => r !== rule);
     return save(index, actions, {
       rules: changed.map((r) => ({ ...r, implies: replace(r.implies) })),
       presets: presets.map((p) => ({
@@ -95,7 +100,8 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
         name: name.value.trim(),
         description: description.value.trim(),
         tags: tags.value.trim().split(/\s+/).filter(Boolean),
-        folders: folders.value.split("\n").map((x) => x.trim()).filter(Boolean),
+        folders: folders.value.split("\n").map((x) => x.trim()).filter(Boolean)
+          .map((path) => parseRuleFolderPath(index, path)),
         outside: outside.el.checked,
         detector: detector.value as Rule["detector"],
         implies: other.filter((t) => t.el.checked).map((t) => t.name),
@@ -439,7 +445,7 @@ function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rul
       laptop: "Detected on a laptop",
       hours: "Weekends and outside 08–18",
     }[rule.detector];
-    box.append(node("p", explain(relativeRule(index, rule))));
+    box.append(node("p", explain(index, rule)));
     if (rule.description) box.append(node("div", rule.description, "sub"));
     box.append(
       node(

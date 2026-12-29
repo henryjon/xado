@@ -10,7 +10,7 @@ import {
   planFolderDeletion,
 } from "../dist/editor.js";
 import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
-import { qualifiedRule, relativeRule } from "../dist/rules.js";
+import { parseRuleFolderPath, ruleFolderPaths } from "../dist/rules.js";
 import { indexLibrary, loadLocal, openLibrary, readBackup, writeLocal } from "../dist/storage.js";
 import { syncOnce } from "../dist/sync.js";
 import { fixture, fixtureFolder } from "./fixture.js";
@@ -193,7 +193,9 @@ Deno.test("moving under a parent named like the root keeps requirements unambigu
   const next = move(i, i.data.folders.at(-1).id);
   const rule = next.data.info.settings.rules[0];
   assert.equal(rule.folders[0], "xado::xado::Child::Inside");
-  assert.deepEqual(qualifiedRule(next, relativeRule(next, rule)), rule);
+  const paths = ruleFolderPaths(next, rule);
+  assert.equal(paths[0], "xado/xado/Child/Inside");
+  assert.deepEqual(paths.map((path) => parseRuleFolderPath(next, path)), rule.folders);
   assert.deepEqual(prepare(next).items.get(2).needs, ["Inside"]);
 });
 

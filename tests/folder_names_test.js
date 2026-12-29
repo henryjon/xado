@@ -67,8 +67,8 @@ Deno.test("renaming a branch updates descendant paths, requirements and model gr
   assert.equal(next.folders.get(2).metadata.fields.Notes, edit.notes);
   assert.deepEqual(next.folders.get(2).metadata.tags, edit.tags);
   const child = next.folders.get(3);
-  assert.equal(folderLabel(next, child), "Work::Inside");
-  assert.equal(itemTitle(next, child.metadata), "Work::Inside");
+  assert.equal(folderLabel(next, child), "Work/Inside");
+  assert.equal(itemTitle(next, child.metadata), "Work/Inside");
   assert.equal(child.metadata.fields.Title, child.name);
   assert.equal(child.metadata.states[0].state.title, child.name);
   assert.equal(child.metadata.states[0].state.folder, child.name);
@@ -97,6 +97,19 @@ Deno.test("renaming a branch updates descendant paths, requirements and model gr
   assert.deepEqual(readBackup(JSON.stringify(next.data)).data, next.data);
 });
 
+Deno.test("existing names containing a slash can still be edited and moved intact", () => {
+  const data = fixture();
+  data.folders.push(fixtureFolder(3, 2, "xado::Child::AC/DC"));
+  const index = indexLibrary(data);
+  assert.throws(() => addFolder(index, index.folders.get(2), "A/B"), /parent folder/);
+  const moved = editFolder(index, index.folders.get(3), { ...edit, name: "AC/DC" });
+  const folder = moved.folders.get(3);
+  assert.equal(folder.metadata.body, edit.notes);
+  assert.equal(folder.name, "xado::AC/DC");
+  assert.equal(folderLabel(moved, folder), "AC\\/DC");
+  assert.equal(moved.tree.byId.get(3).name, "AC/DC");
+});
+
 Deno.test("titles can match names or paths and survive renames, moves and backup exactly", () => {
   const base = indexLibrary(fixture());
   const parent = base.folders.get(2);
@@ -105,10 +118,19 @@ Deno.test("titles can match names or paths and survive renames, moves and backup
   const sibling = addFolder(added, parent, "Sibling");
   const changes = { ...edit, parentId: 2, name: "Original" };
   assert.throws(() => editFolder(sibling, folder, { ...changes, name: "sibling" }), /unique/);
-  for (const name of ["", "A::B", "A:", ":B", "A\nB"]) {
+  for (const name of ["", "A/B", "A::B", "A:", ":B", "A\nB"]) {
     assert.throws(() => editFolder(sibling, folder, { ...changes, name }));
   }
-  for (const title of ["Original", "Child::Original", folder.name, "Sibling", "Read a book"]) {
+  for (
+    const title of [
+      "Original",
+      "Child/Original",
+      "Child::Original",
+      folder.name,
+      "Sibling",
+      "Read a book",
+    ]
+  ) {
     const changed = editFolder(sibling, folder, { ...changes, itemTitle: title });
     const nested = changed.folders.get(folder.id);
     assert.equal(nested.name, folder.name);
