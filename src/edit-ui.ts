@@ -53,7 +53,9 @@ import type { CardField } from "./ui.ts";
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
   const remove = button("Delete card", async () => {
     const references = index.data.info.settings?.presets.filter((p) =>
-      p.bounds.some((b) => b.nid === note.id)
+      p.bounds.some((b) =>
+        "nid" in b && b.nid === note.id
+      )
     ) ?? [];
     const warning = references.length
       ? " This is a reference for " + references.map((p) => p.label).join(", ") +

@@ -102,7 +102,8 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
 - **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Use **Add folder to rule** to select a folder from the tree, or type one path per line, such as `inbox` or `work/projects`. Each path includes its subfolders. Use `/` by itself for all folders.
 - **Contract** controls how you draw cards.
   - **Number of options** defaults to **1** for every preset. Enter a positive whole number and tap **Save**. Enter **2** to see the previous pair of choices. If fewer cards are eligible, you’ll see all of them.
-  - **Presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
+  - **Presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
+  - Choose **Add limit → Mint**, pick **≤** or **≥** and select a duration. Combine **Mint ≥ 5 min** with **Mint ≤ 15 min** to include both endpoints. **0 min** counts as zero, so use **Mint ≥ 1 min** to exclude cards waiting for a duration. Priority, Frog and Capacity limits use a reference card or folder.
 - **Parameters** lets you save each setting separately.
   - **Rate** opens a folder with five settings.
     - **Round length → Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
@@ -263,7 +264,7 @@ Mint is a manual duration. New cards start at **0 min** unless they inherit a fo
 
 When adding or editing a card, use the same buttons or select an exact duration. Changes take effect when you save the form. If you switch to a folder with a shared duration, the controls show its value and become read-only. Switching back before saving restores your draft.
 
-Turn on **One Mint** in a folder to share a single duration throughout its subtree. Tap **Mint** in the folder summary to set it. Cards display the inherited value and link to the folder where you can change it. Turning sharing off restores each card’s or nested folder’s own saved value. Mint is independent of Priority, Rate and Contract filters.
+Turn on **One Mint** in a folder to share a single duration throughout its subtree. Tap **Mint** in the folder summary to set it. Cards display the inherited value and link to the folder where you can change it. Turning sharing off restores each card’s or nested folder’s own saved value. Contract limits use the duration shown on the card, including any inherited value.
 
 ### Folder parameters
 

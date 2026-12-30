@@ -1531,6 +1531,72 @@ Deno.test("preset status labels keep saved requirement names and Unknown as the 
   }
 });
 
+Deno.test("preset editor saves Mint ranges, reopens them and shows both limits in Contract", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    const root = new Element("section");
+    let index = editCard(requirementFixture(), 2, { mint: 15 });
+    const show = () =>
+      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#presets");
+    const find = (title) => root.all.find((el) => el.textContent === title);
+    const rows = () => dialog.all.filter((el) => el.className === "bound");
+    const controls = (row) => row.all.filter((el) => el.tag === "select");
+    show();
+    await find("Edit").onclick();
+    for (const [operator, minutes] of [[">=", "5"], ["<=", "15"]]) {
+      await dialog.all.find((el) => el.textContent === "Add limit").onclick();
+      const row = rows().at(-1);
+      const [field, op, reference] = controls(row);
+      assert.ok(field.children.some((el) => el.value === "Mint"));
+      reference.value = "1";
+      field.value = "Mint";
+      field.onchange();
+      assert.ok(!row.all.includes(reference));
+      const duration = controls(row)[2];
+      assert.deepEqual(duration.children.map((el) => el.value), [
+        "",
+        "0",
+        "1",
+        "5",
+        "15",
+        "30",
+        "60",
+        "120",
+      ]);
+      op.value = operator;
+      duration.value = minutes;
+      field.value = "Priority";
+      field.onchange();
+      assert.equal(controls(row)[2].value, "1");
+      field.value = "Mint";
+      field.onchange();
+    }
+    await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    assert.deepEqual(index.data.info.settings.presets[0].bounds, [
+      { field: "Mint", op: ">=", minutes: 5 },
+      { field: "Mint", op: "<=", minutes: 15 },
+    ]);
+    show();
+    assert.ok(find("Mint ≥ 5 min") && find("Mint ≤ 15 min"));
+    await find("Edit").onclick();
+    assert.deepEqual(rows().map((row) => controls(row).map((el) => el.value)), [
+      ["Mint", ">=", "5"],
+      ["Mint", "<=", "15"],
+    ]);
+    contractView(root, {})(index);
+    await find("Work").onclick();
+    assert.ok(find("Mint ≥ 5 min") && find("Mint ≤ 15 min"));
+    assert.ok(find("Choose"));
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("tables follow the last Contract's filters and preset only for the same library", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");

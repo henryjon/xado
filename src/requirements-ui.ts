@@ -9,6 +9,7 @@ import {
 } from "./competitions.ts";
 import { baselineEntropy, contractOptions } from "./contract.ts";
 import { home } from "./editor.ts";
+import { mintLimitText, mintSelect } from "./mint-ui.ts";
 import {
   explain,
   matches,
@@ -19,7 +20,7 @@ import {
 } from "./rules.ts";
 import { folderPicker } from "./folder-picker.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
-import type { Preset, Rule, Settings } from "./rules.ts";
+import type { Preset, PresetBound, Rule, Settings } from "./rules.ts";
 import {
   area,
   bar,
@@ -132,35 +133,51 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
       preset?.available.includes(r.name) ? "yes" : preset?.unavailable.includes(r.name) ? "no" : "",
     ),
   }));
-  const fields = Object.keys(index.data.info.fields);
+  const fields = [...Object.keys(index.data.info.fields), "Mint"];
   const refs = [...index.sources.values()]
     .filter((n) => index.folderSources.get(n.id)?.id !== index.tree.root.id)
     .map((n) => ({ id: n.id, title: itemTitle(index, n) }))
     .sort((a, b) => a.title.localeCompare(b.title));
-  const rows = node("div");
-  const bounds = new Set<() => Preset["bounds"][number]>();
-  function add(bound?: Preset["bounds"][number]) {
-    const field = select(fields.map((f) => [f, f]), bound?.field);
-    const op = select([["<=", "≤"], [">=", "≥"]], bound?.op);
+  function referencePicker(id?: number) {
     const ref = select([
       ["", "Choose a reference"],
       ...refs.map((n) => [n.id, n.title + " · " + n.id] as [number, string]),
-    ], bound?.nid ?? "");
+    ], id ?? "");
     ref.required = true;
     refs.forEach((source, i) =>
       markActivity(ref.children[i + 1] as HTMLOptionElement, index, index.sources.get(source.id))
     );
-    const read = () => ({
-      field: field.value,
-      op: op.value as "<=" | ">=",
-      nid: Number(ref.value),
-    });
+    return ref;
+  }
+  const rows = node("div");
+  const bounds = new Set<() => PresetBound>();
+  function add(bound?: PresetBound) {
+    const field = select(fields.map((f) => [f, f]), bound?.field ?? fields[0]);
+    const op = select([["<=", "≤"], [">=", "≥"]], bound?.op ?? "<=");
+    const duration = mintSelect(bound && "minutes" in bound ? bound.minutes : "");
+    const target = node("label", undefined, "control");
+    let ref: HTMLSelectElement | undefined;
+    function reference() {
+      return ref ??= referencePicker(bound && "nid" in bound ? bound.nid : undefined);
+    }
+    function refresh() {
+      if (field.value === "Mint") target.replaceChildren("Duration", duration.el);
+      else target.replaceChildren("Reference", reference());
+    }
+    field.onchange = refresh;
+    refresh();
+    function read(): PresetBound {
+      const operator = op.value as PresetBound["op"];
+      return field.value === "Mint"
+        ? { field: "Mint", op: operator, minutes: duration.read() }
+        : { field: field.value, op: operator, nid: Number(reference().value) };
+    }
     bounds.add(read);
     const row = node("div", undefined, "bound");
     row.append(
       label("Field", field),
       label("Limit", op),
-      label("Reference", ref),
+      target,
       button("Remove", () => {
         bounds.delete(read);
         row.remove();
@@ -414,6 +431,7 @@ function presetList(index: Index, actions: Actions) {
   header.append(button("New preset", () => editPreset(index, actions)));
   for (const p of presets) {
     const limits = p.bounds.map((b) => {
+      if ("minutes" in b) return node("span", mintLimitText(b));
       const source = index.sources.get(b.nid);
       const name = source && index.folderSources.get(b.nid)?.id !== index.tree.root.id
         ? itemTitle(index, source)

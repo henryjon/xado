@@ -1,4 +1,5 @@
 import type { Index } from "./storage.ts";
+import { isMint, type Mint } from "./parameters.ts";
 import {
   displayFolderPath,
   folderKeySeparator,
@@ -15,12 +16,16 @@ export interface Rule {
   detector: "manual" | "location" | "laptop" | "hours";
   implies: string[];
 }
+type LimitOperator = "<=" | ">=";
+export type MintLimit = { field: "Mint"; minutes: Mint; op: LimitOperator };
+export type PresetBound = MintLimit | { field: string; nid: number; op: LimitOperator };
+
 export interface Preset {
   label: string;
   entropy: number;
   available: string[];
   unavailable: string[];
-  bounds: { field: string; nid: number; op: "<=" | ">=" }[];
+  bounds: PresetBound[];
 }
 export interface Historical {
   nid: number;
@@ -69,10 +74,15 @@ export function checkSettings(settings: Settings, fields: string[]) {
         ) && Array.isArray(p.bounds),
     );
     for (const b of p.bounds) {
-      requireValid(
-        fields.includes(b.field) && Number.isSafeInteger(b.nid) && b.nid > 0 &&
-          ["<=", ">="].includes(b.op),
-      );
+      requireValid(b && ["<=", ">="].includes(b.op));
+      if (b.field === "Mint") {
+        requireValid("minutes" in b && isMint(b.minutes) && !("nid" in b));
+      } else {
+        requireValid(
+          "nid" in b && !("minutes" in b) && fields.includes(b.field) &&
+            Number.isSafeInteger(b.nid) && b.nid > 0,
+        );
+      }
     }
   }
   requireValid(new Set(presets.map((p) => p.label)).size === presets.length);

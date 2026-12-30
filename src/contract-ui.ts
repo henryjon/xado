@@ -16,6 +16,7 @@ import type { Context, Rule } from "./rules.ts";
 import { claimButton, edit, lockoutButton, touchWithNoteButton } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { earnedScore, needsClaim } from "./history.ts";
+import { mintLimitText } from "./mint-ui.ts";
 import { samplingTables } from "./tables.ts";
 import { folderLabel, itemNotes, urlField } from "./tree.ts";
 import { cardTable, markActivity, markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
@@ -389,6 +390,10 @@ export function contractView(root: HTMLElement, actions: Actions) {
         node("p", eligible + " eligible · β " + beta + " · " + bits + " bits", "sub"),
       );
       for (const b of base.bounds) {
+        if ("minutes" in b) {
+          root.append(node("div", mintLimitText(b), "sub"));
+          continue;
+        }
         root.append(
           markActivity(
             node("div", b.field + " " + b.op + " " + b.title + " · " + b.value.toFixed(4), "sub"),

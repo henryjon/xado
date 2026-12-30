@@ -1,6 +1,6 @@
 import { score } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
-import { modeFor, resolveParameter } from "./parameters.ts";
+import { type Mint, mintOwner, modeFor, resolveParameter } from "./parameters.ts";
 import { context, matches, qualifiedRule } from "./rules.ts";
 import { cardFolder, itemTitle } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
@@ -10,6 +10,7 @@ export type Item = {
   note: Note;
   folder: Folder;
   isFolder: boolean;
+  mint: Mint;
   values: Record<string, number>;
   needs: string[];
 };
@@ -123,13 +124,13 @@ export function prepare(index: Index, now = Date.now()) {
   const inactive = new Set<number>();
   const folders = new Map<number, Item>();
   const rootBranches = new Map<number, Item>();
-  function add(folder: Folder, note: Note, isFolder = false) {
+  function add(folder: Folder, note: Note, isFolder = false, mint = note.mint) {
     const values: Record<string, number> = {};
     for (const field of fields) {
       const { fit, source } = resolveParameter(index, folder, field, isFolder ? undefined : note);
       values[field] = fit && source ? score(fit, source, now) : 0;
     }
-    const item = { folder, note, isFolder, values, needs: requirements(rules, folder, note) };
+    const item = { folder, note, isFolder, mint, values, needs: requirements(rules, folder, note) };
     items.set(note.id, item);
     if (inactiveUntil(index, note) > now) inactive.add(note.id);
     if (isFolder) folders.set(folder.id, item);
@@ -145,7 +146,9 @@ export function prepare(index: Index, now = Date.now()) {
         (modeFor(index, folder, "Priority") && folders.get(folder.id));
       if (branch) rootBranches.set(node.id, branch);
     }
-    for (const note of node.cards) add(folder, note);
+    const owner = mintOwner(index, folder);
+    const sharedMint = owner ? owner.metadata?.mint ?? 0 : undefined;
+    for (const note of node.cards) add(folder, note, false, sharedMint);
   }
   return {
     index,
@@ -254,6 +257,7 @@ export function distribution(
   const { index, items } = s;
   const states = requirementStates(s, session, preset);
   const bounds = preset.bounds.map((b) => {
+    if ("minutes" in b) return { ...b, value: b.minutes };
     const ref = items.get(b.nid);
     if (!ref) {
       throw new Error(
@@ -265,13 +269,15 @@ export function distribution(
   });
   function allows(item: Item) {
     if (item.needs.some((n) => states.get(n) === false)) return false;
-    const applies = (f: string) => !item.isFolder || modeFor(index, item.folder, f);
+    // A Mint limit tests each card's effective duration, never a branch's own metadata.
+    const applies = (f: string) =>
+      !item.isFolder || (f !== "Mint" && modeFor(index, item.folder, f));
     for (const [field, limit] of session.limits) {
       if (applies(field) && item.values[field] >= limit) return false;
     }
     for (const b of bounds) {
       if (!applies(b.field)) continue;
-      const v = item.values[b.field];
+      const v = "minutes" in b ? item.mint : item.values[b.field];
       if (b.op === "<=" ? v > b.value : v < b.value) return false;
     }
     return true;

@@ -3,6 +3,7 @@ import type { Actions } from "./actions.ts";
 import { editCard, setFolderMint } from "./editor.ts";
 import { isMint, mintMinutes, mintOwner } from "./parameters.ts";
 import type { Mint } from "./parameters.ts";
+import type { MintLimit } from "./rules.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import { folderLabel, folderName, itemNotes, itemTitle } from "./tree.ts";
 import { cardTable, itemIcon, markTitle, node, pair } from "./ui.ts";
@@ -11,6 +12,10 @@ export const mintRateRoute = "#competitions/mint";
 
 export function mintText(value: Mint = 0) {
   return value + " min";
+}
+
+export function mintLimitText(limit: MintLimit) {
+  return "Mint " + (limit.op === "<=" ? "≤" : "≥") + " " + mintText(limit.minutes);
 }
 
 // Saved items commit each step. In a form the same controls change only the draft.
@@ -53,10 +58,11 @@ function mintStepper(
   return { controls, refresh, less, more };
 }
 
-export function mintPicker(value: Mint = 0) {
-  const el = select(mintMinutes.map((v): [number, string] => [v, mintText(v)]), value);
-  el.name = "mint";
-  el.id = "edit-mint";
+export function mintSelect(value: Mint | "") {
+  const options: [number | string, string][] = mintMinutes.map((v) => [v, mintText(v)]);
+  if (value === "") options.unshift(["", "Choose a duration"]);
+  const el = select(options, value);
+  el.required = true;
   function read() {
     const minutes = Number(el.value);
     if (el.value === "" || !isMint(minutes)) {
@@ -64,6 +70,13 @@ export function mintPicker(value: Mint = 0) {
     }
     return minutes;
   }
+  return { el, read };
+}
+
+export function mintPicker(value: Mint = 0) {
+  const { el, read } = mintSelect(value);
+  el.name = "mint";
+  el.id = "edit-mint";
   const { controls, refresh } = mintStepper(el, value, (next) => set(next));
   function set(minutes: Mint, inherited = false) {
     el.value = String(minutes);

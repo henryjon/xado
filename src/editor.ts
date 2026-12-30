@@ -283,7 +283,7 @@ export function planFolderDeletion(index: Index, id: number) {
   return {
     cardCount,
     subfolderCount: folders.length - 1,
-    presets: settings?.presets.filter((p) => p.bounds.some((b) => removed.has(b.nid)))
+    presets: settings?.presets.filter((p) => p.bounds.some((b) => "nid" in b && removed.has(b.nid)))
       .map((p) => p.label) ?? [],
     requirements:
       settings?.rules.filter((r) => qualifiedRule(index, r).folders.some((name) => names.has(name)))
