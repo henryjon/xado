@@ -74,7 +74,7 @@ Choose **View touches** for that card’s touch times or **View comparisons** fo
 
 Tap **Data** on the home screen. Use **Data** above any of these views to return to the menu. The database icon in the header still opens **Data & sync** for backups and device sync.
 
-- **Tournament tables** opens on **Priority**. Choose **Overall** or the tournament for a Recursive folder. Uniform folders appear once in their parent tournament. **Frog** and **Capacity** each have one Overall tournament. A folder that shares the selected field represents its cards in one row. Tap any row to open that card or folder.
+- **Tournament tables** opens on **Priority**. Choose **Overall** or the tournament for a Recursive folder. Uniform folders appear once in their parent tournament. Tap any row to open that card or folder.
 - **Mint** lists durations from shortest to longest, with **Not set** last. A folder sharing Mint replaces all its descendants in this list. Live and locked items stay visible. Tap **−** or **+** to save the previous or next duration immediately. From **Not set**, **+** sets 1 minute. Tap the middle button to choose any duration or clear it with **Not set**, then tap **Save**. Tap the title or folder path to open the item.
 - **Comparisons** shows the result and the touch age used for each participant. **Just touched** means zero days and **Constant** means the question used no touch age. Filter by field or choose **Current model** or **Archived**. Tap a row for the exact values in days, both note IDs, the original timestamp and any earlier rating details.
 
@@ -138,11 +138,13 @@ Each choice shows the card’s own **Score**, calculated the same way as on the 
 
 ## Rate
 
-Open **Rate** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
+**Frog** and **Capacity** tournaments are paused. Their ratings, sharing settings and comparisons remain in the library. Contract presets can still use them as limits. Only **Priority** contributes to the Rate list, badge, variance chart and tournament tables.
+
+Open **Rate** to rank tournaments with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
 
 When durations are missing, **Mint** appears beside the **Rate** heading with a count. Tap it and choose a duration to save it and advance to the next item. **Skip** leaves the value blank and moves on. Each **One Mint** folder appears once for its whole subtree. Live and locked cards are included. Once all durations are set, the button disappears from Rate. These edits leave comparisons and total variance unchanged.
 
-The **Total variance** chart sums every tournament in the list at full precision. Under the current total, **Badge clears at** shows the threshold for the Home dot. It updates when the tournament card counts or the **Variance per card** setting change.
+The **Total variance** chart sums every tournament in the list at full precision. It plots ratings recorded with the same set of tournament fields. The Priority series begins with the first rating after the pause. Earlier totals combined multiple fields and remain saved with their comparisons. Under the current total, **Badge clears at** shows the threshold for the Home dot. It updates when the tournament card counts or the **Variance per card** setting change.
 
 The chart opens on **Today** (from local midnight). Choose **2d** for 48 hours, **7d** for seven days or **1m** for one calendar month. The signed change compares the current total with the value just before the first recorded rating in that period. Eligible cards and touch ages can change between ratings.
 
@@ -162,11 +164,11 @@ Every fit weights each unarchived comparison by `2^(-age in days / half-life in 
 
 For recurring Priority entries, Rate evaluates uncertainty at the actual time since the entry’s last touch, using the same seven-day estimate as Contract for an untouched entry. Other ratings use their constant value. Rate recomputes these variances from the cached covariance matrices when you revisit the list, so touch ages can change without another model fit.
 
-Recurring participants show the hypothetical days since touch above the title. Each item shows its **Maction** below the title when filled in. Tap either card to answer the field’s question, or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. A choice indicates higher Priority, or a lower value for Frog and Capacity. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
+Recurring participants show the hypothetical days since touch above the title. Each item shows its **Maction** below the title when filled in. Tap either card to answer the field’s question, or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. Choose the item with higher Priority. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
 
 After every answer a local worker refits the full field using its comparison history. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters → Rate**. Tap **Continue** for another round. When you started from Home, **End session** returns to the updated tournament list.
 
-Open **Tournament tables and model fits** and select a field for ranks, means and standard deviations at touch age zero. Tap a row to open the card or folder. **Refit all fields** rebuilds every model without adding comparisons. The model uses tournament constraints, five decay scales, sharing rules and a draw parameter.
+Open **Tournament tables and model fits** for ranks, means and standard deviations at touch age zero. Tap a row to open the card or folder. **Refit tournaments** rebuilds the active tournament models without adding comparisons. The model uses tournament constraints, five decay scales, sharing rules and a draw parameter.
 
 For each candidate question, Rate estimates the **expected reduction in each current rating’s variance** across A wins, B wins and Draw. The pair score is `sum(Δᵢ^p)` across all entries in that tournament, where Δᵢ is the expected reduction for entry i. Rate includes effects on other entries through shared parameters and correlations. It searches hypothetical touch ages and refines the best candidates on a log scale. Those hypothetical ages affect what you are asked, while the objective always values improvements at the actual touch ages. The pair score also appears in **Prediction** and **Last answer saved**.
 
@@ -286,7 +288,7 @@ With **Branch** set to **False**, these settings apply within the current tourna
 
 A **Recursive** or **Uniform** subfolder participates as one entry in that group. Its contents follow its own settings. **Recursive** applies both switches in its separate tournament. Inside **Uniform**, **All recurring** applies to the cards and **Share decay** takes effect once the cards have separate Priority scores.
 
-Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. In a library with saved settings, changing a switch refits the affected field. Moving, adding or deleting a card refits all fields. Sources with no fit appear as **Unrated**. Use **Refit all fields** in Rate to rebuild the models.
+Changes save immediately on the device, including offline, and sync automatically when connected. **All folder details** and card details show the current source and Priority tournament. In a library with saved settings, changing a switch refits the affected field. Moving, adding or deleting a card refits all fields. Sources with no fit appear as **Unrated**. Use **Refit tournaments** in Rate to rebuild the active tournament models.
 
 ### When a rating is N/A
 

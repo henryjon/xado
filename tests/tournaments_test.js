@@ -27,7 +27,9 @@ Deno.test("rank by total current variance and count each entry once", () => {
       { tournament: "A", entries: entries(3, 4) },
       { tournament: "B", entries: entries(3, 4, 0, 0) },
     ]],
-    ["Capacity", [{ tournament: "C", entries: entries(1, 5) }]],
+    ["Effort", [{ tournament: "C", entries: entries(1, 5) }]],
+    ["Capacity", [{ tournament: "D", entries: entries(20, 50) }]],
+    ["Frog", [{ tournament: "E", entries: entries(60, 70) }]],
   ]);
   const rows = rankTournaments(fields);
   assert.deepEqual(rows.map((t) => [t.tournament, t.score, t.cards]), [
@@ -38,7 +40,7 @@ Deno.test("rank by total current variance and count each entry once", () => {
 });
 
 Deno.test("zero variances and numerical noise cannot subtract from total variance", () => {
-  const fields = new Map([["Frog", [
+  const fields = new Map([["Priority", [
     { tournament: "A", entries: entries(100, 100, -1e-10) },
     { tournament: "B", entries: entries(0, 0) },
   ]]]);

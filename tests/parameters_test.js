@@ -114,10 +114,16 @@ Deno.test("Rate applies direct and inherited lockouts to shared parameters and r
   assert.deepEqual(active(index, "Capacity", now), [1]);
   assert.deepEqual(active(index, "Capacity", now + day - 1), [1]);
   const match = (id, at) =>
-    cardTournament(index, index.notes.get(id), "Capacity", ratingPool(index, at));
+    cardTournament(index, index.notes.get(id), "Priority", ratingPool(index, at));
   assert.equal(match(2, now), undefined);
   assert.equal(match(1, now).opponents, 0);
-  assert.equal(match(2, now + day).opponents, 1);
+  assert.equal(match(1, now + day).opponents, 1);
+  for (const field of ["Capacity", "Frog"]) {
+    assert.equal(
+      cardTournament(index, index.notes.get(1), field, ratingPool(index, now + day)),
+      undefined,
+    );
+  }
   assert.deepEqual(active(index, "Priority", now + day), [1, 2, 10, 20]);
   assert.deepEqual(active(index, "Capacity", now + day), [1, 2]);
   const mixed = setLive(index, 1, true);

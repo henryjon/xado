@@ -1123,6 +1123,14 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
   }
 });
 
+function addRatingFields(data, ...fields) {
+  for (const field of fields) {
+    data.info.fields[field] = {};
+    for (const folder of data.folders) folder.parameters.one[field] = false;
+    for (const note of data.notes) note.ratings[field] = { source: null, atExport: null };
+  }
+}
+
 async function openTournamentTables(page, index) {
   const root = new Element("section");
   const visited = [];
@@ -1196,13 +1204,9 @@ Deno.test("tournament fields share Rate's grouping and sum Contract probabilitie
     });
     data.states = [];
     data.info.count = data.notes.length;
-    for (const field of ["Frog", "Capacity"]) {
-      data.info.fields[field] = {};
-      for (const folder of data.folders) folder.parameters.one[field] = false;
-      for (const note of data.notes) note.ratings[field] = { source: null, atExport: null };
-    }
-    data.folders[1].parameters.one.Frog = true;
-    data.folders[3].parameters.one.Capacity = true;
+    addRatingFields(data, "Frog", "Capacity", "Effort", "Cost");
+    data.folders[1].parameters.one.Effort = true;
+    data.folders[3].parameters.one.Cost = true;
     data.folders[3].parameters.oneMint = true;
     let index = indexLibrary(data);
     for (const id of [2, 3, 4]) index = ensureFolder(index, index.folders.get(id));
@@ -1215,7 +1219,12 @@ Deno.test("tournament fields share Rate's grouping and sum Contract probabilitie
         control.value = value;
         control.onchange();
       };
-      assert.ok(!picker("Field").children.some((el) => el.value === "Mint"));
+      assert.deepEqual(picker("Field").children.map((el) => el.value), [
+        "Priority",
+        "Effort",
+        "Cost",
+      ]);
+      assert.ok(!root.all.some((el) => ["Frog", "Capacity"].includes(el.textContent)));
       const tournaments = () => picker("Tournament").children.map((el) => el.textContent);
       const rows = () => root.all.filter((el) => el.className === "tournament-entry");
       const title = (row) => row.all.find((el) => el.tag === "button").textContent;
@@ -1226,8 +1235,8 @@ Deno.test("tournament fields share Rate's grouping and sum Contract probabilitie
       assert.deepEqual(titles(), ["C", "Group"]);
       for (
         const [field, expected] of [
-          ["Frog", ["Child", "D"]],
-          ["Capacity", ["C", "D", "Shared"]],
+          ["Effort", ["Child", "D"]],
+          ["Cost", ["C", "D", "Shared"]],
         ]
       ) {
         choose("Field", field);
@@ -1745,9 +1754,7 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
     const data = fixture();
     // A saved per-tournament limit must never become the per-card setting.
     data.info.rateBadgeThreshold = 20;
-    data.info.fields.Frog = {};
-    for (const folder of data.folders) folder.parameters.one.Frog = false;
-    for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
+    addRatingFields(data, "Frog", "Capacity", "Effort");
     let index = indexLibrary(data);
     const tile = new Element("button"), badge = new Element("span");
     const update = rateBadge(tile, badge);
@@ -1770,7 +1777,7 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
         entries: Array(2).fill({ recurring: false, cov: [[v / 2]] }),
       })),
     });
-    // Include all tournaments in the refitted field and the untouched Frog field.
+    // Include all tournaments in the refitted field and the untouched Effort field.
     assert.ok(Math.abs(recorded.totalVariance.before - 92.54) < 1e-10);
     assert.equal(recorded.totalVariance.after, 55);
     assert.ok(!root.all.some((el) => el.tag === "sup"));
@@ -1828,7 +1835,7 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
     await save("9.254");
     await competitionsView(root, {})(index);
     assert.ok(root.all.some((el) => el.textContent === "Badge clears at 92.54 or below"));
-    assert.deepEqual(calls, ["Priority", "Frog"]);
+    assert.deepEqual(calls, ["Priority", "Effort"]);
     assert.equal(index.data.info.models, undefined);
     const pending = update(index);
     await update(null);
@@ -1898,9 +1905,7 @@ Deno.test("Rate measures both totals at answer time and never saves a partial su
   };
   try {
     const data = fixture();
-    data.info.fields.Frog = {};
-    for (const folder of data.folders) folder.parameters.one.Frog = false;
-    for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
+    addRatingFields(data, "Effort");
     const index = indexLibrary(data);
     assert.equal(await withTotalVariance(index, entry, result), entry);
     const partial = await tournamentRankings(index);
@@ -1908,7 +1913,11 @@ Deno.test("Rate measures both totals at answer time and never saves a partial su
     assert.equal(partial.total, undefined);
     fails = false;
     const logged = await withTotalVariance(index, entry, result);
-    assert.deepEqual(logged.totalVariance, { before: 19, after: 12 });
+    assert.deepEqual(logged.totalVariance, {
+      before: 19,
+      after: 12,
+      fields: ["Priority", "Effort"],
+    });
     assert.equal(entry.totalVariance, undefined);
   } finally {
     globalThis.Worker = worker;
@@ -2096,8 +2105,20 @@ Deno.test("Rate chart starts today, changes period and inspects before and after
     const now = new Date(2026, 2, 31, 12).getTime(), hour = 3600000;
     const midnight = new Date(now).setHours(0, 0, 0, 0);
     const month = new Date(2026, 1, 28, 12).getTime();
-    const rating = (at, before, after) => ({ at, field: "Frog", totalVariance: { before, after } });
+    const fields = ["Priority"];
+    const rating = (at, before, after) => ({
+      at,
+      field: "Priority",
+      totalVariance: { before, after, fields },
+    });
     const log = [
+      // Totals from a broader set of fields cannot be compared with Priority alone.
+      { at: now, field: "Priority", totalVariance: { before: 5000, after: 4800 } },
+      {
+        at: now,
+        field: "Priority",
+        totalVariance: { before: 6000, after: 5800, fields: ["Frog", "Priority"] },
+      },
       rating(now - hour, 1345.25, 1346),
       rating(now + 1, 5, 6),
       { at: now - 2 * hour },
@@ -2107,7 +2128,8 @@ Deno.test("Rate chart starts today, changes period and inspects before and after
       rating(now - 7 * 24 * hour, 1800, 1750),
       rating(now - 48 * hour, 1400, 1390),
     ];
-    const render = varianceChart();
+    const chart = varianceChart();
+    const render = (entries, totals, time) => chart(entries, totals, time, fields);
     const totals = { variance: 1347, cards: 865, threshold: 865 };
     const root = render(log, totals, now);
     const find = (text) => root.all.find((el) => el.textContent === text);
@@ -2119,7 +2141,7 @@ Deno.test("Rate chart starts today, changes period and inspects before and after
     plot().onpointermove({ clientX: 20 });
     assert.ok(find("1370.0 → 1350.0"));
     plot().onkeydown({ key: "ArrowRight", preventDefault() {} });
-    assert.match(plot()["aria-valuetext"], /Frog, 1345.3 → 1346.0/);
+    assert.match(plot()["aria-valuetext"], /Priority, 1345.3 → 1346.0/);
     for (
       const [range, summary] of [
         ["2d", "-53.0 · 3 ratings"],
@@ -2159,6 +2181,7 @@ Deno.test("Rate shows the tournament total and change after each saved answer, i
   try {
     const data = fixture();
     data.info.ratingsPerRound = 2;
+    addRatingFields(data, "Frog", "Capacity");
     for (const id of [3, 4]) data.notes.push({ ...data.notes[1], id });
     data.info.count = data.notes.length;
     const { root, find, saved, initialTotal } = await startRate(data);
@@ -2173,8 +2196,10 @@ Deno.test("Rate shows the tournament total and change after each saved answer, i
     for (const key of ["A", "Space"]) {
       await root.all.find((el) => el["aria-keyshortcuts"] === key).onclick();
       const { rows } = await tournamentRankings(saved.at(-1));
+      assert.deepEqual(rows.map((row) => row.field), ["Priority"]);
       assert.equal(total(), rows[0].score.toFixed(1));
       const { totalVariance } = saved.at(-1).data.comparisons.at(-1);
+      assert.deepEqual(totalVariance.fields, ["Priority"]);
       assert.equal(totalVariance.before.toFixed(1), before.toFixed(1));
       assert.equal(totalVariance.after, rows[0].score);
       const change = rows[0].score - before;
@@ -2187,9 +2212,12 @@ Deno.test("Rate shows the tournament total and change after each saved answer, i
     assert.equal(metric().children.length, 2);
     await find("End session").onclick();
     assert.equal(metric(), undefined);
-    assert.ok(find("All tournaments"));
+    assert.ok(find("Priority tournaments"));
     assert.ok(root.all.some((el) => el.textContent?.endsWith(" · 2 ratings")));
     assert.ok(root.all.some((el) => el.role === "slider"));
+    await find("Refit tournaments").onclick();
+    assert.deepEqual(Object.keys(saved.at(-1).data.info.models), ["Priority"]);
+    assert.deepEqual(Object.keys(saved.at(-1).data.info.fields), ["Priority", "Frog", "Capacity"]);
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -2516,9 +2544,8 @@ Deno.test("card Rate explains shared fields, follows eligibility and respects a 
   try {
     const data = fixture();
     data.info.ratingsPerRound = 1;
-    data.info.fields.Frog = { selected_is_lower: true };
-    for (const f of data.folders) f.parameters.one.Frog = false;
-    for (const n of data.notes) n.ratings.Frog = { source: null, atExport: null };
+    addRatingFields(data, "Capacity", "Frog", "Effort");
+    data.info.fields.Effort.selected_is_lower = true;
     data.folders[1].parameters.branch = "one";
     const base = indexLibrary(data);
     let i = ensureFolder(base, base.folders.get(2));
@@ -2526,9 +2553,10 @@ Deno.test("card Rate explains shared fields, follows eligibility and respects a 
     const find = (text) => root.all.find((el) => el.textContent === text);
     const render = competitionsView(root, { save: (_, apply) => apply() }, 1);
     render(i);
+    assert.ok(!find("Capacity") && !find("Frog"));
     assert.ok(find("Priority").disabled && find("Shared by Child"));
-    assert.ok(!find("Frog").disabled && find("1 rating per round"));
-    await find("Frog").onclick();
+    assert.ok(!find("Effort").disabled && find("1 rating per round"));
+    await find("Effort").onclick();
     assert.ok(!root.all.some((el) => el.className === "rate-maction"));
     await find("Draw").onclick();
     assert.ok(find("Round complete."));
@@ -2536,10 +2564,10 @@ Deno.test("card Rate explains shared fields, follows eligibility and respects a 
     assert.ok(!find("Draw"));
     i = setLive(i, 2, true);
     render(i);
-    assert.ok(find("Frog").disabled && find("Overall · No eligible opponents"));
+    assert.ok(find("Effort").disabled && find("Overall · No eligible opponents"));
     i = setLive(i, 2, false);
     render(i);
-    await find("Frog").onclick();
+    await find("Effort").onclick();
     assert.ok(find("Draw"));
     render(setLive(i, 1, true));
     assert.ok(

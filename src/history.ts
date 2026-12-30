@@ -50,7 +50,7 @@ export interface Comparison {
   second: Participant;
   outcome: "first" | "second" | "draw";
   archived: boolean;
-  totalVariance?: { before: number; after: number };
+  totalVariance?: { before: number; after: number; fields?: string[] };
   originalRatings?: Record<string, string>;
 }
 
@@ -85,6 +85,15 @@ function validNumber(n: number) {
 
 function validVariance(n: number) {
   return Number.isFinite(n) && n >= 0;
+}
+
+function validTotals({ field, totalVariance }: Comparison) {
+  if (totalVariance === undefined) return true;
+  if (!validVariance(totalVariance?.before) || !validVariance(totalVariance?.after)) return false;
+  const fields = totalVariance.fields;
+  return fields === undefined || (Array.isArray(fields) && fields.includes(field) &&
+    fields.every((name) => typeof name === "string" && name.length > 0) &&
+    new Set(fields).size === fields.length);
 }
 
 function validClaim(t: Touch) {
@@ -127,8 +136,7 @@ export function checkHistory(data: HistoryData) {
       typeof c.field !== "string" || !c.field || !participant(c.first) || !participant(c.second) ||
       !["first", "second", "draw"].includes(c.outcome) || typeof c.archived !== "boolean" ||
       c.id !== [c.field, c.at, c.first.nid, c.second.nid].join("/") || comparisons.has(c.id) ||
-      (c.totalVariance !== undefined &&
-        (!validVariance(c.totalVariance?.before) || !validVariance(c.totalVariance?.after))) ||
+      !validTotals(c) ||
       (c.originalRatings !== undefined &&
         (!c.originalRatings || typeof c.originalRatings !== "object" ||
           Array.isArray(c.originalRatings) || Object.values(c.originalRatings).some((v) =>

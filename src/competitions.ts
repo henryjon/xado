@@ -10,6 +10,13 @@ import { resolveParameter } from "./parameters.ts";
 import { itemTitle } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
 
+// Pause these tournaments without changing stored parameters, history or Contract bounds.
+const pausedTournaments = new Set(["Capacity", "Frog"]);
+
+export function tournamentFields(index: Index) {
+  return [...index.layouts.keys()].filter((field) => !pausedTournaments.has(field));
+}
+
 export function ratingsPerRound(index: Index) {
   return index.data.info.ratingsPerRound ?? 5;
 }
@@ -73,7 +80,7 @@ export function cardTournament(
   field: string,
   eligible = ratingPool(index),
 ) {
-  if (!eligible.has(note.id) || !index.layouts.has(field)) return;
+  if (!eligible.has(note.id) || !index.layouts.has(field) || pausedTournaments.has(field)) return;
   const { owner, tournament: id } = resolveParameter(index, home(index, note), field, note);
   if (owner) return { owner };
   if (id === undefined) return;
@@ -226,6 +233,7 @@ export function rankTournaments(
 ) {
   const rows: RankedTournament[] = [];
   for (const [field, tournaments] of fields) {
+    if (pausedTournaments.has(field)) continue;
     // Exact ties keep the field order and then the folder name.
     const ordered = [...tournaments].sort((a, b) =>
       a.tournament < b.tournament ? -1 : a.tournament > b.tournament ? 1 : 0

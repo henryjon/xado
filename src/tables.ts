@@ -1,7 +1,7 @@
 import type { Index, Note } from "./storage.ts";
 import { estimate } from "./storage.ts";
 import { modeFor } from "./parameters.ts";
-import { participants, ratingPool } from "./competitions.ts";
+import { participants, ratingPool, tournamentFields } from "./competitions.ts";
 import type { Distribution, Selection } from "./contract.ts";
 import { bar, button, label, select } from "./actions.ts";
 import type { Actions } from "./actions.ts";
@@ -122,12 +122,13 @@ export function samplingTables(
   unrestricted: Distribution,
   go: Actions["go"],
 ) {
-  const fields = [...index.layouts.keys()];
+  const fields = tournamentFields(index);
   if (!fields.length) return node("p", "No fields.");
   const picker = select(
     fields.map((f) => [f, f]),
-    index.layouts.has("Priority") ? "Priority" : fields[0],
+    fields.includes("Priority") ? "Priority" : fields[0],
   );
+  picker.disabled = fields.length === 1;
   const root = node("div"), view = node("div");
   const columns = [...results.keys()];
   function show() {

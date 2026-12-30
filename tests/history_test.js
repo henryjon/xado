@@ -388,6 +388,8 @@ Deno.test("restore rejects standalone card and history files, invalid events and
       (f) => f.comparisons[0].totalVariance = { before: 12 },
       (f) => f.comparisons[0].totalVariance = { before: -1, after: 12 },
       (f) => f.comparisons[0].totalVariance = { before: 5, after: "3" },
+      (f) => f.comparisons[0].totalVariance = { before: 5, after: 3, fields: ["Frog"] },
+      (f) => f.comparisons[0].totalVariance = { before: 5, after: 3, fields: "Priority" },
     ]
   ) {
     const file = exampleBackup();
@@ -480,6 +482,7 @@ Deno.test("history persists through offline restart, encrypted transfer, simulta
   const old = await syncOnce(base, start, undefined, host.fetch);
   const data = exampleBackup();
   data.comparisons[0].totalVariance = { before: 1357.299961, after: 1318.916761 };
+  data.comparisons[1].totalVariance = { before: 20, after: 15, fields: ["Priority"] };
   const library = readBackup(JSON.stringify(data));
   globalThis.indexedDB = database();
   try {

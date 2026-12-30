@@ -21,6 +21,7 @@ import {
   ratingsPerRound,
   totalVariance,
   tournamentCache,
+  tournamentFields,
 } from "./competitions.ts";
 import type { RankedTournament, Result } from "./competitions.ts";
 import { inactiveUntil } from "./contract.ts";
@@ -157,14 +158,19 @@ function rankedList(
   return list;
 }
 
-function fieldTables(index: Index, go: Actions["go"], refitAll: () => Promise<void>) {
+function fieldTables(
+  index: Index,
+  fields: string[],
+  go: Actions["go"],
+  refitAll: () => Promise<void>,
+) {
   const info = index.data.info;
-  const fields = Object.keys(info.fields);
   const picker = select(fields.map((field) => [field, field]), fields[0]);
+  picker.disabled = fields.length === 1;
   const view = node("div");
   const charts = details(
     "Tournament tables and model fits",
-    bar(label("Field", picker), button("Refit all fields", refitAll)),
+    bar(label("Field", picker), button("Refit tournaments", refitAll)),
     view,
   );
   function show() {
@@ -241,7 +247,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     const picker = panel("Choose a field");
     const size = ratingsPerRound(index);
     picker.append(node("p", size + (size === 1 ? " rating" : " ratings") + " per round", "sub"));
-    for (const field of Object.keys(index.data.info.fields)) {
+    for (const field of tournamentFields(index)) {
       const match = cardTournament(index, note, field, eligible);
       const choice = button(field, () => {
         if (match?.opponents) return startRound(index, field, match.tournament.id);
@@ -271,24 +277,29 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     });
     if (token !== generation || current !== index) return;
     status.hidden = true;
-    if (total) root.append(chart(index.data.comparisons, total, at));
+    const fields = tournamentFields(index);
+    if (!fields.length) {
+      root.append(node("p", "No active tournament fields."));
+      return;
+    }
+    if (total) root.append(chart(index.data.comparisons, total, at, fields));
     function start(row: RankedTournament) {
       const folder = index.data.folders.find((f) => f.name === row.tournament)!;
       return startRound(index, row.field, folder.id);
     }
-    root.append(fieldTables(index, actions.go, async () => {
+    root.append(fieldTables(index, fields, actions.go, async () => {
       saving = true;
-      progress = "Refitting all fields…";
+      progress = "Refitting tournaments…";
       error = "";
       render(index);
       try {
-        await actions.save(index, () => refit(index, Object.keys(index.data.info.fields)));
+        await actions.save(index, () => refit(index, fields));
       } catch (e) {
         error = message(e);
       } finally {
         progress = "";
         saving = false;
-        render(current);
+        await render(current);
       }
     }));
     const heading = bar(node("h2", "Tournament uncertainty"));

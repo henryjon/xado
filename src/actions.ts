@@ -8,6 +8,7 @@ import {
   rankTournaments,
   totalVariance,
   tournamentCache,
+  tournamentFields,
   variancePerCard,
 } from "./competitions.ts";
 import { element, node } from "./ui.ts";
@@ -85,7 +86,7 @@ async function tournamentSummaries(index: Index, now: number, progress?: (field:
   const { fields, until } = tournamentCache(index, now);
   const totals = new Map<string, Result["summaries"]>();
   const failures: string[] = [];
-  for (const field of Object.keys(index.data.info.fields)) {
+  for (const field of tournamentFields(index)) {
     progress?.(field);
     let task = fields.get(field);
     try {
@@ -136,7 +137,7 @@ export async function tournamentRankings(
 export async function withTotalVariance(index: Index, entry: Comparison, result: Result) {
   const { totals, failures } = await tournamentSummaries(index, entry.at);
   // A failure in an unrelated field must not lose the answer or log a partial sum.
-  if (failures.length) return entry;
+  if (failures.length || !totals.has(result.field)) return entry;
   const sum = (summaries: Result["summaries"]) =>
     summaries.reduce((v, t) => v + totalVariance(t.entries, entry.at), 0);
   let unchanged = 0;
@@ -145,7 +146,7 @@ export async function withTotalVariance(index: Index, entry: Comparison, result:
   }
   const before = unchanged + sum(totals.get(result.field)!);
   const after = unchanged + sum(result.summaries);
-  return { ...entry, totalVariance: { before, after } };
+  return { ...entry, totalVariance: { before, after, fields: [...totals.keys()] } };
 }
 
 export async function refit(index: Index, fields: string[]) {
