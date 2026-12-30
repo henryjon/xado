@@ -32,7 +32,7 @@ import {
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { claimFields } from "./claim-ui.ts";
-import { cardLockouts, itemScore } from "./contract.ts";
+import { itemLockouts, itemScore, lockoutScope } from "./contract.ts";
 import type { Touch } from "./history.ts";
 import { itemRecurrence, mintOwner, recurrenceAt } from "./parameters.ts";
 import { mintPicker } from "./mint-ui.ts";
@@ -592,40 +592,31 @@ export function touchButtons(index: Index, actions: Actions, target: TouchTarget
   ];
 }
 
-export function lockoutButton(
-  index: Index,
-  actions: Actions,
-  note: Note,
-  folder: Folder,
-) {
+export function lockoutButton(index: Index, actions: Actions, item: Note | Folder) {
   return button("Lockout", () => {
     const timing = lockoutTiming(index, actions);
-    // A competing folder represents its subtree. Its metadata ID is not a card ID.
-    const representative = index.folderSources.get(note.id);
-    const ancestors = new Set<number>();
-    for (let f = index.tree.byId.get(folder.id); f?.parent; f = f.parent) {
-      ancestors.add(f.id);
-    }
+    const { card, folder, folders } = lockoutScope(index, item);
     const scope = folderPicker(index, {
       label: "Lockout scope",
-      selected: representative?.id ?? "note",
-      extra: representative ? undefined : ["note", "Lock this card"],
-      allowed: (candidate) => ancestors.has(candidate.id),
+      selected: card ? "note" : folder.id,
+      extra: card ? ["note", "Lock this card"] : undefined,
+      allowed: (candidate) => folders.has(candidate.id),
     });
+    const title = "schedules" in item ? itemTitle(index, item) : folderName(item);
     modal("Lockout", [
-      markActivity(node("p", itemTitle(index, note)), index, note),
+      markActivity(node("p", title), index, item),
       scope.field,
       node(
         "p",
-        representative
-          ? "This locks all cards in the selected folder and its subfolders."
-          : "Choosing a folder locks all cards in it and its subfolders.",
+        card
+          ? "Choosing a folder locks all cards in it and its subfolders."
+          : "This locks all cards in the selected folder and its subfolders.",
       ),
       ...timing.fields,
     ], () => {
       return timing.save(
-        scope.value === "note"
-          ? { kind: "note", id: note.id }
+        card && scope.value === "note"
+          ? { kind: "note", id: card.id }
           : { kind: "folder", id: Number(scope.value) },
       );
     }, "Apply lockout");
@@ -717,24 +708,27 @@ function lockoutList(index: Index, actions: Actions, entries: Lockout[]) {
   return list;
 }
 
-export function cardViews(index: Index, actions: Actions, note: Note) {
-  const lockouts = node("section", undefined, "paper panel");
-  lockouts.id = "card-lockouts";
-  const buttons = bar(...historyButtons(actions, note));
-  buttons.className = "tools card-views";
+export function lockoutPanel(index: Index, actions: Actions, item: Note | Folder) {
+  const lockouts = node("section", undefined, "paper panel active-lockouts");
 
   // Edits create a new view. Timer refreshes only need to remove expired
   // rows, so leave the buttons and keyboard focus intact between expiries.
   let shown = -1;
   function refresh() {
-    const entries = cardLockouts(index, note);
+    const entries = itemLockouts(index, item);
     if (entries.length === shown) return;
     shown = entries.length;
     lockouts.hidden = !shown;
     lockouts.replaceChildren();
     if (shown) lockouts.append(node("h2", "Active lockouts"), lockoutList(index, actions, entries));
   }
-  return { buttons, lockouts, refresh };
+  return { lockouts, refresh };
+}
+
+export function cardViews(index: Index, actions: Actions, note: Note) {
+  const buttons = bar(...historyButtons(actions, note));
+  buttons.className = "tools card-views";
+  return { buttons, ...lockoutPanel(index, actions, note) };
 }
 
 export function cardActions(index: Index, actions: Actions, note: Note) {
@@ -742,7 +736,7 @@ export function cardActions(index: Index, actions: Actions, note: Note) {
   return bar(
     button("Edit card", () => edit(index, actions, folder, note), "action primary"),
     ...touchButtons(index, actions, note.id),
-    lockoutButton(index, actions, note, folder),
+    lockoutButton(index, actions, note),
     button("Rate", () => actions.go("#competitions/" + note.id)),
     deleteCardButton(index, actions, note),
   );

@@ -109,11 +109,21 @@ export function unlockedLiveCards(index: Index, now = Date.now()) {
   return live;
 }
 
-export function cardLockouts(index: Index, note: Note, now = Date.now()) {
+// A folder can be locked even if it has no metadata or Priority entry.
+// Rate may supply its representative note, which has a different ID.
+export function lockoutScope(index: Index, item: Note | Folder) {
+  const target = "schedules" in item ? index.folderSources.get(item.id) ?? item : item;
+  const card = "schedules" in target ? target : undefined;
+  const folder = card ? cardFolder(index.tree, card) : index.tree.byId.get(target.id)!;
   const folders = new Set<number>();
-  for (let f: FolderNode | null = cardFolder(index.tree, note); f; f = f.parent) folders.add(f.id);
+  for (let f: FolderNode | null = folder; f; f = f.parent) folders.add(f.id);
+  return { card, folder, folders };
+}
+
+export function itemLockouts(index: Index, item: Note | Folder, now = Date.now()) {
+  const { card, folders } = lockoutScope(index, item);
   return activeLockouts(index, now)
-    .filter((l) => l.kind === "note" ? l.id === note.id : folders.has(l.id))
+    .filter((l) => l.kind === "note" ? l.id === card?.id : folders.has(l.id))
     .sort((a, b) => b.until - a.until);
 }
 

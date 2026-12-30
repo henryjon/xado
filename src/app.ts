@@ -49,6 +49,8 @@ import {
   edit,
   editCardField,
   historyButtons,
+  lockoutButton,
+  lockoutPanel,
   moveCardsDialog,
   newFolder,
   touchButtons,
@@ -883,6 +885,7 @@ function navigate() {
     element("path").append(markActivity(back, library, item));
   }
   const folder = library.folders.get(currentFolder?.id ?? library.tree.root.id);
+  let refreshFolderLocks: (() => void) | undefined;
   if (gaps) {
     element("library-tools").append(
       node(
@@ -904,8 +907,14 @@ function navigate() {
       tools.append(button("New folder", () => newFolder(library, actions, folder)));
       if (currentFolder.parent) {
         tools.append(button("Edit folder", () => edit(library, actions, folder, undefined, true)));
-        tools.append(...touchButtons(library, actions, folder));
+        tools.append(
+          ...touchButtons(library, actions, folder),
+          lockoutButton(library, actions, folder),
+        );
         if (folder.metadata) tools.append(...historyButtons(actions, folder.metadata));
+        const panel = lockoutPanel(library, actions, folder);
+        tools.append(panel.lockouts);
+        refreshFolderLocks = panel.refresh;
       }
     }
   }
@@ -950,7 +959,7 @@ function navigate() {
     );
     renderList(saved?.activity?.shown);
   }
-  refreshOnUnlock(library);
+  refreshOnUnlock(library, refreshFolderLocks);
   scrollTo(0, saved?.y ?? 0);
   const focus = saved?.row && document.getElementById(saved.row);
   (focus || element("heading")).focus({ preventScroll: true });

@@ -27,7 +27,7 @@ Tap **Move deck**. Expand the selected card count to review all the titles and t
 
 A card is **Inactive** whenever **Live** is on or a lockout applies to the card or one of its parent folders. Inactive titles appear in grey. The orange dot still identifies Live cards. You can open, edit, touch and claim them as usual. Requirements and preset limits affect individual Contract draws only.
 
-Use **Lockout** to temporarily exclude the card or one of its parent folders from Contract and Rate. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time. A lockout leaves the touch history unchanged.
+Tap **Lockout** on a card or open a folder in **Tree** and tap **Lockout**. The current card or folder is selected by default. You can also choose a parent folder. A folder lockout excludes all its cards and subfolders from Contract and Rate, even with Branch off. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time. A lockout leaves the touch history unchanged.
 
 All times use your device’s local time zone and a 24-hour clock. In **Claim**, **Edit touch** and **Lockout**, choose the date, hour (00–23) and minute (00–59). For example, select **00** and **00** for midnight.
 
@@ -66,7 +66,7 @@ In **Tree**, turn on **One gap** to show one folder row in **Gaps** in place of 
 
 The outermost **One gap** folder covers its entire subtree. Subfolders show **N/A** and the name of the folder grouping them. Turning the parent switch off restores any inner groups. The switch leaves individual histories, recurrence and tournament scores unchanged.
 
-**Active lockouts** appears automatically when a card has any restrictions. It lists the card’s own lockout and those from its parent folders, with the latest expiry first. Choose **Edit** to change the end date and time or set a new duration starting when you save. Choose **Delete** to remove a lockout early. Changing a folder lockout affects every card in that folder and its subfolders. The card stays locked until all applicable lockouts have ended.
+**Active lockouts** appears automatically on a locked card or folder. It lists the item’s own lockout and those from its parent folders, with the latest expiry first. Choose **Edit** to change the end date and time or set a new duration starting when you save. Choose **Delete** to remove a lockout early. Changing a folder lockout affects every card in that folder and its subfolders. The item stays locked until all applicable lockouts have ended.
 
 Choose **View touches** for that card’s touch times or **View comparisons** for every matchup it took part in, including archived results. **This item** marks its side of each comparison, even if the title has changed. Tap the item name above the history to return. Folders with metadata have the same buttons for their own history. For the whole library, use **Statistics → Touches** or **Data → Comparisons**.
 

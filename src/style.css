@@ -403,17 +403,18 @@ dl > div.editable-field { padding-block: 0; }
 .editable-field dd { padding-block: .72rem; cursor: pointer; }
 .editable-field:hover .edit-label, .edit-label:hover { text-decoration: underline; }
 .edit-label:focus-visible { outline-offset: 3px; }
-#card-lockouts ul { margin: 0; padding: 0; list-style: none; }
-#card-lockouts li {
+#library-tools .active-lockouts { flex: 0 0 100%; margin: .25rem 0; }
+.active-lockouts ul { margin: 0; padding: 0; list-style: none; }
+.active-lockouts li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center;
   gap: .25rem 1rem; padding: .5rem 0; overflow-wrap: anywhere;
 }
-#card-lockouts li + li { border-top: 1px solid var(--line); }
+.active-lockouts li + li { border-top: 1px solid var(--line); }
 .lockout-actions { display: flex; gap: .45rem; }
 @media (max-width: 680px) {
-  #card-lockouts li { grid-template-columns: minmax(0, 1fr) auto; column-gap: .5rem; }
+  .active-lockouts li { grid-template-columns: minmax(0, 1fr) auto; column-gap: .5rem; }
   .lockout-actions { grid-column: 2; grid-row: 1 / 3; }
-  #card-lockouts .lockout-actions .action { padding-inline: .65rem; }
+  .active-lockouts .lockout-actions .action { padding-inline: .65rem; }
 }
 #folder-metadata { margin-bottom: 1.1rem; padding: 1.1rem 1.4rem .45rem; overflow-wrap: anywhere; }
 #folder-metadata > h2 { margin: 0; }

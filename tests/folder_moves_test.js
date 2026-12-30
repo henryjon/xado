@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { refit } from "../dist/actions.js";
 import { answer, problem } from "../dist/competitions.js";
-import { cardLockouts, prepare } from "../dist/contract.js";
+import { itemLockouts, prepare } from "../dist/contract.js";
 import {
   addFolder,
   editFolder,
@@ -72,6 +72,25 @@ function move(index, parentId, name = "Child") {
   });
 }
 
+Deno.test("folder lockouts follow parents, ignoring cards with the same ID and child locks", () => {
+  const data = fixture();
+  data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+  const parent = { kind: "folder", id: 2, until: 3000 };
+  const nested = { kind: "folder", id: 3, until: 2000 };
+  const card = { kind: "note", id: 2, until: 4000 };
+  data.info.lockouts = [nested, parent, card];
+  const base = indexLibrary(data);
+  const index = ensureFolder(base, base.folders.get(3));
+  const inside = index.folders.get(3);
+  assert.deepEqual(itemLockouts(index, index.folders.get(2), 1000), [parent]);
+  assert.deepEqual(itemLockouts(index, index.notes.get(2), 1000), [card, parent]);
+  for (const item of [inside, inside.metadata]) {
+    assert.deepEqual(itemLockouts(index, item, 1000), [parent, nested]);
+    assert.deepEqual(itemLockouts(index, item, 2000), [parent]);
+    assert.deepEqual(itemLockouts(index, item, 3000), []);
+  }
+});
+
 Deno.test("a group move changes all selected schedules together and preserves history and preferences", () => {
   const data = library().data;
   data.notes[0].live = true;
@@ -94,7 +113,7 @@ Deno.test("a group move changes all selected schedules together and preserves hi
     const note = moved.notes.get(id);
     assert.deepEqual({ ...note, schedules: base.notes.get(id).schedules }, base.notes.get(id));
     assert.ok(note.schedules.every((s) => s.folderId === 6 && !s.originalFolderId));
-    assert.deepEqual(cardLockouts(moved, note).map((l) => l.id), [5]);
+    assert.deepEqual(itemLockouts(moved, note).map((l) => l.id), [5]);
     assert.deepEqual(prepare(moved).items.get(id).needs, ["At work"]);
   }
   assert.equal(moved.notes.get(2).schedules.length, 2);
@@ -119,7 +138,7 @@ Deno.test("moving a branch changes only its parent link, keeps ID references and
   const before = library();
   const original = structuredClone(before.data);
   const rating = (i) => resolvePriority(i, i.folders.get(4), i.notes.get(2));
-  const locks = (i) => cardLockouts(i, i.notes.get(2)).map((l) => l.id);
+  const locks = (i) => itemLockouts(i, i.notes.get(2)).map((l) => l.id);
   assert.equal(rating(before).tournament, 2);
   assert.deepEqual(locks(before), [3]);
   const next = move(before, 6, "Projects");

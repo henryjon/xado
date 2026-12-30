@@ -503,7 +503,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
           edit(index, actions, folder, participantFolder ? undefined : note, !!participantFolder),
       );
       editItem.setAttribute("aria-label", "Edit " + title);
-      const lockout = lockoutButton(index, actions, note, folder);
+      const lockout = lockoutButton(index, actions, note);
       lockout.setAttribute("aria-label", "Lockout · " + letter + " · " + title);
       const tools = node("div", undefined, "rate-item-actions");
       tools.append(editItem, lockout);

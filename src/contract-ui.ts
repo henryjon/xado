@@ -175,7 +175,7 @@ export function renderLiveCards(
     const row = node("tr"), title = node("td");
     title.append(markTitle(link, index, note));
     const action = node("td");
-    const lockout = lockoutButton(index, actions, note, folder);
+    const lockout = lockoutButton(index, actions, note);
     lockout.setAttribute("aria-label", "Lockout · " + (note.title || "Untitled"));
     action.append(lockout);
     row.append(title, folderCell(index, folder), action);
@@ -453,7 +453,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
             button("Excuses", () => excuses([item], filters, refresh)),
             button("Edit", () => edit(index, actions, folder, note)),
             claimButton(index, actions, note.id),
-            lockoutButton(index, actions, note, folder),
+            lockoutButton(index, actions, note),
           ),
           node(
             "p",

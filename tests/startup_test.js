@@ -30,6 +30,11 @@ class Element {
   }
   setAttribute(name, value) {
     this[name] = value;
+    if (name === "data-inactive-until") this.dataset.inactiveUntil = value;
+  }
+  removeAttribute(name) {
+    delete this[name];
+    if (name === "data-inactive-until") delete this.dataset.inactiveUntil;
   }
   replaceChildren(...children) {
     this.children = children;
@@ -66,6 +71,10 @@ function browser() {
       createDocumentFragment: () => new Element(),
       querySelector: (selector) =>
         selector.startsWith("#") ? get(selector.slice(1)) : new Element(),
+      querySelectorAll(selector) {
+        assert.equal(selector, "[data-inactive-until]");
+        return [...ids.values()].flatMap((el) => el.all.filter((x) => x.dataset.inactiveUntil));
+      },
       addEventListener() {},
     },
     navigator: { onLine: false },
@@ -83,6 +92,7 @@ function browser() {
     },
     localStorage: { setItem: (k, v) => storage.set(k, v), getItem: (k) => storage.get(k) },
     scrollTo() {},
+    confirm: () => true,
     scrollY: 0,
     getComputedStyle: () => ({ backgroundColor: "white" }),
     setInterval() {},
@@ -104,6 +114,42 @@ function clickRow(get, key, id) {
   const row = get("rows").all.find((el) => el.dataset[key] === String(id));
   assert.ok(row, key + " " + id);
   get("rows").onclick({ target: { closest: () => row } });
+}
+
+async function lockInTree(get) {
+  const tool = (label) => get("library-tools").all.find((el) => el.textContent === label);
+  const dialog = get("edit-dialog");
+  assert.equal(tool("Lockout"), undefined);
+  clickRow(get, "folder", 2);
+  assert.equal(tool("Touch now"), undefined);
+  await tool("Lockout").onclick();
+  const picker = dialog.all.find((el) => el.className === "folder-picker");
+  assert.equal(picker.all.find((el) => el.className === "folder-selection").textContent, "Child");
+  picker.open = true;
+  picker.ontoggle();
+  assert.deepEqual(
+    picker.all.filter((el) => el.className === "folder-choice").map((el) => el.value),
+    ["2"],
+  );
+  dialog.all.find((el) => el.textContent === "Lock for").children[0].value = "2h";
+  await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+  assert.ok(!dialog.open);
+  assert.ok(tool("Active lockouts"));
+  const until = Date.now() + 7200000;
+  const db = await openLibrary();
+  const { library } = await loadLocal(db);
+  assert.deepEqual(library.data.info.lockouts, [{ kind: "folder", id: 2, until }]);
+  assert.equal(library.folders.get(2).metadata, undefined);
+  clickRow(get, "folder", 3);
+  assert.equal(get("list-title").dataset.inactiveUntil, String(until));
+  assert.ok(tool("Folder · Child"));
+  assert.ok(!tool("Folder · Child/Nested"));
+  await tool("Delete").onclick();
+  assert.equal(tool("Active lockouts"), undefined);
+  assert.equal(get("list-title").dataset.inactiveUntil, undefined);
+  assert.deepEqual((await loadLocal(db)).library.data.info.lockouts, []);
+  db.close();
+  get("tree").onclick();
 }
 
 async function moveInTree(get) {
@@ -309,6 +355,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(get("column-folder").hidden, true);
   assert.ok(!get("rows").all.some((el) => el.className === "row-folder"));
 
+  await lockInTree(get);
   await moveInTree(get);
   const dialog = get("edit-dialog");
   const field = (name) => get("metadata").all.find((el) => el["aria-label"] === "Edit " + name);
