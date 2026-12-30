@@ -3450,6 +3450,7 @@ Deno.test("Home locks a Live card until a 24-hour time and brings it back at exp
     selectTimingMode(dialog, "until");
     const controls = localTimeFields(dialog);
     for (const [part, size] of [[controls.hour, 24], [controls.minute, 60]]) {
+      assert.equal(part.value, "00");
       assert.ok(part.required);
       assert.deepEqual(
         part.children.slice(1).map((o) => o.textContent),
@@ -3622,6 +3623,8 @@ Deno.test("Claim accepts time ago or an exact local time and warns about scoring
     assert.ok(!warning());
     assert.equal(date.type, "date");
     assert.equal(date.max, "2026-01-03");
+    assert.equal(localTimeFields(dialog).hour.value, "");
+    assert.equal(localTimeFields(dialog).minute.value, "");
     assert.ok(date.required);
     for (
       const invalid of [
@@ -3693,6 +3696,8 @@ Deno.test("a folder lockout accepts a future local time or a duration from save"
     assert.equal(end.type, "date");
     assert.equal(end.min, "2026-01-03");
     assert.ok(end.required);
+    end.value = "2026-01-04";
+    assert.equal(localTimeFields(dialog).value, "2026-01-04T00:00");
     for (const invalid of ["", "2026-02-30T08:30", "2026-01-03T10:00", "2026-01-02T14:00"]) {
       localTimeFields(dialog).value = invalid;
       await submit();

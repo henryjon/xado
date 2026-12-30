@@ -455,7 +455,7 @@ function dateTimeInput(kind: "touch" | "lockout", current?: number) {
       const digits = String(i).padStart(2, "0");
       options.push([digits, digits]);
     }
-    const control = select(options, value);
+    const control = select(options, value || (kind === "lockout" ? "00" : ""));
     control.required = true;
     return control;
   }
