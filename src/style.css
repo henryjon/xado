@@ -397,11 +397,6 @@ time { flex-shrink: 0; font-size: .875rem; color: var(--muted); font-weight: 400
   min-height: 0; font: inherit; color: var(--blue); text-align: left;
   overflow-wrap: anywhere; text-underline-offset: .18em;
 }
-.edit-label::after {
-  content: "✎"; margin-left: .3rem; color: var(--muted); font-size: .85rem;
-}
-#title .edit-label { color: inherit; }
-#title .edit-label::after { font-size: .65em; }
 dl > div.editable-field { padding-block: 0; }
 .editable-field dt .edit-label { width: 100%; padding-block: .72rem; min-height: 44px; }
 .editable-field dd { padding-block: .72rem; cursor: pointer; }

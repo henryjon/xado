@@ -17,7 +17,7 @@ On Home, tap **Live cards** beside the orange dot to see titles and folder paths
 
 Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. The path above its title shows **Home → Tree** followed by the card’s folders, wherever you opened the card. Tap any folder in the path to see its full contents. Use your device’s Back gesture or browser Back to return to the previous screen. The creation date comes from the Note ID.
 
-Tap the card title or a field marked with a pencil to edit it directly. Tap **Notes**, **Maction**, **Tags** or **Domain** to change just that field, then tap **Save**. Tap the **URL** label to edit the address. Tapping the link itself opens it separately. Use **Edit card** to change several fields together.
+Tap the card title or a blue field label to edit it directly, then tap **Save**. Tap the **URL** label to edit the address. Tapping the link itself opens it separately. Use **Edit card** to change several fields together.
 
 Tap **Folder** to move the card. The tree opens with its current folder selected. Tap the arrow beside a folder to expand or collapse it. Tap a name to select it, check the full path, then tap **Move card**. Choose **No folder** to move the card to the top level. **Cancel** leaves the card in place.
 
