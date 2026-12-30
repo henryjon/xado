@@ -354,7 +354,7 @@ input[type=search] { width: 100%; min-width: 0; min-height: 44px; outline: none;
 .row:has(> [data-inactive-until]) :is(time, small, .row-folder) {
   color: var(--inactive) !important;
 }
-.row:has(> [data-inactive-until]) > img, .folder-choice[data-inactive-until]::before {
+:is(.row, .mint-table .match):has(> [data-inactive-until]) > img, .folder-choice[data-inactive-until]::before {
   filter: grayscale(1); opacity: .65;
 }
 #title:has([data-inactive-until])::after, #list-title[data-inactive-until]::after {
@@ -991,6 +991,8 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .preset-choice, .claim-list tbody tr, .tournament-entry, .mint-table tbody tr { cursor: pointer; }
 :is(.preset-choice, .claim-list tbody tr, .tournament-entry, .mint-table tbody tr):is(:hover, :focus-within) { background: var(--hover); }
 .mint-table { width: 100%; table-layout: fixed; }
+.mint-table .match { display: flex; align-items: center; gap: .4rem; }
+.mint-table .match img { flex: none; width: 1.35rem; height: auto; }
 .table-view .mint-table td { min-width: 0; overflow-wrap: anywhere; }
 .mint-table th:nth-child(2) { width: 32%; }
 .mint-table td:nth-child(2) { color: var(--muted); }

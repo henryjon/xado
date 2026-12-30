@@ -1,6 +1,6 @@
 import { home } from "./editor.ts";
 import { inactiveUntil } from "./contract.ts";
-import { itemRecurrence } from "./parameters.ts";
+import { itemRecurrence, startsPriorityTournament } from "./parameters.ts";
 import { itemNotes, urlField } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
 import type { Folder, Index, Note } from "./storage.ts";
@@ -18,6 +18,17 @@ export function node<T extends keyof HTMLElementTagNameMap>(
   if (text !== undefined) result.textContent = text;
   if (className) result.className = className;
   return result;
+}
+
+export function itemIcon(index: Index, item: Note | Folder) {
+  const card = "schedules" in item;
+  const tournament = !card && startsPriorityTournament(index, item.id);
+  const image = node("img");
+  image.src = card ? "./cards.svg" : tournament ? "./tournament.svg" : "./folder.svg";
+  image.alt = card ? "Card" : tournament ? "Priority tournament folder" : "Folder";
+  image.width = 26;
+  image.height = 24;
+  return image;
 }
 
 export function folderRoute(folder: FolderNode) {

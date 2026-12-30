@@ -28,6 +28,7 @@ import {
   element,
   folderBreadcrumbs,
   folderRoute,
+  itemIcon,
   itemRoute,
   markActivity,
   markTitle,
@@ -96,19 +97,6 @@ const positions = new Map<string, {
   expanded: boolean;
   activity?: { field: string; scope: string; shown: number };
 }>();
-
-function icon(kind: "folder" | "tournament" | "cards") {
-  const image = node("img");
-  image.src = "./" + kind + ".svg";
-  image.alt = kind === "tournament"
-    ? "Priority tournament folder"
-    : kind === "folder"
-    ? "Folder"
-    : "Card";
-  image.width = 26;
-  image.height = 24;
-  return image;
-}
 
 function rowName(index: Index, name: string, item: Note | Folder) {
   const label = node("span", undefined, "row-name");
@@ -204,7 +192,7 @@ function renderList(initialRows?: number) {
     button.id = "folder-" + folder.id;
     button.dataset.folder = String(folder.id);
     button.append(
-      icon(tournament ? "tournament" : "folder"),
+      itemIcon(library, folder),
       rowName(library, name, folder),
       value,
     );
@@ -223,7 +211,7 @@ function renderList(initialRows?: number) {
       selection.visible.push(button);
       button.setAttribute("aria-pressed", String(selection.ids.has(note.id)));
     }
-    if (currentFolder) button.append(icon("cards"));
+    if (currentFolder) button.append(itemIcon(library, note));
     button.append(rowName(library, title(note), note));
     if (renderedList === "#browse") {
       button.append(node("span", folderLabel(library, home(library, note)), "row-folder"));

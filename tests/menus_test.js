@@ -797,6 +797,18 @@ Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edit
     };
     const values = () => rows().map((row) => row.children.at(-1).textContent);
     assert.deepEqual(values(), ["5 min", "120 min", "Not set"]);
+    assert.equal(root.all.find((el) => el.tag === "th").textContent, "Title");
+    const titles = () =>
+      rows().map((row) => {
+        const [icon, title] = row.all.find((el) => el.tag === "button").children;
+        return [icon.src, icon.alt, title.textContent];
+      });
+    assert.deepEqual(titles(), [
+      ["./cards.svg", "Card", "Same"],
+      ["./cards.svg", "Card", "Third"],
+      ["./folder.svg", "Folder", "Child"],
+    ]);
+    assert.ok(rows()[0].all.some((el) => el.className === "live-mark"));
     const open = (folder, id) => {
       const line = mintDetails(index, actions, index.folders.get(folder), index.notes.get(id));
       line.all.find((el) => el["aria-label"] === "Edit Mint").onclick();
@@ -841,6 +853,23 @@ Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edit
     open(1, 2);
     await save("");
     assert.deepEqual(values(), ["15 min", "120 min", "Not set"]);
+    index = editFolder(index, index.folders.get(2), {
+      name: "Child",
+      parentId: 1,
+      itemTitle: "Watch a film",
+      notes: "",
+      url: "",
+      tags: [],
+      recurring: false,
+      mint: 120,
+    });
+    index = updateParameters(index, 2, { ...index.folders.get(2).parameters, branch: "recursive" });
+    assert.deepEqual(titles().slice(0, 2), [
+      ["./cards.svg", "Card", "Third"],
+      ["./tournament.svg", "Priority tournament folder", "Watch a film"],
+    ]);
+    rows()[1].onclick();
+    assert.equal(routes.at(-1), "#tree/2");
   } finally {
     globalThis.document = previous;
   }

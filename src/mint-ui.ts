@@ -5,7 +5,7 @@ import { isMint, mintMinutes, mintOwner } from "./parameters.ts";
 import type { Mint } from "./parameters.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import { folderLabel, folderName, itemNotes, itemTitle } from "./tree.ts";
-import { cardTable, markTitle, node, pair } from "./ui.ts";
+import { cardTable, itemIcon, markTitle, node, pair } from "./ui.ts";
 
 export const mintRateRoute = "#competitions/mint";
 
@@ -67,7 +67,8 @@ function mintEntries(index: Index) {
     const owner = mintOwner(index, folder);
     if (owner) {
       if (owner.id === current.id) {
-        rows.push({ folder, title: folderName(folder), mint: folder.metadata?.mint ?? null });
+        const title = (folder.metadata && itemTitle(index, folder.metadata)) || folderName(folder);
+        rows.push({ folder, title, mint: folder.metadata?.mint ?? null });
       }
       continue;
     }
@@ -98,11 +99,10 @@ export function mintRateView(root: HTMLElement, actions: Actions) {
     const { folder, card, title } = pending[position];
     const note = card ?? folder.metadata;
     const block = panel();
-    const name = (note && itemTitle(index, note)) || title;
     const path = (card ? "Card · " : "Shared folder · ") + folderLabel(index, folder);
     block.append(
       node("span", path, "sub"),
-      markTitle(node("h2", name), index, card ?? folder),
+      markTitle(node("h2", title), index, card ?? folder),
     );
     const maction = note?.fields.Maction?.trim();
     if (maction) block.append(node("p", maction, "rate-maction"));
@@ -147,14 +147,16 @@ export function mintPage(root: HTMLElement, index: Index, actions: Actions) {
     root.append(node("p", "No cards or shared folders yet."));
     return;
   }
-  const { wrap, body } = cardTable("Mint", "mint-table", ["Card or folder", "Folder", "Mint"]);
+  const { wrap, body } = cardTable("Mint", "mint-table", ["Title", "Folder", "Mint"]);
   for (const { folder, card, title, mint } of rows) {
     const row = node("tr");
     const route = card ? "#card/" + card.id : "#tree/" + folder.id;
-    const name = node("button", card ? title : "Folder · " + title, "match");
+    const item = card ?? folder;
+    const name = node("button", undefined, "match");
     name.type = "button";
+    name.append(itemIcon(index, item), markTitle(node("span", title), index, item));
     const cell = node("td", undefined, "entry-title");
-    cell.append(markTitle(name, index, card ?? folder));
+    cell.append(name);
     const parent = card ? folder : index.folders.get(folder.parentId!)!;
     row.append(cell, node("td", folderLabel(index, parent)), node("td", mintText(mint)));
     row.onclick = () => actions.go(route);
