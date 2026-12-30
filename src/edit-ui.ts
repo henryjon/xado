@@ -226,16 +226,15 @@ function recurringField(
 // if the user changes the destination again before saving.
 function mintField(index: Index, destination: FolderPicker, note?: Note) {
   const picker = mintPicker(note?.mint);
-  const field = label("Mint", picker.el);
+  const field = picker.field;
   const origin = node("span", undefined, "sub");
   field.append(origin);
-  let draft = note?.mint ?? null;
+  let draft = note?.mint ?? 0;
   function refresh() {
     if (!picker.el.disabled) draft = picker.read();
     const folder = index.folders.get(Number(destination.value));
     const owner = folder && mintOwner(index, folder);
-    picker.el.disabled = !!owner;
-    picker.el.value = String((owner ? owner.metadata?.mint : draft) ?? "");
+    picker.set(owner ? owner.metadata?.mint ?? 0 : draft, !!owner);
     origin.textContent = owner ? "Inherited from " + folderLabel(index, owner) : "";
   }
   refresh();
@@ -326,7 +325,7 @@ export function edit(
   const metadata = [
     ...(maction ? [label("Maction", maction)] : []),
     label("Notes", notes),
-    ...(mint ? [mint.field] : []),
+    ...(mint && !capture ? [mint.field] : []),
     label("URL", url),
     label("Domain", domain),
     label("Tags · separate with spaces", tags),
@@ -343,6 +342,7 @@ export function edit(
   if (capture) {
     controls.push(
       destination.field,
+      mint!.field,
       details("More details", ...metadata),
     );
   } else {

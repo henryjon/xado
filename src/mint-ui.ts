@@ -1,4 +1,4 @@
-import { bar, button, label, modal, panel, select } from "./actions.ts";
+import { bar, button, message, modal, panel, select } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { editCard, setFolderMint } from "./editor.ts";
 import { isMint, mintMinutes, mintOwner } from "./parameters.ts";
@@ -9,22 +9,72 @@ import { cardTable, itemIcon, markTitle, node, pair } from "./ui.ts";
 
 export const mintRateRoute = "#competitions/mint";
 
-export function mintText(value?: Mint) {
-  return value == null ? "Not set" : value + " min";
+export function mintText(value: Mint = 0) {
+  return value + " min";
 }
 
-export function mintPicker(value?: Mint) {
-  const el = select([
-    ["", mintText(null)],
-    ...mintMinutes.map((v): [number, string] => [v, mintText(v)]),
-  ], value ?? "");
+// Saved items commit each step. In a form the same controls change only the draft.
+function mintStepper(
+  center: HTMLSelectElement | HTMLButtonElement,
+  initial: Mint,
+  change: (next: Mint, button: HTMLButtonElement) => void | Promise<void>,
+  title?: string,
+) {
+  const controls = node("div", undefined, "mint-controls");
+  controls.onclick = (event) => event.stopPropagation();
+  let position: number, busy = false;
+  function step(direction: -1 | 1) {
+    const name = direction === 1 ? "Increase" : "Decrease";
+    const control = node("button", direction === 1 ? "+" : "−", "mint-step");
+    control.type = "button";
+    control.setAttribute("aria-label", name + " Mint" + (title ? " for " + title : ""));
+    control.onclick = async () => {
+      if (busy || control.disabled) return;
+      busy = true;
+      try {
+        await change(mintMinutes[position + direction], control);
+      } catch (error) {
+        alert(message(error));
+      } finally {
+        busy = false;
+      }
+    };
+    return control;
+  }
+  const less = step(-1), more = step(1);
+  controls.append(less, center, more);
+  function refresh(value: Mint, inherited = false) {
+    position = mintMinutes.indexOf(value);
+    less.disabled = inherited || position === 0;
+    more.disabled = inherited || position === mintMinutes.length - 1;
+    center.disabled = inherited;
+  }
+  refresh(initial);
+  return { controls, refresh, less, more };
+}
+
+export function mintPicker(value: Mint = 0) {
+  const el = select(mintMinutes.map((v): [number, string] => [v, mintText(v)]), value);
   el.name = "mint";
+  el.id = "edit-mint";
   function read() {
-    const minutes = el.value === "" ? null : Number(el.value);
-    if (!isMint(minutes)) throw new Error("Choose a Mint duration from the list.");
+    const minutes = Number(el.value);
+    if (el.value === "" || !isMint(minutes)) {
+      throw new Error("Choose a Mint duration from the list.");
+    }
     return minutes;
   }
-  return { el, read };
+  const { controls, refresh } = mintStepper(el, value, (next) => set(next));
+  function set(minutes: Mint, inherited = false) {
+    el.value = String(minutes);
+    refresh(minutes, inherited);
+  }
+  el.onchange = () => refresh(read());
+  const field = node("div", undefined, "control");
+  const caption = node("label", "Mint");
+  caption.htmlFor = el.id;
+  field.append(caption, controls);
+  return { el, read, set, field };
 }
 
 function saveMint(index: Index, actions: Actions, mint: Mint, folder: Folder, card?: Note) {
@@ -35,9 +85,9 @@ function saveMint(index: Index, actions: Actions, mint: Mint, folder: Folder, ca
 }
 
 function editMint(index: Index, actions: Actions, folder: Folder, card?: Note) {
-  const current = (card ?? folder.metadata)?.mint ?? null;
+  const current = (card ?? folder.metadata)?.mint ?? 0;
   const picker = mintPicker(current);
-  modal("Edit Mint", [label("Mint", picker.el)], () => {
+  modal("Edit Mint", [picker.field], () => {
     const mint = picker.read();
     if (mint === current) return;
     return saveMint(index, actions, mint, folder, card);
@@ -56,8 +106,8 @@ export function mintDetails(index: Index, actions: Actions, folder: Folder, card
     value.append(link);
     return pair("Mint", value);
   }
-  const current = (card ?? folder.metadata)?.mint;
-  return pair("Mint", mintText(current), () => editMint(index, actions, folder, card));
+  const controls = savedMintControls(index, actions, folder, card);
+  return pair("Mint", controls, () => editMint(index, actions, folder, card));
 }
 
 interface MintEntry {
@@ -78,7 +128,7 @@ function mintEntries(index: Index) {
     if (owner) {
       if (owner.id === current.id) {
         const title = (folder.metadata && itemTitle(index, folder.metadata)) || folderName(folder);
-        rows.push({ folder, title, mint: folder.metadata?.mint ?? null });
+        rows.push({ folder, title, mint: folder.metadata?.mint ?? 0 });
       }
       continue;
     }
@@ -89,15 +139,15 @@ function mintEntries(index: Index) {
   return rows;
 }
 
-export function missingMint(index: Index) {
-  return mintEntries(index).filter((row) => row.mint === null);
+export function pendingMint(index: Index) {
+  return mintEntries(index).filter((row) => row.mint === 0);
 }
 
 export function mintRateView(root: HTMLElement, actions: Actions) {
   let position = 0;
   return function render(index: Index) {
     // A successful save or sync redraws this view from the latest library.
-    const pending = missingMint(index);
+    const pending = pendingMint(index);
     const heading = node("div", undefined, "rate-heading");
     heading.append(node("h1", "Mint"));
     root.replaceChildren(heading);
@@ -122,6 +172,7 @@ export function mintRateView(root: HTMLElement, actions: Actions) {
     const choices = node("fieldset", undefined, "mint-choices");
     choices.setAttribute("aria-label", "Set Mint duration");
     for (const minutes of mintMinutes) {
+      if (minutes === 0) continue;
       choices.append(button(mintText(minutes), async () => {
         if (choices.disabled) return;
         choices.disabled = true;
@@ -146,43 +197,42 @@ export function mintRateView(root: HTMLElement, actions: Actions) {
   };
 }
 
-function mintControls(root: HTMLElement, index: Index, actions: Actions, entry: MintEntry) {
-  const { folder, card, title, mint } = entry;
-  const cell = node("td");
-  cell.onclick = (event) => event.stopPropagation();
-  const controls = node("div", undefined, "mint-controls");
-  const position = mint === null ? -1 : mintMinutes.indexOf(mint);
-  function step(direction: -1 | 1) {
-    const next = mintMinutes[position + direction];
-    const label = direction === 1 ? "Increase" : "Decrease";
-    const control = button(direction === 1 ? "+" : "−", async () => {
-      // Saving re-sorts the table. Keep consecutive taps on the same item.
-      const top = control.getBoundingClientRect().top;
-      await saveMint(index, actions, next, folder, card);
-      const updated = root.querySelector<HTMLButtonElement>("#" + control.id);
-      const table = root.querySelector(".table-view");
-      if (updated && table) {
-        table.scrollTop += updated.getBoundingClientRect().top - top;
-        updated.focus({ preventScroll: true });
-      }
-    }, "mint-step");
-    control.id = "mint-" + label + "-" + (card ? "card-" + card.id : "folder-" + folder.id);
-    control.disabled = next === undefined;
-    control.setAttribute("aria-label", label + " Mint for " + title);
-    return control;
-  }
+function savedMintControls(
+  index: Index,
+  actions: Actions,
+  folder: Folder,
+  card?: Note,
+  table?: { root: HTMLElement; title: string },
+) {
+  const mint = (card ?? folder.metadata)?.mint ?? 0;
   const value = button(mintText(mint), () => editMint(index, actions, folder, card), "mint-value");
-  value.setAttribute("aria-label", "Edit Mint for " + title + ", " + mintText(mint));
-  controls.append(step(-1), value, step(1));
-  cell.append(controls);
-  return cell;
+  const item = table ? " for " + table.title : "";
+  value.setAttribute("aria-label", "Edit Mint" + item + ", " + mintText(mint));
+  const { controls, less, more } = mintStepper(value, mint, async (next, control) => {
+    // Saving re-sorts the table. Keep consecutive taps on the same item.
+    const top = table ? control.getBoundingClientRect().top : 0;
+    await saveMint(index, actions, next, folder, card);
+    if (!table) return;
+    const updated = table.root.querySelector<HTMLButtonElement>("#" + control.id);
+    const view = table.root.querySelector(".table-view");
+    if (updated && view) {
+      view.scrollTop += updated.getBoundingClientRect().top - top;
+      updated.focus({ preventScroll: true });
+    }
+  }, table?.title);
+  if (table) {
+    const id = card ? "card-" + card.id : "folder-" + folder.id;
+    less.id = "mint-decrease-" + id;
+    more.id = "mint-increase-" + id;
+  }
+  return controls;
 }
 
 export function mintPage(root: HTMLElement, index: Index, actions: Actions) {
   const scrollTop = root.querySelector(".table-view")?.scrollTop ?? 0;
   const rows = mintEntries(index);
   rows.sort((a, b) =>
-    (a.mint ?? Infinity) - (b.mint ?? Infinity) ||
+    (a.mint || Infinity) - (b.mint || Infinity) ||
     a.title.localeCompare(b.title)
   );
   root.replaceChildren(node("h1", "Mint"));
@@ -203,7 +253,10 @@ export function mintPage(root: HTMLElement, index: Index, actions: Actions) {
     const parent = card ? folder : index.folders.get(folder.parentId!)!;
     const path = folderLabel(index, parent);
     cell.append(name, node("small", path, "mint-path"));
-    row.append(cell, node("td", path), mintControls(root, index, actions, entry));
+    const duration = node("td");
+    duration.onclick = (event) => event.stopPropagation();
+    duration.append(savedMintControls(index, actions, folder, card, { root, title }));
+    row.append(cell, node("td", path), duration);
     row.onclick = () => actions.go(route);
     body.append(row);
   }

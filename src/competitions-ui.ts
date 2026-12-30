@@ -29,7 +29,7 @@ import { ageLabel } from "./questions.ts";
 import type { Question } from "./questions.ts";
 import { edit, lockoutButton } from "./edit-ui.ts";
 import { home } from "./editor.ts";
-import { mintRateRoute, missingMint } from "./mint-ui.ts";
+import { mintRateRoute, pendingMint } from "./mint-ui.ts";
 import { modelTables } from "./tables.ts";
 import { varianceChart } from "./rate-chart.ts";
 import type { Index, Note } from "./storage.ts";
@@ -477,11 +477,11 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     }
     if (!active) {
       if (requiredNid === undefined) {
-        const missing = missingMint(index).length;
-        if (missing) {
+        const pending = pendingMint(index).length;
+        if (pending) {
           heading.append(bar(
             button("Mint", () => actions.go(mintRateRoute)),
-            node("span", missing + " missing", "sub"),
+            node("span", pending + " to set", "sub"),
           ));
         }
         return showTournaments(index);

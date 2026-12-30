@@ -312,6 +312,25 @@ export function indexLibrary(data: Library) {
   };
 }
 
+// Older backups, sync and device copies used null for a duration awaiting a
+// choice. Normalize only on read, keeping new edits strictly numeric.
+function storedLibrary(data: Library) {
+  if (data?.format === currentFormat && Array.isArray(data.notes) && Array.isArray(data.folders)) {
+    if (data.notes.some((n) => n.mint === null)) {
+      data = { ...data, notes: data.notes.map((n) => n.mint === null ? { ...n, mint: 0 } : n) };
+    }
+    if (data.folders.some((f) => f.metadata?.mint === null)) {
+      data = {
+        ...data,
+        folders: data.folders.map((f) =>
+          f.metadata?.mint === null ? { ...f, metadata: { ...f.metadata, mint: 0 } } : f
+        ),
+      };
+    }
+  }
+  return indexLibrary(data);
+}
+
 // Only external copies need the strict record shape check. Custom fields and
 // review details can have arbitrary keys, including names used by older apps.
 const itemKeys = new Set([
@@ -331,7 +350,7 @@ const scheduleKeys = new Set(["folderId", "originalFolderId", "template", "mod",
 const fieldKeys = new Set(["question", "selected_is_lower", "time_dependent"]);
 
 export function readLibrary(data: Library): Index {
-  const index = indexLibrary(data);
+  const index = storedLibrary(data);
   for (const field of Object.values(data.info.fields)) {
     check(Object.keys(field).every((key) => fieldKeys.has(key)));
   }
@@ -545,7 +564,7 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
         try {
           const records = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
           const { format, ...details } = info.result[0];
-          const library = indexLibrary({ ...records, format, info: details } as Library);
+          const library = storedLibrary({ ...records, format, info: details } as Library);
           resolve({ ...local, library });
         } catch (error) {
           reject(error);

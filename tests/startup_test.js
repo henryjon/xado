@@ -213,7 +213,7 @@ async function fillMissingMint(get) {
   get("brand").onclick();
   get("competitions").onclick();
   // There is only one active card, so no pair is possible.
-  assert.ok(find("1 missing"));
+  assert.ok(find("1 to set"));
   await find("Mint").onclick();
   assert.equal(location.hash, "#competitions/mint");
   assert.deepEqual(get("path").children.map((el) => el.textContent), ["Home", "Rate"]);
@@ -319,12 +319,22 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
     ["Folder", "Tags", "Mint", "Maction", "Notes", "URL", "Domain"],
   );
   assert.equal(get("title").children[0]["aria-description"], "Inactive · Live");
+  const cardMint = () =>
+    get("metadata").all.find((el) => el.className === "mint-controls").children;
+  assert.deepEqual(cardMint().map((b) => b.textContent), ["−", "0 min", "+"]);
+  assert.equal(cardMint()[0].disabled, true);
+  await cardMint()[2].onclick();
+  assert.equal(cardMint()[1].textContent, "1 min");
+  assert.equal(location.hash, "#card/1");
+  assert.equal(dialog.open, false);
+  await cardMint()[0].onclick();
+  assert.equal(cardMint()[1].textContent, "0 min");
   field("Mint").onclick();
   const minutes = dialog.all.find((el) => el.name === "mint");
-  assert.equal(minutes.value, "");
+  assert.equal(minutes.value, "0");
   minutes.value = "15";
   await save();
-  assert.ok(get("metadata").all.some((el) => el.children.includes("15 min")));
+  assert.equal(cardMint()[1].textContent, "15 min");
   get("title").children[0].onclick();
   assert.equal(dialog.all.find((el) => el.autofocus).value, "Private card");
   await dialog.all.find((el) => el.textContent === "Cancel").onclick();
@@ -361,12 +371,12 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(location.hash, "#mint");
   const controls = () => page.all.filter((el) => el.className === "mint-controls");
   const values = () => controls().map((el) => el.children[1].textContent);
-  assert.deepEqual(values(), ["15 min", "Not set"]);
+  assert.deepEqual(values(), ["15 min", "0 min"]);
   // Simulate the edited row moving up 50px on redraw.
   page.querySelector(".table-view").scrollTop = 200;
   controls()[0].children[2].top = 50;
   await controls()[0].children[2].onclick();
-  assert.deepEqual(values(), ["30 min", "Not set"]);
+  assert.deepEqual(values(), ["30 min", "0 min"]);
   assert.equal(page.querySelector(".table-view").scrollTop, 150);
   await controls()[0].children[1].onclick();
   assert.ok(dialog.open);
@@ -377,7 +387,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(dialog.open, false);
   assert.equal(location.hash, "#mint");
   await controls()[0].children[0].onclick();
-  assert.deepEqual(values(), ["60 min", "Not set"]);
+  assert.deepEqual(values(), ["60 min", "0 min"]);
   const table = page.all.find((el) => el.className === "mint-table");
   table.children[1].children[0].onclick();
   assert.equal(location.hash, "#card/1");

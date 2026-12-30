@@ -750,7 +750,7 @@ Deno.test("Rate fills missing Mint once per shared folder and keeps skipped card
     assert.equal(saves, 1);
     assert.equal(index.folders.get(2).metadata.mint, 60);
     assert.equal(index.folders.get(3).metadata, undefined);
-    assert.equal(index.notes.get(1).mint, null);
+    assert.equal(index.notes.get(1).mint, 0);
     assert.ok(find("1 remaining") && find("First step") && !find("Skip"));
     await find("1 min").onclick();
     assert.equal(index.notes.get(2).mint, 1);
@@ -762,7 +762,7 @@ Deno.test("Rate fills missing Mint once per shared folder and keeps skipped card
   }
 });
 
-Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edits the owning item", async () => {
+Deno.test("Mint lists shared folders once, sorts by minutes then pending zeros, and edits the owning item", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
   dialog.showModal = dialog.close = () => {};
@@ -803,7 +803,7 @@ Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edit
     const buttons = (row) => row.all.find((el) => el.className === "mint-controls").children;
     const duration = (row) => buttons(row)[1];
     const values = () => rows().map((row) => duration(row).textContent);
-    assert.deepEqual(values(), ["5 min", "120 min", "Not set"]);
+    assert.deepEqual(values(), ["5 min", "120 min", "0 min"]);
     assert.equal(root.all.find((el) => el.tag === "th").textContent, "Title");
     const titles = () =>
       rows().map((row) => {
@@ -827,7 +827,7 @@ Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edit
     };
     open(2);
     assert.deepEqual(picker().children.map((el) => el.value), [
-      "",
+      "0",
       "1",
       "5",
       "15",
@@ -848,18 +848,25 @@ Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edit
     assert.ok(!controls.all.some((el) => el.id === "one-Mint"));
     assert.ok(controls.all.some((el) => el.textContent === "15 min · Inherited from Child"));
     edit(index, actions, index.folders.get(1), index.notes.get(2));
+    const draft = dialog.all.find((el) => el.className === "mint-controls").children;
     picker().value = "60";
+    picker().onchange();
+    await draft[2].onclick();
+    assert.equal(picker().value, "120");
+    assert.equal(draft[2].disabled, true);
+    await draft[0].onclick();
     chooseFolder(dialog, 2);
-    assert.ok(picker().disabled);
+    assert.ok(draft.every((el) => el.disabled));
+    await draft[2].onclick();
     assert.equal(picker().value, "15");
     chooseFolder(dialog, 1);
-    assert.ok(!picker().disabled);
+    assert.ok(draft.every((el) => !el.disabled));
     assert.equal(picker().value, "60");
     await save("60");
     assert.deepEqual(values(), ["15 min", "60 min", "120 min"]);
     open(1, 2);
-    await save("");
-    assert.deepEqual(values(), ["15 min", "120 min", "Not set"]);
+    await save("0");
+    assert.deepEqual(values(), ["15 min", "120 min", "0 min"]);
     index = editFolder(index, index.folders.get(2), {
       name: "Child",
       parentId: 1,
@@ -885,27 +892,27 @@ Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edit
     root.querySelector(".table-view").scrollTop = 300;
     await buttons(shared)[0].onclick();
     assert.equal(index.folders.get(2).metadata.mint, 60);
-    assert.equal(index.notes.get(1).mint, null);
+    assert.equal(index.notes.get(1).mint, 0);
     await duration(rows()[0]).onclick();
     assert.equal(picker().value, "60");
     await save("30");
     assert.equal(index.folders.get(2).metadata.mint, 30);
-    assert.equal(index.notes.get(1).mint, null);
-    assert.deepEqual(values(), ["30 min", "120 min", "Not set"]);
+    assert.equal(index.notes.get(1).mint, 0);
+    assert.deepEqual(values(), ["30 min", "120 min", "0 min"]);
     assert.equal(root.querySelector(".table-view").scrollTop, 300);
     const unset = rows()[2];
-    assert.equal(duration(unset).textContent, "Not set");
+    assert.equal(duration(unset).textContent, "0 min");
     assert.equal(buttons(unset)[0].disabled, true);
     await buttons(unset)[2].onclick();
     assert.deepEqual(values(), ["1 min", "30 min", "120 min"]);
     assert.equal(index.notes.get(2).mint, 1);
     const set = rows()[0];
-    assert.equal(buttons(set)[0].disabled, true);
+    assert.equal(buttons(set)[0].disabled, false);
     await buttons(set)[2].onclick();
     assert.equal(index.notes.get(2).mint, 5);
     await duration(rows()[0]).onclick();
-    await save("");
-    assert.equal(index.notes.get(2).mint, null);
+    await save("0");
+    assert.equal(index.notes.get(2).mint, 0);
     assert.deepEqual(routes, ["#card/2", "#tree/2"]);
   } finally {
     globalThis.document = previous;
@@ -3851,6 +3858,13 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     assert.ok(find("input").autofocus && find("input").required);
     assert.equal(live().checked, false);
     assert.ok(dialog.all.some((el) => el.tag === "summary" && el.textContent === "More details"));
+    const mint = () => dialog.all.find((el) => el.className === "mint-controls").children;
+    assert.ok(!find("details").all.includes(mint()[1]));
+    assert.equal(mint()[1].value, "0");
+    assert.ok(mint()[0].disabled);
+    await mint()[2].onclick();
+    assert.equal(mint()[1].value, "1");
+    assert.equal(changes.length, 0);
     assert.equal(selectionIn(dialog), "inbox");
     await dialog.all.find((el) => el.textContent === "Cancel").onclick();
     assert.equal(changes.length, 0);
@@ -3858,10 +3872,14 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
 
     edit(index, actions);
     find("input").value = "Another destination";
+    assert.equal(mint()[1].value, "0");
+    await mint()[2].onclick();
+    await mint()[2].onclick();
     chooseFolder(dialog, 2);
     await submit();
     assert.equal(changes[0].next.folders.size, 3);
     assert.equal(changes[0].next.data.notes.at(-1).schedules[0].folderId, 2);
+    assert.equal(changes[0].next.data.notes.at(-1).mint, 5);
 
     index = changes[0].next;
     edit(index, actions);
@@ -3876,6 +3894,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     assert.equal(inbox.cards[0].title, "Capture");
     assert.equal(inbox.cards[0].fields.Maction, "");
     assert.equal(inbox.cards[0].live, true);
+    assert.equal(inbox.cards[0].mint, 0);
 
     edit(index, actions);
     assert.equal(selectionIn(dialog), "inbox");

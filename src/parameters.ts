@@ -2,11 +2,11 @@ import type { Fit, Folder, Index, Note } from "./storage.ts";
 import type { FolderNode } from "./tree.ts";
 
 export type Branch = false | "one" | "recursive";
-export const mintMinutes = [1, 5, 15, 30, 60, 120] as const;
-export type Mint = typeof mintMinutes[number] | null;
+export const mintMinutes = [0, 1, 5, 15, 30, 60, 120] as const;
+export type Mint = typeof mintMinutes[number];
 
 export function isMint(value: unknown): value is Mint {
-  return value === null || mintMinutes.some((minutes) => minutes === value);
+  return mintMinutes.some((minutes) => minutes === value);
 }
 
 export interface Parameters {

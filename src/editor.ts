@@ -73,7 +73,7 @@ function fresh(index: Index, id: number, folderId: number, title: string): Note 
     body: "",
     fields: { Title: title, Notes: "", Url: "" },
     live: false,
-    mint: null,
+    mint: 0,
     tags: [],
     recurring: false,
     touches: [],

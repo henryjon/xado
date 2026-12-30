@@ -35,7 +35,7 @@ export function fixture() {
       tags: [],
       recurring: false,
       live: false,
-      mint: null,
+      mint: 0,
       touches: id === 1 ? [86400000] : [],
       ratings: { Priority: { source: 1, atExport: 2 } },
     })),
