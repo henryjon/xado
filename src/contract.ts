@@ -1,6 +1,6 @@
 import { score } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
-import { type Mint, mintOwner, modeFor, resolveParameter } from "./parameters.ts";
+import { branchMode, type Mint, mintOwner, resolvePriority } from "./parameters.ts";
 import { context, matches, qualifiedRule } from "./rules.ts";
 import { cardFolder, itemTitle } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
@@ -11,14 +11,14 @@ export type Item = {
   folder: Folder;
   isFolder: boolean;
   mint: Mint;
-  values: Record<string, number>;
+  priority: number;
   needs: string[];
 };
 type Entry = { item: Item; child?: Table; log: number };
 export type Table = { folder: Folder; entries: Entry[] };
 export interface Session {
   overrides: Context;
-  limits: Map<string, number>;
+  priorityBelow?: number;
   laptop: boolean;
   nearHome?: boolean;
 }
@@ -119,18 +119,21 @@ export function cardLockouts(index: Index, note: Note, now = Date.now()) {
 
 export function prepare(index: Index, now = Date.now()) {
   const rules = index.data.info.settings?.rules.map((rule) => qualifiedRule(index, rule)) ?? [];
-  const fields = Object.keys(index.data.info.fields);
   const items = new Map<number, Item>();
   const inactive = new Set<number>();
   const folders = new Map<number, Item>();
   const rootBranches = new Map<number, Item>();
   function add(folder: Folder, note: Note, isFolder = false, mint = note.mint) {
-    const values: Record<string, number> = {};
-    for (const field of fields) {
-      const { fit, source } = resolveParameter(index, folder, field, isFolder ? undefined : note);
-      values[field] = fit && source ? score(fit, source, now) : 0;
-    }
-    const item = { folder, note, isFolder, mint, values, needs: requirements(rules, folder, note) };
+    const { fit, source } = resolvePriority(index, folder, isFolder ? undefined : note);
+    const priority = fit && source ? score(fit, source, now) : 0;
+    const item = {
+      folder,
+      note,
+      isFolder,
+      mint,
+      priority,
+      needs: requirements(rules, folder, note),
+    };
     items.set(note.id, item);
     if (inactiveUntil(index, note) > now) inactive.add(note.id);
     if (isFolder) folders.set(folder.id, item);
@@ -143,7 +146,7 @@ export function prepare(index: Index, now = Date.now()) {
       // The tree is indexed parent first. Resolve the outermost branch before
       // filtering so locked and Live cards can still be scored on their pages.
       const branch = rootBranches.get(node.parent.id) ??
-        (modeFor(index, folder, "Priority") && folders.get(folder.id));
+        (branchMode(index, folder) && folders.get(folder.id));
       if (branch) rootBranches.set(node.id, branch);
     }
     const owner = mintOwner(index, folder);
@@ -169,10 +172,10 @@ function evaluate(root: Table, beta: number) {
   function visit(table: Table, base: number) {
     const entries = table.entries;
     let max = -Infinity;
-    for (const e of entries) max = Math.max(max, e.item.values.Priority ?? 0);
+    for (const e of entries) max = Math.max(max, e.item.priority);
     let total = 0;
     for (const e of entries) {
-      e.log = beta * ((e.item.values.Priority ?? 0) - max);
+      e.log = beta * (e.item.priority - max);
       total += Math.exp(e.log);
     }
     const normalizer = Math.log(total);
@@ -194,9 +197,9 @@ export function fitBeta(root: Table, tables: Table[], target: number) {
   let min = Infinity, max = 0;
   for (const t of tables) {
     let top = -Infinity;
-    for (const { item } of t.entries) top = Math.max(top, item.values.Priority ?? 0);
+    for (const { item } of t.entries) top = Math.max(top, item.priority);
     for (const { item } of t.entries) {
-      const gap = top - (item.values.Priority ?? 0);
+      const gap = top - item.priority;
       if (gap > 0) {
         min = Math.min(min, gap);
         max = Math.max(max, gap);
@@ -261,23 +264,23 @@ export function distribution(
     const ref = items.get(b.nid);
     if (!ref) {
       throw new Error(
-        "Missing " + b.field + " reference note " + b.nid +
+        "Missing Priority reference note " + b.nid +
           ". Update this preset in Settings → Contract → Presets.",
       );
     }
-    return { ...b, value: ref.values[b.field], title: itemTitle(index, ref.note) };
+    return { ...b, value: ref.priority, title: itemTitle(index, ref.note) };
   });
   function allows(item: Item) {
     if (item.needs.some((n) => states.get(n) === false)) return false;
-    // A Mint limit tests each card's effective duration, never a branch's own metadata.
-    const applies = (f: string) =>
-      !item.isFolder || (f !== "Mint" && modeFor(index, item.folder, f));
-    for (const [field, limit] of session.limits) {
-      if (applies(field) && item.values[field] >= limit) return false;
+    const competes = !item.isFolder || index.priority.tournamentForFolder.has(item.folder.id);
+    if (competes && session.priorityBelow !== undefined && item.priority >= session.priorityBelow) {
+      return false;
     }
     for (const b of bounds) {
-      if (!applies(b.field)) continue;
-      const v = "minutes" in b ? item.mint : item.values[b.field];
+      // Mint applies at the card, even when a folder supplies its duration.
+      const duration = "minutes" in b;
+      if (duration ? item.isFolder : !competes) continue;
+      const v = duration ? item.mint : item.priority;
       if (b.op === "<=" ? v > b.value : v < b.value) return false;
     }
     return true;
@@ -300,7 +303,7 @@ function priorityDistribution(
     if (parent && folderItem && !allows(folderItem)) return;
     // A Uniform folder draws all its descendants together, including those
     // inside a subfolder whose own Branch preference is inactive.
-    const group = !!parent && !!folderItem && !!modeFor(index, folder, "Priority");
+    const group = !!parent && !!folderItem && !!branchMode(index, folder);
     const t: Table = !parent || group ? { folder, entries: [] } : parent;
     if (t !== parent) tables.push(t);
     for (const note of node.cards) {
@@ -323,7 +326,7 @@ export type Distribution = ReturnType<typeof distribution>;
 // A root entry already carries the combined probability of all its descendants.
 function expectedRootPriority(root: Table) {
   return root.entries.reduce(
-    (sum, { item, log }) => sum + Math.exp(log) * (item.values.Priority ?? 0),
+    (sum, { item, log }) => sum + Math.exp(log) * item.priority,
     0,
   );
 }
@@ -345,7 +348,7 @@ function itemScorer(s: Selection) {
   const evaluateScore = scoreAgainstBaseline(s);
   return (item: Item) => {
     const root = s.rootBranches.get(item.folder.id) ?? item;
-    return evaluateScore(root.values.Priority ?? 0);
+    return evaluateScore(root.priority);
   };
 }
 

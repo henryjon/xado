@@ -5,7 +5,7 @@ import { setFitLog, tournamentRankings, withTotalVariance } from "../dist/action
 import { renderActivity } from "../dist/activity.js";
 import { itemScore } from "../dist/contract.js";
 import { mintDetails, mintPage, mintRateView } from "../dist/mint-ui.js";
-import { contractView, renderLiveCards, tournamentTablesPage } from "../dist/contract-ui.js";
+import { contractView, priorityTablePage, renderLiveCards } from "../dist/contract-ui.js";
 import {
   cardActions,
   cardViews,
@@ -23,7 +23,7 @@ import { indexLibrary, updateParameters } from "../dist/storage.js";
 import { editCard, editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
 import {
   folderParameters,
-  parameterValues,
+  priorityReading,
   ratingReadout,
   recurringSwitch,
 } from "../dist/parameters-ui.js";
@@ -167,7 +167,7 @@ Deno.test("card shows ± 1 SD at the source's touch age and updates both values 
     ]));
     data.notes[0].recurring = true;
     const index = indexLibrary(data);
-    const [value] = parameterValues(index, index.folders.get(2), index.notes.get(1), day);
+    const value = priorityReading(index, index.folders.get(2), index.notes.get(1), day);
     const readout = ratingReadout(value);
     const [number, uncertainty] = readout.el.children;
     assert.equal(number.tag, "strong");
@@ -187,10 +187,10 @@ Deno.test("card shows ± 1 SD at the source's touch age and updates both values 
       ...structuredClone(data.notes[0]),
       id: 8,
       touches: [],
-      states: [{ nid: 8, field: "Priority", id: "Priority/8", state }],
     };
+    data.states.push({ id: 8, state });
     const shared = indexLibrary(data);
-    const [inherited] = parameterValues(shared, shared.folders.get(2), shared.notes.get(1), day);
+    const inherited = priorityReading(shared, shared.folders.get(2), shared.notes.get(1), day);
     assert.equal(inherited.display, "2.9991");
     assert.equal(ratingReadout(inherited).el.children[1].textContent, "± 1.00");
     assert.equal(inherited.origin, "Inherited from Child");
@@ -205,10 +205,10 @@ Deno.test("constant ratings use baseline SD and unavailable uncertainty is never
   try {
     const index = indexLibrary(fixture());
     const card = (id) => {
-      const [value] = parameterValues(index, index.folders.get(2), index.notes.get(id));
+      const value = priorityReading(index, index.folders.get(2), index.notes.get(id));
       return ratingReadout(value).el.children.map((el) => el.textContent);
     };
-    const state = index.fits.get("Priority/1").state;
+    const state = index.fits.get(1).state;
     assert.deepEqual(card(1), ["3.0000"]);
     assert.deepEqual(card(2), ["Unrated"]);
     state.covariance_by_parameter = { baseline: { baseline: .04 } };
@@ -727,9 +727,9 @@ Deno.test("Rate fills missing Mint once per shared folder and keeps skipped card
     const find = (text) => root.all.find((el) => el.textContent === text);
     let saves = 0;
     const render = mintRateView(root, {
-      save: async (from, apply, fields = []) => {
+      save: async (from, apply, needsRefit = false) => {
         assert.equal(from, index);
-        assert.deepEqual(fields, []);
+        assert.deepEqual(needsRefit, false);
         saves++;
         index = await apply();
         render(index);
@@ -788,9 +788,9 @@ Deno.test("Mint lists shared folders once, sorts by minutes then pending zeros, 
     });
     const routes = [];
     const actions = {
-      save: (from, apply, fields = []) => {
+      save: (from, apply, needsRefit = false) => {
         assert.equal(from, index);
-        assert.deepEqual(fields, []);
+        assert.deepEqual(needsRefit, false);
         index = apply();
       },
       go: (route) => routes.push(route),
@@ -928,31 +928,17 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
       fixtureFolder(3, 2, "xado::Child::Middle"),
       fixtureFolder(4, 3, "xado::Child::Middle::End"),
     );
-    for (const field of ["Frog", "Capacity"]) {
-      data.info.fields[field] = {};
-      for (const note of data.notes) note.ratings[field] = { source: null, atExport: null };
-      for (const folder of data.folders) folder.parameters.one[field] = false;
-    }
     const parent = data.folders[1], middle = data.folders[2];
-    parent.parameters.one.Frog = true;
     parent.parameters.branch = "one";
     const meta = structuredClone(data.notes[0]);
     meta.id = 10;
-    meta.states = ["Frog", "Priority"].map((field) => ({
-      id: field + "/10",
-      nid: 10,
-      field,
-      state: {
-        baseline_mean: field === "Frog" ? 4.125 : 2.5,
-        freshness_independent: true,
-        last_rated: null,
-      },
-    }));
+    data.states.push({
+      id: 10,
+      state: { baseline_mean: 2.5, freshness_independent: true, last_rated: null },
+    });
     parent.metadata = meta;
     middle.parameters.branch = "recursive";
     middle.parameters.allRecurring = true;
-    middle.parameters.one.Frog = true;
-    middle.parameters.one.Capacity = true;
     data.notes[1].schedules[0].folderId = 4;
     let index = indexLibrary(data);
     index = ensureFolder(index, index.folders.get(3));
@@ -970,7 +956,6 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
     for (const ui of [child, end]) {
       for (
         const id of [
-          "one-Frog",
           "branch-false",
           "branch-one",
           "branch-recursive",
@@ -981,33 +966,20 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
       assert.ok(!find(ui, "all-recurring").disabled);
       assert.ok(!find(ui, "share-decay").disabled);
       const rows = ui.controls.all.filter((c) => c.className === "inherited");
-      for (const name of ["One Frog", "Branch"]) {
-        const row = rows.find((c) => c.children[0].textContent === name);
-        assert.equal(row.children[1].textContent, "N/A");
-        assert.ok(!row.all.some((el) => el.tag === "input" || el.role === "switch"));
-      }
+      const row = rows.find((c) => c.children[0].textContent === "Branch");
+      assert.equal(row.children[1].textContent, "N/A");
+      assert.ok(!row.all.some((el) => el.tag === "input" || el.role === "switch"));
       assert.ok(!find(ui, "one-Mint").disabled);
-      const frog = find(ui, "score-Frog");
-      assert.ok(frog.all.some((e) => e.textContent === "4.1250"));
-      assert.ok(frog.all.some((e) => e.textContent === "Inherited from Child"));
-      assert.ok(find(ui, "score-Priority").all.some((e) => e.textContent === "2.5000"));
+      assert.ok(row.all.some((e) => e.textContent === "Inherited from Child"));
+      assert.ok(row.all.some((e) => e.textContent === "2.5000"));
       assert.ok(!ui.scores.all.some((e) => e.textContent === "Mint"));
     }
-    assert.ok(!find(child, "one-Capacity").disabled);
-    assert.equal(find(end, "one-Capacity"), undefined);
-    assert.ok(
-      find(end, "score-Capacity").all.some((e) => e.textContent === "Inherited from Child/Middle"),
-    );
-    assert.ok(find(end, "score-Capacity").all.some((e) => e.textContent === "Unrated"));
-    const card = parameterValues(index, index.folders.get(4), index.notes.get(2));
-    for (const { field, display, origin } of end.values) {
-      const onCard = card.find((v) => v.field === field);
-      assert.equal(display, onCard.display);
-      assert.equal(origin, onCard.origin);
-    }
+    const card = priorityReading(index, index.folders.get(4), index.notes.get(2));
+    assert.equal(card.display, "2.5000");
+    assert.equal(card.origin, "Inherited from Child");
     const owner = render(2);
-    assert.ok(owner.scores.all.some((e) => e.textContent === "Frog"));
-    assert.ok(!find(owner, "branch-recursive").disabled && !find(owner, "one-Frog").disabled);
+    assert.ok(owner.scores.all.some((e) => e.textContent === "Priority"));
+    assert.ok(!find(owner, "branch-recursive").disabled);
     const mint = find(child, "one-Mint");
     mint.checked = true;
     mint.onchange();
@@ -1018,7 +990,6 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
     index = updateParameters(index, 2, {
       ...parent.parameters,
       branch: "recursive",
-      one: { ...parent.parameters.one, Frog: false },
     });
     const enabled = render(3);
     const labels = ["All recurring", "Share decay", "Branch", "Recurring"];
@@ -1034,14 +1005,11 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
         assert.equal(controls.children[branch + 1].className, "recurrence");
       }
     }
-    for (const id of ["branch-recursive", "all-recurring", "one-Frog"]) {
+    for (const id of ["branch-recursive", "all-recurring"]) {
       assert.ok(!find(enabled, id).disabled && find(enabled, id).checked);
     }
     assert.ok(!find(render(4), "branch-one").disabled);
-    assert.equal(
-      render(4).values.find((v) => v.field === "Frog").origin,
-      "Inherited from Child/Middle",
-    );
+    assert.equal(priorityReading(index, index.folders.get(4)), undefined);
   } finally {
     globalThis.document = previous;
   }
@@ -1130,23 +1098,15 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
   }
 });
 
-function addRatingFields(data, ...fields) {
-  for (const field of fields) {
-    data.info.fields[field] = {};
-    for (const folder of data.folders) folder.parameters.one[field] = false;
-    for (const note of data.notes) note.ratings[field] = { source: null, atExport: null };
-  }
-}
-
-async function openTournamentTables(page, index) {
+async function openPriorityTable(page, index) {
   const root = new Element("section");
   const visited = [];
   const actions = { go: (route) => visited.push(route) };
-  if (page === "Data") tournamentTablesPage(root, index, actions);
+  if (page === "Data") priorityTablePage(root, index, actions);
   else {
     await competitionsView(root, actions)(index);
     const section = root.all.find((el) =>
-      el.tag === "details" && el.children[0].textContent === "Tournament tables and model fits"
+      el.tag === "details" && el.children[0].textContent === "Priority table and model fit"
     );
     section.open = true;
     section.ontoggle();
@@ -1165,7 +1125,7 @@ Deno.test("Data and Rate tournament rows open their folder or card after switchi
     const index = ensureFolder(base, base.folders.get(2));
     assert.notEqual(index.folders.get(2).metadata.id, 2);
     for (const page of ["Data", "Rate"]) {
-      const { root, visited } = await openTournamentTables(page, index);
+      const { root, visited } = await openPriorityTable(page, index);
       const rows = () => root.all.filter((el) => el.tag === "tr");
       const [header, folder] = rows();
       assert.equal(header.onclick, undefined);
@@ -1190,7 +1150,7 @@ Deno.test("Data and Rate tournament rows open their folder or card after switchi
   }
 });
 
-Deno.test("tournament fields share Rate's grouping and sum Contract probabilities for each shared entry", async () => {
+Deno.test("Priority table and Rate use the same tournaments and grouped probabilities", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
@@ -1204,21 +1164,17 @@ Deno.test("tournament fields share Rate's grouping and sum Contract probabilitie
     data.notes = ["A", "B", "C", "D"].map((title, i) => {
       const note = structuredClone(data.notes[1]);
       note.id = i + 1;
-      note.ratings.Priority = { source: null, atExport: null };
       note.title = title;
       note.schedules[0].folderId = [4, 4, 2, 1][i];
       return note;
     });
     data.states = [];
     data.info.count = data.notes.length;
-    addRatingFields(data, "Frog", "Capacity", "Effort", "Cost");
-    data.folders[1].parameters.one.Effort = true;
-    data.folders[3].parameters.one.Cost = true;
     data.folders[3].parameters.oneMint = true;
     let index = indexLibrary(data);
     for (const id of [2, 3, 4]) index = ensureFolder(index, index.folders.get(id));
     for (const page of ["Data", "Rate"]) {
-      const { root, visited } = await openTournamentTables(page, index);
+      const { root, visited } = await openPriorityTable(page, index);
       const picker = (name) =>
         root.all.find((el) => el.tag === "label" && el.textContent === name).children[0];
       const choose = (name, value) => {
@@ -1226,12 +1182,7 @@ Deno.test("tournament fields share Rate's grouping and sum Contract probabilitie
         control.value = value;
         control.onchange();
       };
-      assert.deepEqual(picker("Field").children.map((el) => el.value), [
-        "Priority",
-        "Effort",
-        "Cost",
-      ]);
-      assert.ok(!root.all.some((el) => ["Frog", "Capacity"].includes(el.textContent)));
+      assert.equal(root.all.filter((el) => el.tag === "select").length, 1);
       const tournaments = () => picker("Tournament").children.map((el) => el.textContent);
       const rows = () => root.all.filter((el) => el.className === "tournament-entry");
       const title = (row) => row.all.find((el) => el.tag === "button").textContent;
@@ -1240,31 +1191,14 @@ Deno.test("tournament fields share Rate's grouping and sum Contract probabilitie
       assert.deepEqual(titles(), ["Child", "D"]);
       choose("Tournament", "xado::Child");
       assert.deepEqual(titles(), ["C", "Group"]);
-      for (
-        const [field, expected] of [
-          ["Effort", ["Child", "D"]],
-          ["Cost", ["C", "D", "Shared"]],
-        ]
-      ) {
-        choose("Field", field);
-        assert.deepEqual(tournaments(), ["Overall"]);
-        assert.ok(picker("Tournament").disabled);
-        assert.deepEqual(titles(), expected);
-        if (page === "Data") {
-          assert.equal(root.all.filter((el) => el.tag === "th")[1].textContent, field);
-          const total = rows().reduce(
-            (p, row) => p + Math.exp(Number(row.children.at(-1).textContent)),
-            0,
-          );
-          assert.ok(Math.abs(total - 1) < .0001);
-        }
+      const shared = rows().find((row) => title(row) === "Group");
+      if (page === "Data") {
+        assert.equal(root.all.filter((el) => el.tag === "th")[1].textContent, "Priority");
+        assert.equal(shared.children.at(-1).textContent, "-1.3863");
       }
-      const shared = rows().find((row) => title(row) === "Shared");
-      if (page === "Data") assert.equal(shared.children.at(-1).textContent, "-1.3863");
       shared.onclick();
-      assert.deepEqual(visited, ["#tree/4"]);
-      choose("Field", "Priority");
-      assert.deepEqual(tournaments(), ["Overall", "Child"]);
+      assert.deepEqual(visited, ["#tree/3"]);
+      choose("Tournament", "xado");
       assert.deepEqual(titles(), ["Child", "D"]);
     }
   } finally {
@@ -1283,7 +1217,7 @@ Deno.test("Data shows sampling probabilities and CSV export without starting a C
       rules: [],
       presets: [
         preset,
-        { ...preset, label: "Missing", bounds: [{ field: "Priority", op: "<=", nid: 99 }] },
+        { ...preset, label: "Missing", bounds: [{ op: "<=", nid: 99 }] },
       ],
       homes: [],
       historical: [],
@@ -1291,8 +1225,8 @@ Deno.test("Data shows sampling probabilities and CSV export without starting a C
     const index = indexLibrary(data);
     const root = new Element("section");
     const labels = () => root.all.map((el) => el.textContent);
-    tournamentTablesPage(root, index, {});
-    assert.ok(labels().includes("Tournament tables") && labels().includes("Export all as CSV"));
+    priorityTablePage(root, index, {});
+    assert.ok(labels().includes("Priority table") && labels().includes("Export all as CSV"));
     assert.ok(labels().includes("Overall") && !labels().includes("xado"));
     assert.ok(labels().includes("ln P · Normal") && !labels().includes("ln P · Missing"));
     assert.ok(labels().includes("Edit Contract presets"));
@@ -1302,8 +1236,8 @@ Deno.test("Data shows sampling probabilities and CSV export without starting a C
     assert.ok(!labels().includes("Choose a preset"));
     contractView(root, {})(index);
     assert.ok(labels().includes("Choose a preset"));
-    assert.ok(!labels().includes("Tournament tables"));
-    tournamentTablesPage(root, indexLibrary(fixture()), {});
+    assert.ok(!labels().includes("Priority table"));
+    priorityTablePage(root, indexLibrary(fixture()), {});
     assert.ok(labels().includes("ln P · Strong priority"));
     assert.ok(labels().includes("ln P · Weak priority"));
   } finally {
@@ -1352,7 +1286,7 @@ Deno.test("Contract previews each full preset, updates after filtering and handl
     data.info.settings.presets.push(
       { ...work, label: "Baseline", entropy: .8, unavailable: [] },
       { ...work, label: "Empty", unavailable: ["Quiet", "Outdoors"] },
-      { ...work, label: "Broken", bounds: [{ field: "Priority", op: "<=", nid: 99 }] },
+      { ...work, label: "Broken", bounds: [{ op: "<=", nid: 99 }] },
     );
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
@@ -1550,11 +1484,11 @@ Deno.test("preset editor saves Mint ranges, reopens them and shows both limits i
     for (const [operator, minutes] of [[">=", "5"], ["<=", "15"]]) {
       await dialog.all.find((el) => el.textContent === "Add limit").onclick();
       const row = rows().at(-1);
-      const [field, op, reference] = controls(row);
-      assert.ok(field.children.some((el) => el.value === "Mint"));
+      const [kind, op, reference] = controls(row);
+      assert.ok(kind.children.some((el) => el.value === "Mint"));
       reference.value = "1";
-      field.value = "Mint";
-      field.onchange();
+      kind.value = "Mint";
+      kind.onchange();
       assert.ok(!row.all.includes(reference));
       const duration = controls(row)[2];
       assert.deepEqual(duration.children.map((el) => el.value), [
@@ -1569,16 +1503,16 @@ Deno.test("preset editor saves Mint ranges, reopens them and shows both limits i
       ]);
       op.value = operator;
       duration.value = minutes;
-      field.value = "Priority";
-      field.onchange();
+      kind.value = "Priority";
+      kind.onchange();
       assert.equal(controls(row)[2].value, "1");
-      field.value = "Mint";
-      field.onchange();
+      kind.value = "Mint";
+      kind.onchange();
     }
     await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
     assert.deepEqual(index.data.info.settings.presets[0].bounds, [
-      { field: "Mint", op: ">=", minutes: 5 },
-      { field: "Mint", op: "<=", minutes: 15 },
+      { op: ">=", minutes: 5 },
+      { op: "<=", minutes: 15 },
     ]);
     show();
     assert.ok(find("Mint ≥ 5 min") && find("Mint ≤ 15 min"));
@@ -1633,7 +1567,7 @@ Deno.test("tables follow the last Contract's filters and preset only for the sam
       );
     contractView(root, {})(index);
     await click("No tools");
-    tournamentTablesPage(root, index, {});
+    priorityTablePage(root, index, {});
     assert.deepEqual(titles(), ["B", "A"]);
     await click("Reset table view");
     assert.deepEqual(titles(), ["A", "B"]);
@@ -1642,9 +1576,9 @@ Deno.test("tables follow the last Contract's filters and preset only for the sam
     await click("Edit");
     dialog.all.find((el) => el.textContent === "Unsatisfied").onclick();
     await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
-    tournamentTablesPage(root, index, {});
+    priorityTablePage(root, index, {});
     assert.deepEqual(titles(), ["B"]);
-    tournamentTablesPage(root, indexLibrary(data), {});
+    priorityTablePage(root, indexLibrary(data), {});
     assert.deepEqual(titles(), ["A", "B"]);
   } finally {
     globalThis.document = previous;
@@ -1669,7 +1603,7 @@ async function startRate(data) {
   }
   const top = root.all.find((el) => el.className === "uncertainty-row");
   await find("Start highest").onclick();
-  return { root, find, saved, render, initialTotal: top.children[2].textContent };
+  return { root, find, saved, render, initialTotal: top.children[1].textContent };
 }
 
 Deno.test("Appearance defaults to Light, saves immediately and recovers from a failed save", async () => {
@@ -1797,7 +1731,7 @@ Deno.test("Rate defaults to p=2 and accepts fractional powers from 1", async () 
       show();
       assert.equal(input().value, value);
       assert.equal(index.data.info.ratingPower, Number(value));
-      assert.equal(index.data.info.models, undefined);
+      assert.equal(index.data.info.model, undefined);
     }
   } finally {
     globalThis.document = previous;
@@ -1810,9 +1744,9 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
   const calls = [];
   globalThis.Worker = class {
     terminate() {}
-    postMessage({ field }) {
-      calls.push(field);
-      const scores = field === "Priority" ? [[12, 16.04], [20.46, 0], [25.04, 0]] : [[4, 5, 6, 4]];
+    postMessage(request) {
+      calls.push(request);
+      const scores = [[12, 16.04], [20.46, 0], [25.04, 0], [4, 5, 6, 4]];
       const summaries = scores.map((variances, i) => ({
         tournament: i ? "xado::Group" + i : "xado",
         entries: variances.map((v) => ({
@@ -1825,9 +1759,6 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
   };
   try {
     const data = fixture();
-    // A saved per-tournament limit must never become the per-card setting.
-    data.info.rateBadgeThreshold = 20;
-    addRatingFields(data, "Frog", "Capacity", "Effort");
     let index = indexLibrary(data);
     const tile = new Element("button"), badge = new Element("span");
     const update = rateBadge(tile, badge);
@@ -1845,14 +1776,12 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
     assert.ok(root.all.some((el) => el.textContent === "92.5"));
     assert.ok(root.all.some((el) => el.textContent === "Badge clears at 10.0 or below"));
     const recorded = await withTotalVariance(index, { at: Date.now() }, {
-      field: "Priority",
       summaries: [10, 12, 14].map((v) => ({
         entries: Array(2).fill({ recurring: false, cov: [[v / 2]] }),
       })),
     });
-    // Include all tournaments in the refitted field and the untouched Effort field.
     assert.ok(Math.abs(recorded.totalVariance.before - 92.54) < 1e-10);
-    assert.equal(recorded.totalVariance.after, 55);
+    assert.equal(recorded.totalVariance.after, 36);
     assert.ok(!root.all.some((el) => el.tag === "sup"));
     const show = () =>
       settingsPage(root, index, { save: (_, apply) => index = apply() }, "#parameters/rate");
@@ -1864,22 +1793,22 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
       await form.onsubmit({ preventDefault() {} });
     };
     const firstScore = () =>
-      root.all.find((el) => el.className === "uncertainty-row").children[2].textContent;
+      root.all.find((el) => el.className === "uncertainty-row").children[1].textContent;
     const rows = root.all.filter((el) => el.className === "uncertainty-row");
     const header = root.all.find((el) => el.className === "uncertainty-row uncertainty-head");
     assert.deepEqual(
       header.children.map((el) => el.textContent),
-      ["Field", "Tournament", "Total variance", "Variance per card", "Cards"],
+      ["Tournament", "Total variance", "Variance per card", "Cards"],
     );
-    assert.deepEqual(rows.map((row) => row.children[4].textContent), ["2", "2", "2", "4"]);
-    assert.deepEqual(rows.map((row) => row.children[2].textContent), [
+    assert.deepEqual(rows.map((row) => row.children[3].textContent), ["2", "2", "2", "4"]);
+    assert.deepEqual(rows.map((row) => row.children[1].textContent), [
       "28.0",
       "25.0",
       "20.5",
       "19.0",
     ]);
     // Use 20.46 / 2, since dividing the rounded 20.5 would give 10.3.
-    assert.deepEqual(rows.map((row) => row.children[3].textContent), [
+    assert.deepEqual(rows.map((row) => row.children[2].textContent), [
       "14.0",
       "12.5",
       "10.2",
@@ -1920,8 +1849,8 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
     await save("9.254");
     await competitionsView(root, {})(index);
     assert.ok(root.all.some((el) => el.textContent === "Badge clears at 92.54 or below"));
-    assert.deepEqual(calls, ["Priority", "Effort"]);
-    assert.equal(index.data.info.models, undefined);
+    assert.equal(calls.length, 1);
+    assert.equal(index.data.info.model, undefined);
     const pending = update(index);
     await update(null);
     await pending;
@@ -1974,34 +1903,28 @@ Deno.test("Rate measures both totals at answer time and never saves a partial su
   const recurring = { recurring: true, cov, lastTouch: at };
   const fixed = { recurring: false, cov: [[3]] };
   const summaries = (a, b) => [{ tournament: "xado", entries: [a, b] }];
-  const result = { field: "Priority", summaries: summaries(fixed, fixed) };
-  const entry = { at, field: "Priority" };
+  const result = { summaries: summaries(fixed, fixed) };
+  const entry = { at };
   let fails = true;
   globalThis.Worker = class {
     terminate() {}
-    postMessage({ field }) {
-      const data = field === "Priority"
-        ? { result: { summaries: summaries(recurring, fixed) } }
-        : fails
+    postMessage() {
+      const data = fails
         ? { error: "Unavailable" }
-        : { result: { summaries: summaries(fixed, fixed) } };
+        : { result: { summaries: summaries(recurring, fixed) } };
       queueMicrotask(() => this.onmessage({ data }));
     }
   };
   try {
     const data = fixture();
-    addRatingFields(data, "Effort");
     const index = indexLibrary(data);
-    assert.equal(await withTotalVariance(index, entry, result), entry);
-    const partial = await tournamentRankings(index);
-    assert.ok(partial.rows.length && partial.failures.length);
-    assert.equal(partial.total, undefined);
+    await assert.rejects(withTotalVariance(index, entry, result), /Unavailable/);
+    await assert.rejects(tournamentRankings(index), /Unavailable/);
     fails = false;
     const logged = await withTotalVariance(index, entry, result);
     assert.deepEqual(logged.totalVariance, {
-      before: 19,
-      after: 12,
-      fields: ["Priority", "Effort"],
+      before: 13,
+      after: 6,
     });
     assert.equal(entry.totalVariance, undefined);
   } finally {
@@ -2009,21 +1932,16 @@ Deno.test("Rate measures both totals at answer time and never saves a partial su
   }
 });
 
-Deno.test("Comparison half-life starts at 50 days, validates changes and refits every field before saving", async () => {
+Deno.test("Comparison half-life starts at 50 days, validates changes and refits Priority before saving", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
     const data = fixture();
-    data.info.fields.Frog = {};
-    for (const f of data.folders) f.parameters.one.Frog = false;
-    for (const n of data.notes) n.ratings.Frog = { source: null, atExport: null };
     data.info.ratingsPerRound = 7;
     data.info.scoreEntropy = 2.5;
     const base = indexLibrary(data);
     const pair = { first: { nid: 1, days: null }, second: { nid: 2, days: null } };
-    const comparisons = Object.keys(data.info.fields).map((field) =>
-      answer(base, field, pair, "first", Date.now() - 50 * 86400000)
-    );
+    const comparisons = [answer(base, pair, "first", Date.now() - 50 * 86400000)];
     const initial = indexLibrary({ ...data, comparisons });
     let index = initial;
     const root = new Element("section");
@@ -2044,8 +1962,7 @@ Deno.test("Comparison half-life starts at 50 days, validates changes and refits 
     assert.ok(form().all.some((el) => el.textContent === "Save and refit" && !el.disabled));
     await submit();
     assert.equal(index.data.info.comparisonHalfLifeDays, 50);
-    assert.equal(index.data.info.models.Priority.count, 1);
-    assert.equal(index.data.info.models.Frog.count, 1);
+    assert.equal(index.data.info.model.count, 1);
     const saved = index;
     show();
     for (const value of ["", "0", "-1", "Infinity", "invalid"]) {
@@ -2056,9 +1973,7 @@ Deno.test("Comparison half-life starts at 50 days, validates changes and refits 
     await set("12.5");
     show();
     assert.equal(amount().value, "12.5");
-    for (const key of ["Priority/1", "Frog/1"]) {
-      assert.ok(index.fits.get(key).state.baseline_mean < saved.fits.get(key).state.baseline_mean);
-    }
+    assert.ok(index.fits.get(1).state.baseline_mean < saved.fits.get(1).state.baseline_mean);
     assert.equal(index.data.info.ratingsPerRound, 7);
     assert.equal(index.data.info.scoreEntropy, 2.5);
     assert.equal(index.data.comparisons, initial.data.comparisons);
@@ -2140,7 +2055,7 @@ Deno.test("Rate puts touch age above the folder title used in tables and saved a
     const { first, second } = saved[0].data.comparisons[0];
     assert.ok([first.title, second.title].includes(title));
     const tables = new Element("section");
-    tournamentTablesPage(tables, saved[0], {});
+    priorityTablePage(tables, saved[0], {});
     assert.ok(tables.all.some((el) => el.textContent === title));
   } finally {
     globalThis.document = previous;
@@ -2173,7 +2088,7 @@ Deno.test("an open Rate session follows a renamed recursive folder by ID", async
     assert.ok(find("Work") && !find("Child"));
     await find("Draw").onclick();
     assert.equal(saved[0].data.comparisons.length, 1);
-    assert.equal(saved[0].fits.get("Priority/1").state.tournament, "xado::Work");
+    assert.equal(saved[0].fits.get(1).state.tournament, "xado::Work");
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -2190,20 +2105,11 @@ Deno.test("Rate chart starts today, changes period and inspects before and after
     const now = new Date(2026, 2, 31, 12).getTime(), hour = 3600000;
     const midnight = new Date(now).setHours(0, 0, 0, 0);
     const month = new Date(2026, 1, 28, 12).getTime();
-    const fields = ["Priority"];
     const rating = (at, before, after) => ({
       at,
-      field: "Priority",
-      totalVariance: { before, after, fields },
+      totalVariance: { before, after },
     });
     const log = [
-      // Totals from a broader set of fields cannot be compared with Priority alone.
-      { at: now, field: "Priority", totalVariance: { before: 5000, after: 4800 } },
-      {
-        at: now,
-        field: "Priority",
-        totalVariance: { before: 6000, after: 5800, fields: ["Frog", "Priority"] },
-      },
       rating(now - hour, 1345.25, 1346),
       rating(now + 1, 5, 6),
       { at: now - 2 * hour },
@@ -2214,7 +2120,7 @@ Deno.test("Rate chart starts today, changes period and inspects before and after
       rating(now - 48 * hour, 1400, 1390),
     ];
     const chart = varianceChart();
-    const render = (entries, totals, time) => chart(entries, totals, time, fields);
+    const render = chart;
     const totals = { variance: 1347, cards: 865, threshold: 865 };
     const root = render(log, totals, now);
     const find = (text) => root.all.find((el) => el.textContent === text);
@@ -2226,7 +2132,7 @@ Deno.test("Rate chart starts today, changes period and inspects before and after
     plot().onpointermove({ clientX: 20 });
     assert.ok(find("1370.0 → 1350.0"));
     plot().onkeydown({ key: "ArrowRight", preventDefault() {} });
-    assert.match(plot()["aria-valuetext"], /Priority, 1345.3 → 1346.0/);
+    assert.match(plot()["aria-valuetext"], /1345.3 → 1346.0/);
     for (
       const [range, summary] of [
         ["2d", "-53.0 · 3 ratings"],
@@ -2266,7 +2172,6 @@ Deno.test("Rate shows the tournament total and change after each saved answer, i
   try {
     const data = fixture();
     data.info.ratingsPerRound = 2;
-    addRatingFields(data, "Frog", "Capacity");
     for (const id of [3, 4]) data.notes.push({ ...data.notes[1], id });
     data.info.count = data.notes.length;
     const { root, find, saved, initialTotal } = await startRate(data);
@@ -2281,10 +2186,9 @@ Deno.test("Rate shows the tournament total and change after each saved answer, i
     for (const key of ["A", "Space"]) {
       await root.all.find((el) => el["aria-keyshortcuts"] === key).onclick();
       const { rows } = await tournamentRankings(saved.at(-1));
-      assert.deepEqual(rows.map((row) => row.field), ["Priority"]);
+      assert.equal(rows.length, 1);
       assert.equal(total(), rows[0].score.toFixed(1));
       const { totalVariance } = saved.at(-1).data.comparisons.at(-1);
-      assert.deepEqual(totalVariance.fields, ["Priority"]);
       assert.equal(totalVariance.before.toFixed(1), before.toFixed(1));
       assert.equal(totalVariance.after, rows[0].score);
       const change = rows[0].score - before;
@@ -2297,12 +2201,11 @@ Deno.test("Rate shows the tournament total and change after each saved answer, i
     assert.equal(metric().children.length, 2);
     await find("End session").onclick();
     assert.equal(metric(), undefined);
-    assert.ok(find("Priority tournaments"));
+    assert.ok(find("All tournaments"));
     assert.ok(root.all.some((el) => el.textContent?.endsWith(" · 2 ratings")));
     assert.ok(root.all.some((el) => el.role === "slider"));
     await find("Refit tournaments").onclick();
-    assert.deepEqual(Object.keys(saved.at(-1).data.info.models), ["Priority"]);
-    assert.deepEqual(Object.keys(saved.at(-1).data.info.fields), ["Priority", "Frog", "Capacity"]);
+    assert.equal(saved.at(-1).data.info.model.count, 2);
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -2347,7 +2250,7 @@ Deno.test("Rate pauses after the configured number of answers and ignores skips"
   }
 });
 
-Deno.test("Rate refreshes cached rankings and both card pickers at lockout expiry", async () => {
+Deno.test("Rate refreshes cached rankings and card rounds at lockout expiry", async () => {
   const previous = globalThis.document, clock = Date.now, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
@@ -2369,7 +2272,7 @@ Deno.test("Rate refreshes cached rankings and both card pickers at lockout expir
     const badge = new Element("span");
     const updateBadge = rateBadge(new Element("button"), badge);
     const refresh = async (text) => {
-      for (const p of [first, second, all]) p.update();
+      await Promise.all([first, second, all].map((p) => p.update()));
       for (let i = 0; i < 250 && !all.find(text); i++) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
@@ -2378,14 +2281,13 @@ Deno.test("Rate refreshes cached rankings and both card pickers at lockout expir
     await refresh("No tournament");
     await updateBadge(index);
     assert.ok(badge.hidden);
-    assert.ok(first.find("Priority").disabled);
-    assert.ok(second.find("Locked out. Available in Rate from") && !second.find("Choose a field"));
+    assert.ok(first.find("No eligible opponents"));
+    assert.ok(second.find("Locked out. Available in Rate from"));
     now++;
     await updateBadge(index);
     assert.equal(badge.hidden, false);
     await refresh("Start highest");
-    assert.ok(first.find("Overall · 1 opponent") && second.find("Overall · 1 opponent"));
-    await second.find("Priority").onclick();
+    assert.ok(first.find("Draw"));
     assert.ok(second.find("Draw"));
     const changed = indexLibrary({
       ...data,
@@ -2429,6 +2331,7 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
     assert.equal(ratePage(route).nid, 4);
     assert.equal(ratePage("#competitions/0"), undefined);
     const render = competitionsView(root, {
+      go: (r) => route = r,
       save: async (old, apply) => {
         assert.equal(old, index);
         index = await apply();
@@ -2436,10 +2339,7 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
         return index;
       },
     }, ratePage(route).nid);
-    render(index);
-    assert.ok(find("Choose a field") && find("5 ratings per round"));
-    assert.ok(find("Child · 7 opponents") && !find("Start highest"));
-    await find("Priority").onclick();
+    await render(index);
     const seen = new Set();
     const checkPair = () => {
       const copies = root.all.filter((el) => el.className === "rate-copy");
@@ -2461,11 +2361,11 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
     for (let count = 1; count <= 5; count++) {
       checkPair();
       await find("Draw").onclick();
-      assert.equal(index.data.info.models.Priority.count, count);
+      assert.equal(index.data.info.model.count, count);
       const event = index.data.comparisons.at(-1);
       assert.ok(event.first.nid === 4 || event.second.nid === 4);
-      assert.equal(index.fits.get("Priority/4").state.tournament, "xado::Child");
-      assert.equal(index.fits.get("Priority/10").state.tournament, "xado");
+      assert.equal(index.fits.get(4).state.tournament, "xado::Child");
+      assert.equal(index.fits.get(10).state.tournament, "xado");
       const { rows } = await tournamentRankings(index);
       const child = rows.find((row) => row.tournament === "xado::Child");
       assert.equal(rows.length, 2);
@@ -2482,7 +2382,7 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
     await find("Draw").onclick();
     assert.ok(find("No new pairs available in this session.") && !find("Draw"));
     await find("End session").onclick();
-    assert.ok(find("Choose a field") && !find("Tournament uncertainty"));
+    assert.equal(route, "#card/4");
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -2504,8 +2404,7 @@ Deno.test("card Rate follows the card into a new tournament after an edit", asyn
     const root = new Element("section");
     const find = (title) => root.all.find((el) => el.textContent === title);
     const render = competitionsView(root, { save: async (_, apply) => index = await apply() }, 1);
-    render(index);
-    await find("Priority").onclick();
+    await render(index);
     assert.ok(find("Former opponent") && !find("New opponent"));
     index = editCard(index, 1, { ...edit, title: "Moved card" });
     render(index);
@@ -2524,7 +2423,7 @@ Deno.test("card Rate follows the card into a new tournament after an edit", asyn
     await find("Draw").onclick();
     const event = index.data.comparisons.at(-1);
     assert.ok(event.first.nid === 1 || event.second.nid === 1);
-    assert.equal(index.fits.get("Priority/1").state.tournament, "xado");
+    assert.equal(index.fits.get(1).state.tournament, "xado");
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -2565,24 +2464,23 @@ Deno.test("Rate can stop, leave or retry a stalled pair search without losing or
     let index = indexLibrary(data);
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
-    const actions = { save: async (_, apply) => index = await apply() };
+    let route;
+    const actions = { go: (r) => route = r, save: async (_, apply) => index = await apply() };
     const render = competitionsView(root, actions, 1);
-    render(index);
-    const first = find("Priority").onclick();
+    const first = render(index);
     await find("Stop").onclick();
     await first;
-    assert.ok(jobs[0].stopped && find("Priority") && !find("Retry"));
+    assert.ok(jobs[0].stopped && route === "#card/1" && !find("Retry"));
     assert.equal(timers.size, 0);
 
-    const second = find("Priority").onclick();
+    const second = render(index);
     render.dispose();
     await second;
     assert.ok(jobs[1].stopped);
     assert.equal(timers.size, 0);
 
     const view = competitionsView(root, actions, 1);
-    view(index);
-    const silent = find("Priority").onclick();
+    const silent = view(index);
     expire(10000);
     await silent;
     assert.ok(jobs[2].stopped && find("Retry"));
@@ -2622,15 +2520,13 @@ Deno.test("Rate can stop, leave or retry a stalled pair search without losing or
   }
 });
 
-Deno.test("card Rate explains shared fields, follows eligibility and respects a custom round size", async () => {
+Deno.test("card Rate explains shared Priority, follows eligibility and respects a custom round size", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
   try {
     const data = fixture();
     data.info.ratingsPerRound = 1;
-    addRatingFields(data, "Capacity", "Frog", "Effort");
-    data.info.fields.Effort.selected_is_lower = true;
     data.folders[1].parameters.branch = "one";
     const base = indexLibrary(data);
     let i = ensureFolder(base, base.folders.get(2));
@@ -2638,10 +2534,9 @@ Deno.test("card Rate explains shared fields, follows eligibility and respects a 
     const find = (text) => root.all.find((el) => el.textContent === text);
     const render = competitionsView(root, { save: (_, apply) => apply() }, 1);
     render(i);
-    assert.ok(!find("Capacity") && !find("Frog"));
-    assert.ok(find("Priority").disabled && find("Shared by Child"));
-    assert.ok(!find("Effort").disabled && find("1 rating per round"));
-    await find("Effort").onclick();
+    assert.ok(find("Priority is shared by Child."));
+    i = updateParameters(i, 2, { ...i.folders.get(2).parameters, branch: false });
+    await render(i);
     assert.ok(!root.all.some((el) => el.className === "rate-maction"));
     await find("Draw").onclick();
     assert.ok(find("Round complete."));
@@ -2649,10 +2544,9 @@ Deno.test("card Rate explains shared fields, follows eligibility and respects a 
     assert.ok(!find("Draw"));
     i = setLive(i, 2, true);
     render(i);
-    assert.ok(find("Effort").disabled && find("Overall · No eligible opponents"));
+    assert.ok(find("No eligible opponents."));
     i = setLive(i, 2, false);
-    render(i);
-    await find("Effort").onclick();
+    await render(i);
     assert.ok(find("Draw"));
     render(setLive(i, 1, true));
     assert.ok(
@@ -2700,7 +2594,7 @@ Deno.test("Rate Lockout replaces the pair without a vote and excludes inactive e
     for (let i = 0; i < 250 && !find("Draw"); i++) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    assert.ok(find("Priority · 0 answered"));
+    assert.ok(find("0 answered"));
     assert.ok(titles().includes(second) && !titles().includes(first));
     assert.equal(titles().length, 2);
     const { total, rows } = await tournamentRankings(locked);
@@ -3193,7 +3087,6 @@ Deno.test("comparison lists show both question ages before expansion and confirm
     const record = (a, b, t) =>
       answer(
         base,
-        "Priority",
         {
           first: { nid: 1, days: a },
           second: { nid: 2, days: b },
@@ -3229,11 +3122,11 @@ Deno.test("comparison lists show both question ages before expansion and confirm
         await remove.onclick();
         assert.equal(index, before);
         globalThis.confirm = (question) => {
-          assert.match(question, /Priority comparison/);
+          assert.match(question, /Delete the comparison/);
           return true;
         };
         await remove.onclick();
-        assert.equal(index.data.info.models.Priority.count, 0);
+        assert.equal(index.data.info.model.count, 0);
         assert.deepEqual(index.data.comparisons, remaining);
         assert.equal(index.data.touches, data.touches);
         renderActivity(index, page, "", true, actions);
@@ -3922,9 +3815,9 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     let index = indexLibrary(data);
     const changes = [];
     const actions = {
-      save: (from, apply, fields) => {
+      save: (from, apply, needsRefit) => {
         assert.equal(from, index);
-        changes.push({ next: apply(), fields });
+        changes.push({ next: apply(), needsRefit });
       },
     };
     const find = (tag) => dialog.all.find((el) => el.tag === tag);
@@ -3965,7 +3858,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     live().checked = true;
     await submit();
     assert.equal(changes.length, 2);
-    assert.deepEqual(changes[1].fields, ["Priority"]);
+    assert.deepEqual(changes[1].needsRefit, true);
     index = changes[1].next;
     const inbox = index.tree.root.children.find((child) => child.name === "inbox");
     assert.equal(inbox.cards.length, 1);
@@ -3992,7 +3885,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     live().checked = false;
     await submit();
     assert.equal(changes[3].next.notes.get(inbox.cards[0].id).live, false);
-    assert.deepEqual(changes[3].fields, []);
+    assert.deepEqual(changes[3].needsRefit, false);
   } finally {
     globalThis.document = previous;
   }
@@ -4027,10 +3920,10 @@ Deno.test("direct card edits keep unrelated values, validate input and refit onl
     const note = () => index.notes.get(1);
     const saves = [];
     const actions = {
-      save: (from, apply, fields = []) => {
+      save: (from, apply, needsRefit = false) => {
         assert.equal(from, index);
         index = apply();
-        saves.push(fields);
+        saves.push(needsRefit);
       },
     };
     const open = (name) => editCardField(index, actions, note(), name);
@@ -4084,14 +3977,14 @@ Deno.test("direct card edits keep unrelated values, validate input and refit onl
       Domain: "example.org",
       Custom: "Preserve",
     });
-    assert.ok(saves.every((fields) => !fields.length));
+    assert.ok(saves.every((needsRefit) => !needsRefit));
     open("Folder");
     assert.equal(selectionIn(dialog), "Child/Inside");
     chooseFolder(dialog, 5, "Other");
     assert.equal(selectionIn(dialog), "Other/Inside");
     assert.equal(note().schedules[0].folderId, 3);
     await save();
-    assert.deepEqual(saves.at(-1), ["Priority"]);
+    assert.deepEqual(saves.at(-1), true);
     assert.equal(note().schedules[0].folderId, 5);
     assert.ok(note().live && note().recurring);
     assert.deepEqual(note().tags, ["one", "two"]);
@@ -4208,13 +4101,13 @@ Deno.test("card page and editor confirm deletion, warn about presets and keep hi
         entropy: 2,
         available: [],
         unavailable: [],
-        bounds: [{ field: "Priority", op: "<=", nid: 1 }],
+        bounds: [{ op: "<=", nid: 1 }],
       }],
     };
     const index = indexLibrary(data);
     const note = index.notes.get(1);
     const saved = [];
-    const actions = { save: (_, apply, fields) => saved.push({ index: apply(), fields }) };
+    const actions = { save: (_, apply, needsRefit) => saved.push({ index: apply(), needsRefit }) };
     const page = cardActions(index, actions, note);
     for (const root of [page, dialog]) {
       if (root === dialog) await page.children.find((b) => b.textContent === "Edit card").onclick();
@@ -4237,7 +4130,7 @@ Deno.test("card page and editor confirm deletion, warn about presets and keep hi
       assert.equal(saved.length, before + 1);
       assert.ok(!dialog.open);
       const next = saved.at(-1);
-      assert.deepEqual(next.fields, ["Priority"]);
+      assert.deepEqual(next.needsRefit, true);
       assert.deepEqual([...next.index.notes.keys()], [2]);
       assert.deepEqual(next.index.data.touches, data.touches);
     }
@@ -4619,7 +4512,7 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
   }
 });
 
-Deno.test("a mixed selection requires a destination and saves one change for all fields", async () => {
+Deno.test("a mixed selection requires a destination and saves one change with a single refit", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
   dialog.showModal = () => dialog.open = true;
@@ -4627,17 +4520,14 @@ Deno.test("a mixed selection requires a destination and saves one change for all
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   try {
     const data = fixture();
-    data.info.fields.Frog = {};
-    for (const f of data.folders) f.parameters.one.Frog = false;
-    for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
     data.notes[0].schedules[0].folderId = 1;
     const base = indexLibrary(data);
     const writes = [];
     const picked = new Set([1, 2]);
     moveCardsDialog(base, {
-      save(from, apply, fields) {
+      save(from, apply, needsRefit) {
         assert.equal(from, base);
-        writes.push({ next: apply(), fields });
+        writes.push({ next: apply(), needsRefit });
       },
     }, picked);
     picked.clear();
@@ -4649,7 +4539,7 @@ Deno.test("a mixed selection requires a destination and saves one change for all
     assert.equal(selectionIn(dialog), "No folder");
     await save();
     assert.equal(writes.length, 1);
-    assert.deepEqual(writes[0].fields, ["Priority", "Frog"]);
+    assert.deepEqual(writes[0].needsRefit, true);
     assert.equal(writes[0].next.tree.root.cards.length, 2);
     assert.equal(writes[0].next.notes.get(1), base.notes.get(1));
     assert.ok(!dialog.open);
@@ -4771,9 +4661,9 @@ Deno.test("Editing Recurring only refits an item that controls its own Priority"
     let index = indexLibrary(fixture());
     const refits = [];
     const actions = {
-      save: (_, apply, fields) => {
+      save: (_, apply, needsRefit) => {
         index = apply();
-        refits.push(fields);
+        refits.push(needsRefit);
       },
     };
     const change = async (branch, allRecurring, enabled) => {
@@ -4796,7 +4686,7 @@ Deno.test("Editing Recurring only refits an item that controls its own Priority"
     await change("one", false, true);
     await change("recursive", true, true);
     await change("recursive", false, false);
-    assert.deepEqual(refits, [[], [], ["Priority"]]);
+    assert.deepEqual(refits, [false, false, true]);
   } finally {
     globalThis.document = previous;
   }
@@ -4929,16 +4819,13 @@ Deno.test("Edit folder offers valid parents, remembers the parent and refits onl
       fixtureFolder(6, 5, "xado::Office::Team"),
       fixtureFolder(7, null, "External"),
     );
-    data.info.fields.Frog = {};
-    for (const f of data.folders) f.parameters.one.Frog = false;
-    for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
     const base = indexLibrary(data);
     let index = ensureFolder(base, base.folders.get(2));
     const refits = [];
     const actions = {
-      save(_, apply, fields) {
+      save(_, apply, needsRefit) {
         index = apply();
-        refits.push(fields);
+        refits.push(needsRefit);
       },
     };
     const field = (name) => dialog.all.find((el) => el.textContent === name).children[0];
@@ -4967,7 +4854,7 @@ Deno.test("Edit folder offers valid parents, remembers the parent and refits onl
     await submit();
     assert.equal(index.folders.get(4).name, "xado::Projects::Inside::Deep");
     assert.equal(index.folders.get(2).metadata.body, "Keep the new parent");
-    assert.deepEqual(refits, [["Priority", "Frog"], [], ["Priority", "Frog"]]);
+    assert.deepEqual(refits, [true, false, true]);
   } finally {
     globalThis.document = previous;
   }
@@ -5019,7 +4906,7 @@ Deno.test("Edit folder confirms the full branch count and cancellation makes no 
     data.notes[1].schedules[0].folderId = 3;
     const index = indexLibrary(data);
     const changes = [];
-    const actions = { save: (_, apply, fields) => changes.push({ next: apply(), fields }) };
+    const actions = { save: (_, apply, needsRefit) => changes.push({ next: apply(), needsRefit }) };
     const remove = () => dialog.all.find((el) => el.textContent === "Delete folder");
     edit(index, actions, index.folders.get(1), undefined, true);
     assert.ok(!dialog.open);
@@ -5042,7 +4929,7 @@ Deno.test("Edit folder confirms the full branch count and cancellation makes no 
     await remove().onclick();
     assert.ok(!dialog.open);
     assert.equal(changes.length, 1);
-    assert.deepEqual(changes[0].fields, ["Priority"]);
+    assert.deepEqual(changes[0].needsRefit, true);
     assert.deepEqual([...changes[0].next.folders.keys()], [1]);
   } finally {
     globalThis.document = previous;

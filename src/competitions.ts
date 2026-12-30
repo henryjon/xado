@@ -6,16 +6,9 @@ import { currentFeatures, defaultRatingPower, mixed } from "./model.ts";
 import type { Question } from "./questions.ts";
 import { inactiveUntil, nextUnlockAt } from "./contract.ts";
 import { home } from "./editor.ts";
-import { resolveParameter } from "./parameters.ts";
+import { resolvePriority } from "./parameters.ts";
 import { itemTitle } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
-
-// Pause these tournaments without changing stored parameters, history or Contract bounds.
-const pausedTournaments = new Set(["Capacity", "Frog"]);
-
-export function tournamentFields(index: Index) {
-  return [...index.layouts.keys()].filter((field) => !pausedTournaments.has(field));
-}
 
 export function ratingsPerRound(index: Index) {
   return index.data.info.ratingsPerRound ?? 5;
@@ -56,10 +49,10 @@ export function ratingPool(index: Index, now = Date.now()) {
   return eligible;
 }
 
-// The tables, card field picker and fitting share one definition of a participant.
+// The tables, card ratings and fitting share one definition of a participant.
 // Historical participants stay in the model but cannot be offered as opponents.
-export function* participants(index: Index, field: string, eligible: Set<number>) {
-  const layout = index.layouts.get(field)!;
+export function* participants(index: Index, eligible: Set<number>) {
+  const layout = index.priority;
   for (const note of index.data.notes) {
     if (!eligible.has(note.id)) continue;
     const folder = home(index, note);
@@ -77,69 +70,65 @@ export function* participants(index: Index, field: string, eligible: Set<number>
 export function cardTournament(
   index: Index,
   note: Note,
-  field: string,
   eligible = ratingPool(index),
 ) {
-  if (!eligible.has(note.id) || !index.layouts.has(field) || pausedTournaments.has(field)) return;
-  const { owner, tournament: id } = resolveParameter(index, home(index, note), field, note);
+  if (!eligible.has(note.id)) return;
+  const { owner, tournament: id } = resolvePriority(index, home(index, note), note);
   if (owner) return { owner };
   if (id === undefined) return;
-  let opponents = 0;
-  for (const player of participants(index, field, eligible)) {
-    if (player.tournament === id && player.nid !== note.id) opponents++;
+  for (const player of participants(index, eligible)) {
+    if (player.tournament === id && player.nid !== note.id) {
+      return { tournament: index.folders.get(id)! };
+    }
   }
-  return { tournament: index.folders.get(id)!, opponents };
 }
 
 export function problem(
   index: Index,
-  field: string,
   extra?: Comparison,
   now = Date.now(),
 ): Problem {
   const info = index.data.info;
   const halfLife = comparisonHalfLifeDays(index);
   const players = new Map<number, Player>();
-  const time = field === "Priority" && info.fields[field].time_dependent !== false;
   // Keep earlier participants for historical observations. Only current
   // tournament members are centred together or offered in new pairs.
   for (const old of [...info.settings?.historical ?? [], ...info.retired ?? []]) {
-    if (old.field === field) players.set(old.nid, { ...old, initial: [], tournament: "" });
+    players.set(old.nid, { ...old, initial: [], tournament: "" });
   }
-  for (const { nid, state, field: name } of index.fits.values()) {
-    if (name !== field) continue;
+  for (const { id: nid, state } of index.fits.values()) {
     players.set(nid, {
       nid,
       tournament: "",
       folder: state.folder ?? "",
       shared: state.shared_freshness_tournament ?? "",
-      recurring: time && !state.freshness_independent,
+      recurring: !state.freshness_independent,
       initial: [state.baseline_mean, ...state.decay_weights_mean ?? []],
     });
   }
   for (
-    const { nid, folder, tournament: id } of participants(index, field, ratingPool(index, now))
+    const { nid, folder, tournament: id } of participants(index, ratingPool(index, now))
   ) {
-    const r = resolveParameter(index, folder, field, index.notes.get(nid));
+    const r = resolvePriority(index, folder, index.notes.get(nid));
     const tournament = index.folders.get(id)?.name ?? info.root;
     players.set(nid, {
       nid,
       folder: folder.name,
       tournament,
       shared: r.decayGroup?.name ?? "",
-      recurring: time && r.sourceRecurring,
+      recurring: r.sourceRecurring,
       lastTouch: r.source?.touches[0],
       initial: players.get(nid)?.initial ?? [],
     });
   }
   const answers: Answer[] = [];
   for (const c of extra ? [...index.data.comparisons, extra] : index.data.comparisons) {
-    if (c.archived || c.field !== field) continue;
+    if (c.archived) continue;
     for (const side of [c.first, c.second]) {
       if (!players.has(side.nid)) {
         // A temporarily ineligible item may have history before its first
         // saved fit. Only missing sources need external participant details.
-        if (time && !info.settings && !index.sources.has(side.nid)) {
+        if (!info.settings && !index.sources.has(side.nid)) {
           throw new Error(
             "Sync or restore a full backup with your settings to recover historical Priority participants.",
           );
@@ -150,7 +139,7 @@ export function problem(
           tournament: "",
           shared: "",
           folder: "",
-          recurring: time && side.days !== null,
+          recurring: side.days !== null,
         });
       }
     }
@@ -170,44 +159,36 @@ export function problem(
   return {
     players: [...players.values()].sort((a, b) => a.nid - b.nid),
     answers,
-    draw: info.models?.[field]?.draw ?? 0,
+    draw: info.model?.draw ?? 0,
     now,
     ratingPower: ratingPower(index),
   };
 }
 export function answer(
   index: Index,
-  field: string,
   q: Question,
   choice: "first" | "second" | "draw",
   at = Date.now(),
 ): Comparison {
-  const outcome = choice === "draw" || !index.data.info.fields[field].selected_is_lower
-    ? choice
-    : choice === "first"
-    ? "second"
-    : "first";
   function side(v: Question["first"]) {
     const note = index.sources.get(v.nid)!;
     return { nid: v.nid, title: itemTitle(index, note), days: v.days };
   }
   const first = side(q.first), second = side(q.second);
-  const id = () => [field, at, first.nid, second.nid].join("/");
+  const id = () => [at, first.nid, second.nid].join("/");
   while (index.comparisons.has(id())) at++;
   return {
     id: id(),
     at,
     timestamp: new Date(at).toISOString(),
-    field,
     first,
     second,
-    outcome,
+    outcome: choice,
     archived: false,
   };
 }
 
 export type RankedTournament = {
-  field: string;
   tournament: string;
   cards: number;
   score: number;
@@ -228,29 +209,21 @@ export function totalVariance(entries: TournamentSummary["entries"], now: number
 }
 
 export function rankTournaments(
-  fields: Map<string, TournamentSummary[]>,
+  tournaments: TournamentSummary[],
   now = Date.now(),
-) {
-  const rows: RankedTournament[] = [];
-  for (const [field, tournaments] of fields) {
-    if (pausedTournaments.has(field)) continue;
-    // Exact ties keep the field order and then the folder name.
-    const ordered = [...tournaments].sort((a, b) =>
-      a.tournament < b.tournament ? -1 : a.tournament > b.tournament ? 1 : 0
-    );
-    for (const { tournament, entries } of ordered) {
-      const score = totalVariance(entries, now);
-      rows.push({ field, tournament, cards: entries.length, score });
-    }
-  }
-  return rows.sort((a, b) => b.score - a.score);
+): RankedTournament[] {
+  return tournaments.map(({ tournament, entries }) => ({
+    tournament,
+    cards: entries.length,
+    score: totalVariance(entries, now),
+  })).sort((a, b) => b.score - a.score || a.tournament.localeCompare(b.tournament));
 }
 
 // Home and Rate cache fits only. Re-evaluate the current touch ages
 // each time the list or badge is requested.
 type RankingCache = {
   until: number;
-  fields: Map<string, Promise<TournamentSummary[]>>;
+  summaries?: Promise<TournamentSummary[]>;
 };
 const rankings = new WeakMap<Index, RankingCache>();
 
@@ -259,7 +232,7 @@ export function tournamentCache(index: Index, now: number) {
   if (cached && now < cached.until) return cached;
   // Refresh ageing comparison weights daily and eligibility at the next cutoff.
   const until = Math.min(now + 86400000, nextUnlockAt(index, now));
-  const fresh: RankingCache = { until, fields: new Map() };
+  const fresh: RankingCache = { until };
   rankings.set(index, fresh);
   return fresh;
 }
@@ -279,7 +252,6 @@ export function setRatePreference(
 
 export interface Result {
   summaries: TournamentSummary[];
-  field: string;
   fits: Fit[];
   draw: number;
   count: number;
@@ -289,7 +261,6 @@ export interface Result {
   updated?: Question;
 }
 export interface Request {
-  field: string;
   input: Problem;
   exclude: string[];
   ask: boolean;
@@ -304,38 +275,16 @@ export function applyFit(
   at = entry?.at ?? Date.now(),
 ) {
   const { data } = index;
-  const { field, draw, count, loss } = result;
-  const models = { ...data.info.models, [field]: { draw, count, loss, at: Date.now() } };
-  const states = new Map(data.states.map((f) => [f.id, f]));
-  const folderFits = new Map<number, Fit>();
-  for (const fit of result.fits) {
-    const folder = index.folderSources.get(fit.nid);
-    if (folder) folderFits.set(folder.id, fit);
-    else if (index.notes.has(fit.nid)) states.set(fit.id, fit);
-  }
-  const folders = data.folders.map((d) => {
-    const fit = folderFits.get(d.id);
-    if (!fit || !d.metadata) return d;
-    return {
-      ...d,
-      metadata: {
-        ...d.metadata,
-        states: [...d.metadata.states.filter((f) => f.field !== field), fit],
-      },
-    };
-  });
+  const { draw, count, loss } = result;
+  const model = { draw, count, loss, at: Date.now() };
+  const fits = new Map(index.fits);
+  for (const fit of result.fits) fits.set(fit.id, fit);
   const next = indexLibrary({
     ...data,
-    info: { ...data.info, models },
-    states: [...states.values()],
-    folders,
+    info: { ...data.info, model },
+    states: [...fits.values()],
     comparisons: entry ? [...data.comparisons, entry] : data.comparisons,
   });
-  // An answer or refit updates just this field. Keep the others and avoid
-  // fitting the same field again when returning to the list or Home.
-  const cached = tournamentCache(index, at);
-  const fields = new Map(cached.fields);
-  fields.set(field, Promise.resolve(result.summaries));
-  rankings.set(next, { until: cached.until, fields });
+  tournamentCache(next, at).summaries = Promise.resolve(result.summaries);
   return next;
 }

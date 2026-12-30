@@ -133,7 +133,6 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
       preset?.available.includes(r.name) ? "yes" : preset?.unavailable.includes(r.name) ? "no" : "",
     ),
   }));
-  const fields = [...Object.keys(index.data.info.fields), "Mint"];
   const refs = [...index.sources.values()]
     .filter((n) => index.folderSources.get(n.id)?.id !== index.tree.root.id)
     .map((n) => ({ id: n.id, title: itemTitle(index, n) }))
@@ -152,7 +151,10 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
   const rows = node("div");
   const bounds = new Set<() => PresetBound>();
   function add(bound?: PresetBound) {
-    const field = select(fields.map((f) => [f, f]), bound?.field ?? fields[0]);
+    const kind = select(
+      [["Priority", "Priority"], ["Mint", "Mint"]],
+      bound && "minutes" in bound ? "Mint" : "Priority",
+    );
     const op = select([["<=", "≤"], [">=", "≥"]], bound?.op ?? "<=");
     const duration = mintSelect(bound && "minutes" in bound ? bound.minutes : "");
     const target = node("label", undefined, "control");
@@ -161,21 +163,21 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
       return ref ??= referencePicker(bound && "nid" in bound ? bound.nid : undefined);
     }
     function refresh() {
-      if (field.value === "Mint") target.replaceChildren("Duration", duration.el);
+      if (kind.value === "Mint") target.replaceChildren("Duration", duration.el);
       else target.replaceChildren("Reference", reference());
     }
-    field.onchange = refresh;
+    kind.onchange = refresh;
     refresh();
     function read(): PresetBound {
       const operator = op.value as PresetBound["op"];
-      return field.value === "Mint"
-        ? { field: "Mint", op: operator, minutes: duration.read() }
-        : { field: field.value, op: operator, nid: Number(reference().value) };
+      return kind.value === "Mint"
+        ? { op: operator, minutes: duration.read() }
+        : { op: operator, nid: Number(reference().value) };
     }
     bounds.add(read);
     const row = node("div", undefined, "bound");
     row.append(
-      label("Field", field),
+      label("Limit on", kind),
       label("Limit", op),
       target,
       button("Remove", () => {
@@ -257,7 +259,7 @@ const parameters = {
     label: "Half-life in days",
     read: comparisonHalfLifeDays,
     description:
-      "Each comparison’s weight halves after this many days. Saving refits all fields and keeps your comparison history intact.",
+      "Each comparison’s weight halves after this many days. Saving refits Priority and keeps your comparison history intact.",
   },
   scoreEntropy: {
     title: "Score",
@@ -271,7 +273,7 @@ const parameters = {
 function parameterPanel(index: Index, actions: Actions, key: keyof typeof parameters) {
   const { title, label: caption, read, description } = parameters[key];
   const whole = key === "ratingsPerRound" || key === "contractOptions";
-  const refitAll = key === "comparisonHalfLifeDays";
+  const needsRefit = key === "comparisonHalfLifeDays";
   const section = panel(title);
   const current = read(index);
   const amount = input(String(current));
@@ -282,7 +284,7 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
   amount.min = whole || key === "ratingPower" ? "1" : "0";
   amount.step = whole ? "1" : "any";
   const form = node("form", undefined, "tools parameter-form");
-  const action = refitAll ? "Save and refit" : "Save";
+  const action = needsRefit ? "Save and refit" : "Save";
   const submit = node("button", action, "action primary");
   submit.type = "submit";
   const error = node("p", undefined, "notice");
@@ -291,7 +293,7 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
   const value = () => amount.value.trim() ? Number(amount.value) : NaN;
   function updateButton() {
     // Let an existing library apply the default to its saved fits immediately.
-    submit.disabled = value() === current && !(refitAll && info[key] === undefined);
+    submit.disabled = value() === current && !(needsRefit && info[key] === undefined);
     submit.textContent = submit.disabled && info[key] !== undefined ? "Saved" : action;
     error.textContent = "";
   }
@@ -301,7 +303,7 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
     event.preventDefault();
     if (submit.disabled) return;
     submit.disabled = amount.disabled = true;
-    if (refitAll) submit.textContent = "Refitting…";
+    if (needsRefit) submit.textContent = "Refitting…";
     const setting = value();
     try {
       await actions.save(index, () => {
@@ -309,7 +311,7 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
           return setRatePreference(index, key, setting);
         }
         const updated = indexLibrary({ ...index.data, info: { ...info, [key]: setting } });
-        return refitAll ? refit(updated, Object.keys(info.fields)) : updated;
+        return needsRefit ? refit(updated) : updated;
       });
     } catch (e) {
       submit.disabled = amount.disabled = false;
@@ -436,7 +438,7 @@ function presetList(index: Index, actions: Actions) {
       const name = source && index.folderSources.get(b.nid)?.id !== index.tree.root.id
         ? itemTitle(index, source)
         : "Missing note " + b.nid;
-      return markActivity(node("span", b.field + " " + b.op + " " + name), index, source);
+      return markActivity(node("span", "Priority " + b.op + " " + name), index, source);
     });
     const statuses = [];
     if (p.available.length) statuses.push("Satisfied · " + p.available.join(", "));

@@ -23,7 +23,7 @@ async function seed(host, data = fixture()) {
 }
 
 function unchanged() {
-  assert.equal(indexedDB.version, 9);
+  assert.equal(indexedDB.version, 11);
   assert.deepEqual(indexedDB.rows("notes"), old.notes);
   assert.deepEqual(indexedDB.rows("info"), old.info);
 }
@@ -34,7 +34,7 @@ Deno.test("a clean phone that missed an upgrade pulls a verified copy, then open
   const data = fixture();
   data.notes[0].title = "Latest from Mac";
   await syncOnce(indexLibrary(data), { ...mac.link, pending: true }, undefined, host.fetch);
-  globalThis.indexedDB = database(9, old);
+  globalThis.indexedDB = database(11, old);
   try {
     const calls = [];
     const db = await openSyncedLibrary(() => {}, (path, init) => {
@@ -44,7 +44,7 @@ Deno.test("a clean phone that missed an upgrade pulls a verified copy, then open
       return host.fetch(path, init);
     });
     assert.deepEqual(calls, ["GET"]);
-    assert.equal(db.version, 11);
+    assert.equal(db.version, 12);
     db.close();
     const cold = await openSyncedLibrary(() => {}, () => assert.fail("Unexpected network access"));
     const local = await loadLocal(cold);
@@ -66,7 +66,7 @@ Deno.test("pending, unlinked and newer databases stay intact without contacting 
         [9, { ...link, pending: true }, /unsynced/],
         [9, null, /confirm a synced library/],
         [9, { ...link, revision: 0 }, /confirm a synced library/],
-        [12, link, /app is older/],
+        [13, link, /app is older/],
       ]
     ) {
       const state = { ...old, sync: [{ ...old.sync[0], link: saved }] };
@@ -74,7 +74,7 @@ Deno.test("pending, unlinked and newer databases stay intact without contacting 
       await assert.rejects(
         openSyncedLibrary(() => {}, () => assert.fail("Unexpected request")),
         (error) => {
-          assert.ok(error.message.includes("Device database " + version + " · App database 11"));
+          assert.ok(error.message.includes("Device database " + version + " · App database 12"));
           assert.match(error.message, reason);
           assert.ok(!error.message.includes(secret));
           return true;
@@ -92,7 +92,7 @@ Deno.test("pending, unlinked and newer databases stay intact without contacting 
 Deno.test("failed, malformed, missing, mismatched and older downloads never replace the phone", async () => {
   using host = await server(secret);
   try {
-    globalThis.indexedDB = database(9, old);
+    globalThis.indexedDB = database(11, old);
     const attempt = (transport = host.fetch) => openSyncedLibrary(() => {}, transport);
     await assert.rejects(
       attempt(() => {
@@ -114,7 +114,7 @@ Deno.test("failed, malformed, missing, mismatched and older downloads never repl
     );
     unchanged();
     const saved = { ...old.sync[0], link: { ...link, revision: 2 } };
-    globalThis.indexedDB = database(9, { ...old, sync: [saved] });
+    globalThis.indexedDB = database(11, { ...old, sync: [saved] });
     await assert.rejects(attempt(), /No current copy/);
     unchanged();
     assert.deepEqual(indexedDB.rows("sync"), [saved]);
@@ -126,7 +126,7 @@ Deno.test("failed, malformed, missing, mismatched and older downloads never repl
 Deno.test("a failed upgrade commit rolls back both the old rows and the sync checkpoint", async () => {
   using host = await server(secret);
   await seed(host);
-  globalThis.indexedDB = database(9, old);
+  globalThis.indexedDB = database(11, old);
   try {
     indexedDB.failUpgradeCommit = true;
     await assert.rejects(openSyncedLibrary(() => {}, host.fetch), /Could not save/);
@@ -134,7 +134,7 @@ Deno.test("a failed upgrade commit rolls back both the old rows and the sync che
     assert.deepEqual(indexedDB.rows("sync"), old.sync);
     indexedDB.failUpgradeCommit = false;
     const db = await openSyncedLibrary(() => {}, host.fetch);
-    assert.equal(db.version, 11);
+    assert.equal(db.version, 12);
     assert.deepEqual((await loadLocal(db)).library.data, fixture());
     db.close();
   } finally {
@@ -145,7 +145,7 @@ Deno.test("a failed upgrade commit rolls back both the old rows and the sync che
 Deno.test("a concurrent edit during download aborts the upgrade and keeps the device changes", async () => {
   using host = await server(secret);
   await seed(host);
-  globalThis.indexedDB = database(9, old);
+  globalThis.indexedDB = database(11, old);
   try {
     const concurrent = { id: "current", stamp: "changed", link: { ...link, pending: true } };
     await assert.rejects(

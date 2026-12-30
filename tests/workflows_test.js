@@ -54,7 +54,7 @@ const rule = {
 };
 const preset = { label: "Test", entropy: .65, available: [], unavailable: [], bounds: [] };
 const settings = { rules: [rule], presets: [preset], homes: [[0, 0]], historical: [] };
-const filters = () => ({ overrides: new Map(), limits: new Map(), laptop: false });
+const filters = () => ({ overrides: new Map(), laptop: false });
 const edit = {
   title: "new",
   url: "",
@@ -117,7 +117,6 @@ Deno.test("a card touch syncs its freshly calculated Score and clears Live after
   const data = fixture();
   data.info.scoreEntropy = .76;
   data.notes[0].live = true;
-  data.notes[0].score = 1.23456789;
   data.notes[0].tags = ["tools", "live::other"];
   data.info.settings = { ...settings, rules: [{ ...rule, tags: ["live"] }] };
   const index = readBackup(JSON.stringify(data));
@@ -169,22 +168,19 @@ Deno.test("manual touches score a Live card against the other cards before clear
   data.notes.push({ ...data.notes[1], id: 3 });
   data.info.count = 3;
   data.states.push({
-    id: "Priority/3",
-    nid: 3,
-    field: "Priority",
+    id: 3,
     state: { baseline_mean: .25, freshness_independent: true },
   });
   data.notes[0].recurring = true;
   data.states[0].state.baseline_mean = .5;
   data.notes[0].live = true;
-  data.notes[0].score = 99;
   const index = readBackup(JSON.stringify(data));
   const before = itemScore(index, index.notes.get(1));
   const baseline = distribution(prepare(index), { ...preset, entropy: .7 }, filters());
   assert.deepEqual(baseline.leaves.map((leaf) => leaf.item.note.id), [2, 3]);
   const reference = .25 * Math.exp(baseline.leaves[1].log);
   close(before, Math.exp(baseline.beta * (.5 - reference)));
-  assert.ok(before > 1 && before < 99);
+  assert.ok(before > 1);
   const touched = touch(index, 1);
   assert.equal(touched.data.touches.at(-1).score, before);
   assert.equal(touched.notes.get(1).live, false);
@@ -280,10 +276,10 @@ Deno.test("Contract reaches target entropy, recalibrates after a draw and keeps 
   assert.equal(again.items[1].note.id, 2);
   assert.ok(!again.items.some((i) => i.note.id === 1));
   p.overrides.clear();
-  p.limits.set("Priority", 3);
+  p.priorityBelow = 3;
   assert.equal(distribution(s, preset, p).leaves.length, 2);
-  p.limits.clear();
-  const bounds = [{ field: "Priority", op: "<=", nid: 2 }];
+  delete p.priorityBelow;
+  const bounds = [{ op: "<=", nid: 2 }];
   assert.equal(distribution(s, { ...preset, bounds }, p).leaves.length, 2);
   assert.throws(
     () => distribution(s, { ...preset, bounds: [{ ...bounds[0], nid: 999 }] }, p),
@@ -368,9 +364,7 @@ Deno.test("with three distinct priorities, a choice scores exactly as Touch now"
   data.notes.push({ ...data.notes[1], id: 3 });
   data.info.count = 3;
   data.states.push({
-    id: "Priority/3",
-    nid: 3,
-    field: "Priority",
+    id: 3,
     state: { baseline_mean: 1.5, freshness_independent: true, last_rated: null },
   });
   const index = indexLibrary(data);
@@ -398,10 +392,8 @@ Deno.test("manual touches use the outermost branch Priority even if one of its c
   for (const folder of data.folders.filter((folder) => folder.metadata)) {
     folder.parameters.branch = "recursive";
     const nid = folder.metadata.id;
-    folder.metadata.states.push({
-      id: "Priority/" + nid,
-      nid,
-      field: "Priority",
+    data.states.push({
+      id: nid,
       state: { baseline_mean: folder.id === 2 ? 2 : 100, freshness_independent: true },
     });
   }
@@ -441,11 +433,11 @@ Deno.test("recursive siblings share their root score regardless of the other cho
   for (const id of [1, 2]) index = editCard(index, id, { ...edit, folder: nested });
   index.data.info.scoreEntropy = 1.15;
   const s = prepare(index);
-  s.folders.get(2).values.Priority = 2;
-  s.folders.get(nested).values.Priority = 100;
-  s.items.get(1).values.Priority = -7;
-  s.items.get(2).values.Priority = -8;
-  s.items.get(direct).values.Priority = 0;
+  s.folders.get(2).priority = 2;
+  s.folders.get(nested).priority = 100;
+  s.items.get(1).priority = -7;
+  s.items.get(2).priority = -8;
+  s.items.get(direct).priority = 0;
   const baseline = distribution(s, { ...preset, entropy: 1.15 }, filters());
   const reference = 2 * Math.exp(baseline.tables[0].entries.find((e) => e.child).log);
   const draw = offer(s, { ...preset, entropy: 1.4 }, filters(), [1, 2]);
@@ -462,7 +454,7 @@ Deno.test("recursive siblings share their root score regardless of the other cho
   close(other.scores[0], Math.exp(-baseline.beta * reference));
   // A filter on the branch removes the whole subtree from the actual draw only.
   const session = filters();
-  session.limits.set("Priority", 1);
+  session.priorityBelow = 1;
   const limited = offer(s, preset, session);
   assert.deepEqual(limited.items.map((item) => item.note.id), [direct]);
   close(limited.scores[0], Math.exp(-baseline.beta * reference));
@@ -487,12 +479,12 @@ Deno.test("the Score baseline applies lockouts and ignores limits and requiremen
   assert.deepEqual(offer(prepare(index, now + 1), preset, filters()).scores, [1]);
   const s = prepare(index, now + 5);
   const session = filters();
-  session.limits.set("Priority", 3);
+  session.priorityBelow = 3;
   const limited = offer(s, preset, session, [2, direct]);
   const restricted = offer(s, { ...preset, unavailable: ["Tools"] }, filters(), [2, direct]);
   const bounded = offer(
     s,
-    { ...preset, bounds: [{ field: "Priority", op: "<=", nid: 2 }] },
+    { ...preset, bounds: [{ op: "<=", nid: 2 }] },
     filters(),
     [2, direct],
   );
@@ -594,21 +586,19 @@ Deno.test("edits and scoped lockouts control eligibility without losing original
 });
 
 Deno.test("Live cards leave Rate and Contract before fitting and return after a manual touch", () => {
-  const field = "Priority";
-  const rate = (index, event) =>
-    runFit({ field, input: problem(index, field, event), exclude: [], ask: true });
+  const rate = (index, event) => runFit({ input: problem(index, event), exclude: [], ask: true });
   const initial = configured(2);
-  const event = answer(initial, field, rate(initial).question, "first");
+  const event = answer(initial, rate(initial).question, "first");
   const rated = applyFit(initial, rate(initial, event), event);
   const live = setLive(rated, 1, true);
   const result = rate(live);
   assert.equal(result.count, 1);
   assert.deepEqual(result.summaries, []);
   assert.equal(result.question, null);
-  assert.deepEqual(result.fits.map((fit) => fit.nid), [2]);
+  assert.deepEqual(result.fits.map((fit) => fit.id), [2]);
   const updated = applyFit(live, result);
   assert.deepEqual(updated.data.comparisons, [event]);
-  assert.deepEqual(updated.fits.get("Priority/1"), rated.fits.get("Priority/1"));
+  assert.deepEqual(updated.fits.get(1), rated.fits.get(1));
   const draw = offer(prepare(updated), preset, filters(), [1, 2]);
   assert.deepEqual(draw.items.map((item) => item.note.id), [2]);
   assert.equal(draw.base.beta, 0);
@@ -624,30 +614,27 @@ Deno.test("Live cards leave Rate and Contract before fitting and return after a 
 Deno.test("temporarily locked cards without a prior fit keep their history out of new pairs", () => {
   const data = fixture();
   const now = Date.now();
-  const field = "Priority";
   const pair = { first: { nid: 1, days: null }, second: { nid: 2, days: 1 } };
-  data.comparisons = [answer(indexLibrary(data), field, pair, "draw", now)];
+  data.comparisons = [answer(indexLibrary(data), pair, "draw", now)];
   data.info.lockouts = [{ kind: "note", id: 2, until: now + 8 * 86400000 }];
-  const input = problem(indexLibrary(data), field, undefined, now);
+  const input = problem(indexLibrary(data), undefined, now);
   assert.equal(input.players.find((p) => p.nid === 2).tournament, "");
-  const result = runFit({ field, input, exclude: [], ask: true });
+  const result = runFit({ input, exclude: [], ask: true });
   assert.equal(result.count, 1);
   assert.equal(result.question, null);
 });
 
 Deno.test("Rate, Contract and Score wait for the exact same lockout expiry", () => {
   const now = Date.now(), until = now + 60000;
-  const field = "Priority";
   const initial = configured(2);
   const rate = (index, at, extra) =>
     runFit({
-      field,
-      input: problem(index, field, extra, at),
+      input: problem(index, extra, at),
       requiredNid: 1,
       exclude: [],
       ask: true,
     });
-  const entry = answer(initial, field, rate(initial, now).question, "first", now);
+  const entry = answer(initial, rate(initial, now).question, "first", now);
   const rated = applyFit(initial, rate(initial, now, entry), entry);
   const index = lock(rated, { kind: "note", id: 1, until });
   assert.equal(nextUnlockAt(index, now), until);
@@ -669,9 +656,8 @@ Deno.test("Rate, Contract and Score wait for the exact same lockout expiry", () 
 Deno.test("comparison half-life uses elapsed time independently of the touch ages and preserves history", () => {
   const index = configured();
   const now = Date.parse("2026-12-15T12:30:00+01:00");
-  const field = "Priority";
   const question = { first: { nid: 1, days: 7 }, second: { nid: 2, days: 30 } };
-  const atAge = (days) => answer(index, field, question, "first", now - days * 86400000);
+  const atAge = (days) => answer(index, question, "first", now - days * 86400000);
   const comparisons = [atAge(50), atAge(100), atAge(25), atAge(-1), {
     ...atAge(3),
     archived: true,
@@ -679,29 +665,29 @@ Deno.test("comparison half-life uses elapsed time independently of the touch age
   const before = structuredClone(comparisons);
   const initial = indexLibrary({ ...index.data, comparisons });
   assert.equal(comparisonHalfLifeDays(initial), 50);
-  const { answers } = problem(initial, field, atAge(0), now);
+  const { answers } = problem(initial, atAge(0), now);
   assert.deepEqual(answers.map((a) => a.weight), [.5, .25, 2 ** -.5, 1, 1]);
   assert.ok(answers.every((a) => a.ageA === 7 && a.ageB === 30));
-  assert.equal(problem(initial, field, undefined, now + 50 * 86400000).answers[0].weight, .25);
+  assert.equal(problem(initial, undefined, now + 50 * 86400000).answers[0].weight, .25);
   const changed = indexLibrary({
     ...initial.data,
     info: { ...initial.data.info, comparisonHalfLifeDays: 12.5 },
   });
-  const custom = problem(changed, field, undefined, now);
+  const custom = problem(changed, undefined, now);
   assert.equal(custom.answers[0].weight, 1 / 16);
   assert.deepEqual(changed.data.comparisons, before);
 });
 
 Deno.test("a recent result outweighs an opposite result from one half-life ago in the worker", async () => {
-  const i = configured(), field = "Priority";
+  const i = configured();
   const now = Date.now();
   const q = { first: { nid: 1, days: null }, second: { nid: 2, days: null } };
-  const old = answer(i, field, q, "second", now - 50 * 86400000);
+  const old = answer(i, q, "second", now - 50 * 86400000);
   const index = indexLibrary({ ...i.data, comparisons: [old] });
-  const fresh = answer(index, field, q, "first", now);
-  const input = problem(index, field, fresh, now);
-  const result = await fit({ field, input, ask: false, exclude: [] });
-  const first = result.fits.find((f) => f.nid === 1);
+  const fresh = answer(index, q, "first", now);
+  const input = problem(index, fresh, now);
+  const result = await fit({ input, ask: false, exclude: [] });
+  const first = result.fits.find((f) => f.id === 1);
   assert.ok(first.state.baseline_mean > 0);
   assert.equal(result.count, 2);
   assert.equal(first.state.last_rated, fresh.timestamp.slice(0, 10));
@@ -710,18 +696,28 @@ Deno.test("a recent result outweighs an opposite result from one half-life ago i
 
 Deno.test("each within-tournament answer refits scores and uncertainty in the offline worker", async () => {
   const index = configured();
-  const request = { field: "Priority", input: problem(index, "Priority"), exclude: [], ask: true };
+  const request = { input: problem(index), exclude: [], ask: true };
   const first = await fit(request);
   const q = first.question;
   assert.equal(q.tournament, "xado");
   close(q.probabilities.reduce((s, v) => s + v), 1);
   assert.ok(q.gain > 0);
-  assert.equal(answer(index, "Priority", q, "draw").outcome, "draw");
-  const event = answer(index, "Priority", q, "first");
+  assert.equal(answer(index, q, "draw").outcome, "draw");
+  const event = answer(index, q, "first");
   assert.equal(event.outcome, "first");
+  assert.equal(event.id, [event.at, q.first.nid, q.second.nid].join("/"));
+  assert.deepEqual(Object.keys(event).sort(), [
+    "archived",
+    "at",
+    "first",
+    "id",
+    "outcome",
+    "second",
+    "timestamp",
+  ]);
   const result = await fit({
     ...request,
-    input: problem(index, "Priority", event),
+    input: problem(index, event),
     exclude: [q.key],
     previous: q,
   });
@@ -731,21 +727,15 @@ Deno.test("each within-tournament answer refits scores and uncertainty in the of
   assert.equal(result.count, 1);
   assert.ok(result.gradient < 1e-5);
   const changed = applyFit(index, result, event);
-  const winner = "Priority/" + q.first.nid;
-  const loser = "Priority/" + q.second.nid;
+  const winner = q.first.nid;
+  const loser = q.second.nid;
   const a = estimate(changed.fits.get(winner), 0), b = estimate(changed.fits.get(loser), 0);
   close(a.mean, -b.mean);
   assert.ok(a.mean > 0 && a.sigma > 0);
   assert.ok(a.sigma < estimate(first.fits.find((f) => f.id === winner), 0).sigma);
   assert.equal(index.comparisons.size, 0);
   assert.equal(changed.comparisons.size, 1);
-  const lower = indexLibrary({
-    ...index.data,
-    info: { ...index.data.info, fields: { Priority: { selected_is_lower: true } } },
-  });
-  assert.equal(answer(lower, "Priority", q, "first").outcome, "second");
-  assert.equal(answer(lower, "Priority", q, "second").outcome, "first");
-  assert.equal(answer(lower, "Priority", q, "draw").outcome, "draw");
+  assert.equal(answer(index, q, "second").outcome, "second");
 });
 
 Deno.test("recurring fits share shape while learning individual totals and centring baselines", () => {
@@ -778,17 +768,16 @@ Deno.test("recurring fits share shape while learning individual totals and centr
 });
 
 Deno.test("deletion keeps fitting history, settings and lockouts through backup, local restart and encrypted sync", async () => {
-  const index = configured(3), field = "Priority";
+  const index = configured(3);
   index.data.info.scoreEntropy = .75;
   index.data.info.comparisonHalfLifeDays = 37.5;
-  const ask = runFit({ field, input: problem(index, field), ask: true, exclude: [] });
+  const ask = runFit({ input: problem(index), ask: true, exclude: [] });
   const event = answer(
     index,
-    field,
     ask.question,
     ask.question.first.nid === 1 ? "first" : "second",
   );
-  const result = runFit({ field, input: problem(index, field, event), ask: false, exclude: [] });
+  const result = runFit({ input: problem(index, event), ask: false, exclude: [] });
   let next = applyFit(index, result, event);
   const draw = offer(prepare(next), preset, filters(), [1, 2]);
   const savedScore = draw.scores[0];
@@ -802,10 +791,10 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
   next = deleteCard(next, 1);
   assert.equal(next.notes.has(1), false);
   assert.equal(next.touches.get("1/" + at).title, "Same");
-  const input = problem(next, field);
+  const input = problem(next);
   assert.equal(input.answers.length, 1);
   assert.equal(input.players.find((p) => p.nid === 1).tournament, "");
-  assert.equal(runFit({ field, input, ask: true, exclude: [] }).question, null);
+  assert.equal(runFit({ input, ask: true, exclude: [] }).question, null);
   const restored = readBackup(JSON.stringify(next.data));
   assert.deepEqual(restored.data, next.data);
   const previous = globalThis.indexedDB;
@@ -840,12 +829,11 @@ Deno.test("deleting a branch keeps comparisons, warns about settings and removes
   index = ensureFolder(index, index.folders.get(2));
   index = addFolder(index, index.folders.get(2), "Inside");
   const nested = index.data.folders.at(-1);
-  const field = "Priority";
-  const { question } = runFit({ field, input: problem(index, field), ask: true, exclude: [] });
-  const event = answer(index, field, question, "first");
+  const { question } = runFit({ input: problem(index), ask: true, exclude: [] });
+  const event = answer(index, question, "first");
   const until = Date.now() + 60000;
   const keep = { kind: "folder", id: 1, until };
-  const bounded = (label, nid) => ({ ...preset, label, bounds: [{ field, op: "<=", nid }] });
+  const bounded = (label, nid) => ({ ...preset, label, bounds: [{ op: "<=", nid }] });
   const before = indexLibrary({
     ...index.data,
     comparisons: [event],
@@ -867,7 +855,7 @@ Deno.test("deleting a branch keeps comparisons, warns about settings and removes
   assert.deepEqual(after.data.info.settings, before.data.info.settings);
   assert.deepEqual(after.data.comparisons, [event]);
   assert.deepEqual(after.data.touches, before.data.touches);
-  const result = runFit({ field, input: problem(after, field), ask: true, exclude: [] });
+  const result = runFit({ input: problem(after), ask: true, exclude: [] });
   assert.equal(result.count, 1);
   assert.equal(result.question, null);
   assert.equal(prepare(after).items.size, 0);
@@ -885,14 +873,13 @@ Deno.test("automatic location yields to the preset and explicit availability tak
 
 Deno.test("backups preserve activity and settings and reject a malformed fit", () => {
   const initial = configured();
-  const field = "Priority";
-  const { question } = runFit({ field, input: problem(initial, field), exclude: [], ask: true });
-  const entry = answer(initial, field, question, "draw");
+  const { question } = runFit({ input: problem(initial), exclude: [], ask: true });
+  const entry = answer(initial, question, "draw");
   const { data } = touch(initial, 1);
   const loaded = readBackup(JSON.stringify({ ...data, comparisons: [entry] }));
   assert.deepEqual(loaded.data.info.settings, data.info.settings);
   assert.deepEqual(loaded.data.touches, data.touches);
   assert.deepEqual(loaded.data.comparisons, [entry]);
-  loaded.data.info.models = { Priority: { loss: "invalid", count: 1, at: Date.now(), draw: 0 } };
+  loaded.data.info.model = { loss: "invalid", count: 1, at: Date.now(), draw: 0 };
   assert.throws(() => readBackup(JSON.stringify(loaded.data)), /Invalid/);
 });

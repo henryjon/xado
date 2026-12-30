@@ -36,8 +36,6 @@ export function folderLocation(index: Index, location: FolderLocation, except?: 
   return { parentId: parent.id, name, path: childPath(parent, name) };
 }
 
-// Keep the stored note and any older fitted labels consistent. The path is
-// always an input to this operation and can never be changed by setting a title.
 export function withFolderTitle(
   folder: Folder,
   metadata: FolderMetadata,
@@ -49,12 +47,7 @@ export function withFolderTitle(
     : titleMode === "path"
     ? folder.name
     : folderName(folder);
-  const states = metadata.states.map((entry) =>
-    entry.state.title !== undefined && entry.state.title !== title
-      ? { ...entry, state: { ...entry.state, title } }
-      : entry
-  );
-  return { ...metadata, titleMode, title, fields: { ...metadata.fields, Title: title }, states };
+  return { ...metadata, titleMode, title, fields: { ...metadata.fields, Title: title } };
 }
 
 // Moving and renaming are one operation. Only the branch root changes parent.
@@ -87,7 +80,7 @@ export function relocateFolder(index: Index, id: number, destination: FolderLoca
   return updateReferences(index, moved, replacePath);
 }
 
-// Schedules, lockouts, preset bounds and activity are already linked by ID.
+// Schedules, lockouts, preset references and activity are already linked by ID.
 // Only path-based references and titles that mirror a path need updating.
 function updateReferences(
   index: Index,
@@ -120,13 +113,10 @@ function updateReferences(
     };
   }
   const folders = data.folders.map((current) => {
-    const updated = moved.get(current.id) ?? current;
-    const meta = current.metadata;
-    if (!meta) return updated;
-    const states = meta.states.map(fit);
-    if (updated === current && states.every((s, i) => s === meta.states[i])) return current;
-    const metadata = { ...meta, states };
-    if (updated === current) return { ...current, metadata };
+    const updated = moved.get(current.id);
+    if (!updated) return current;
+    const metadata = current.metadata;
+    if (!metadata) return updated;
     return {
       ...updated,
       metadata: withFolderTitle(updated, metadata, folderTitleMode(index, current)),

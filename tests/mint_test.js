@@ -1,19 +1,9 @@
 import assert from "node:assert/strict";
-import {
-  databaseVersion,
-  indexLibrary,
-  loadLocal,
-  openLibrary,
-  readBackup,
-  updateParameters,
-} from "../dist/storage.js";
+import { indexLibrary, readBackup, updateParameters } from "../dist/storage.js";
 import { editCard, editFolder, home, moveCards, setFolderMint } from "../dist/editor.js";
 import { mintMinutes, mintOwner } from "../dist/parameters.js";
-import { pendingMint } from "../dist/mint-ui.js";
-import { cardTournament } from "../dist/competitions.js";
 import { defaultPresets, distribution, offer, prepare } from "../dist/contract.js";
 import { server } from "./server.js";
-import { database } from "./indexed_db.js";
 import { syncOnce } from "../dist/sync.js";
 import { fixture, fixtureFolder } from "./fixture.js";
 
@@ -34,9 +24,7 @@ Deno.test("Mint defaults to zero minutes with no tournament or fitted parameter"
   for (const mint of [null, -1, 1.5, 2, 90, "5", ""]) {
     assert.throws(() => editCard(index, 1, { mint }));
   }
-  assert.equal(cardTournament(index, index.notes.get(1), "Mint"), undefined);
-  assert.ok(!index.layouts.has("Mint"));
-  assert.ok(!("Mint" in prepare(index).items.get(1).values));
+  assert.equal(prepare(index).items.get(1).mint, 120);
   assert.throws(() => share(index, 1, true), /root/);
   assert.throws(() => setFolderMint(index, 2, 30), /sharing/);
   assert.throws(() => setFolderMint(share(index, 2, true), 2, 45));
@@ -49,9 +37,9 @@ Deno.test("Contract applies inclusive Mint limits to effective durations before 
   data.notes[0].schedules[0].originalFolderId = 3;
   data.notes[0].mint = 120;
   let index = indexLibrary(data);
-  const session = { laptop: false, limits: new Map(), overrides: new Map() };
-  const atLeast = { field: "Mint", op: ">=", minutes: 5 };
-  const atMost = { field: "Mint", op: "<=", minutes: 15 };
+  const session = { laptop: false, overrides: new Map() };
+  const atLeast = { op: ">=", minutes: 5 };
+  const atMost = { op: "<=", minutes: 15 };
   function eligible(...bounds) {
     const preset = { ...defaultPresets[0], bounds };
     const s = prepare(index);
@@ -79,7 +67,7 @@ Deno.test("Contract applies inclusive Mint limits to effective durations before 
 
 Deno.test("Mint preset limits require a valid duration and no reference ID", () => {
   const data = fixture();
-  const valid = { field: "Mint", op: "<=", minutes: 0 };
+  const valid = { op: "<=", minutes: 0 };
   const preset = { ...defaultPresets[0], bounds: [valid] };
   data.info.settings = { rules: [], homes: [], historical: [], presets: [preset] };
   for (const minutes of mintMinutes) {
@@ -94,7 +82,6 @@ Deno.test("Mint preset limits require a valid duration and no reference ID", () 
       { minutes: "5" },
       { minutes: undefined },
       { nid: 1 },
-      { field: "Priority", nid: 1 },
     ]
   ) {
     preset.bounds = [{ ...valid, ...change }];
@@ -102,41 +89,9 @@ Deno.test("Mint preset limits require a valid duration and no reference ID", () 
   }
 });
 
-Deno.test("blank card and folder durations open as zero from backup and offline storage", async () => {
-  const data = setFolderMint(share(indexLibrary(fixture()), 2, true), 2, 30).data;
-  data.notes[0].mint = null;
-  data.notes[1].mint = 60;
-  data.folders[1].metadata.mint = null;
-  function check(index) {
-    assert.equal(index.notes.get(1).mint, 0);
-    assert.equal(index.notes.get(2).mint, 60);
-    assert.equal(index.folders.get(2).metadata.mint, 0);
-    assert.deepEqual(pendingMint(index).map((row) => row.folder.id), [2]);
-    assert.deepEqual(pendingMint(setFolderMint(index, 2, 1)), []);
-    assert.deepEqual(pendingMint(share(index, 2, false)).map((row) => row.card.id), [1]);
-  }
-  check(readBackup(JSON.stringify(data)));
-  const previous = globalThis.indexedDB;
-  const { format, info, ...records } = data;
-  globalThis.indexedDB = database(databaseVersion, {
-    ...records,
-    info: [{ format, ...info }],
-    sync: [],
-  });
-  try {
-    const db = await openLibrary();
-    const local = await loadLocal(db);
-    db.close();
-    check(local.library);
-  } finally {
-    globalThis.indexedDB = previous;
-  }
-});
-
 Deno.test("One Mint preserves personal and nested values through moves, backup and encrypted sync", async () => {
   const data = fixture();
-  const bounds = [{ field: "Mint", op: ">=", minutes: 30 }, {
-    field: "Priority",
+  const bounds = [{ op: ">=", minutes: 30 }, {
     op: "<=",
     nid: 1,
   }];

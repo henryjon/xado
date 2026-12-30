@@ -20,10 +20,9 @@ import { server } from "./server.js";
 
 function exampleBackup() {
   const at = Date.parse("2025-04-01T07:03:03+02:00");
-  function comparison(field, second, archived) {
+  function comparison(second, archived) {
     return {
-      id: field + "/" + at + "/1/" + second,
-      field,
+      id: at + "/1/" + second,
       first: { nid: 1, title: "Old title", days: 0 },
       second: { nid: second, title: "No longer present", days: null },
       archived,
@@ -48,9 +47,9 @@ function exampleBackup() {
       { id: "44/" + at, nid: 44, title: "Missing", at, source: "Pythonista" },
     ],
     comparisons: [
-      comparison("Priority", 44, false),
-      comparison("Priority", 45, false),
-      comparison("Retired", 45, true),
+      comparison(44, false),
+      comparison(45, false),
+      comparison(46, true),
     ],
   };
 }
@@ -148,7 +147,7 @@ Deno.test("claiming credits the original touch day and survives restart, backup 
     assert.deepEqual(saved, { ...event, bounty: .375, claimedAt: tuesday, claimNote: "Result" });
     assert.ok(needsClaim(event));
     assert.equal(claimed.data.notes, phone.library.data.notes);
-    assert.deepEqual(selectEvents(claimed, "#touches/1", "result", true, "", ""), [saved]);
+    assert.deepEqual(selectEvents(claimed, "#touches/1", "result", true, ""), [saved]);
     await syncOnce(claimed, { ...phone.link, pending: true }, undefined, host.fetch);
     const received = await syncOnce(pending, mac.link, undefined, host.fetch);
     await writeLocal(db, local, received.library, received.link);
@@ -186,12 +185,12 @@ Deno.test("item touches combine exact note timestamps and logged events once, ne
   data.touches.push({ ...data.touches[0], id: "11/86400000", nid: 11, title: "Same" });
   const original = structuredClone(data);
   const index = indexLibrary(data);
-  const touches = selectEvents(index, "#touches/1", "", true, "", "");
+  const touches = selectEvents(index, "#touches/1", "", true, "");
   assert.deepEqual(touches.map((t) => t.at), [data.touches[1].at, 86400000, 12345]);
   assert.deepEqual(touches.map((t) => t.source), ["Pythonista", "Review", "Library"]);
-  assert.deepEqual(selectEvents(index, "#touches/1", "before", false, "", ""), [data.touches[0]]);
-  assert.deepEqual(selectEvents(index, "#touches/2", "", true, "", ""), []);
-  assert.equal(selectEvents(index, "#touches", "", true, "", "").length, 4);
+  assert.deepEqual(selectEvents(index, "#touches/1", "before", false, ""), [data.touches[0]]);
+  assert.deepEqual(selectEvents(index, "#touches/2", "", true, ""), []);
+  assert.equal(selectEvents(index, "#touches", "", true, "").length, 4);
   assert.deepEqual(index.data, original);
 });
 
@@ -208,7 +207,7 @@ Deno.test("touch corrections handle times saved on the card, in the log or both"
   }
   assert.throws(() => touchAndClaim(index, 1, { noBounty: true }, onlyOnCard.at), /already/);
   assert.equal(changeTouch(index, both, { at: both.at }), index);
-  const times = (i) => selectEvents(i, "#touches/1", "", true, "", "").map((t) => t.at);
+  const times = (i) => selectEvents(i, "#touches/1", "", true, "").map((t) => t.at);
   const first = changeTouch(index, onlyOnCard, { at: 1234 });
   assert.equal(first.data.touches, index.data.touches);
   assert.deepEqual(times(first), [logged.at, both.at, 1234]);
@@ -302,28 +301,26 @@ Deno.test("item comparisons match either side by exact ID, including archived dr
   const at = first.at + 1;
   const second = {
     ...first,
-    id: "Frog/" + at + "/2/1",
+    id: at + "/2/1",
     at,
     timestamp: new Date(at).toISOString(),
-    field: "Frog",
     first: { nid: 2, title: "Same", days: null },
     second: { nid: 1, title: "Same", days: 3 },
   };
   const unrelated = {
     ...second,
-    id: "Frog/" + at + "/2/11",
+    id: at + "/2/11",
     second: { ...second.second, nid: 11 },
   };
   data.comparisons.push(second, unrelated);
   const index = indexLibrary(data);
-  const select = (query = "", field = "", scope = "") =>
-    selectEvents(index, "#comparisons/1", query, true, field, scope);
+  const select = (query = "", scope = "") =>
+    selectEvents(index, "#comparisons/1", query, true, scope);
   assert.deepEqual(select(), [second, archived, other, first]);
-  assert.deepEqual(select("no longer", "Priority", "active"), [other, first]);
-  assert.deepEqual(select("", "", "archived"), [archived]);
-  assert.deepEqual(select("", "Frog"), [second]);
-  assert.deepEqual(selectEvents(index, "#comparisons/11", "", true, "", ""), [unrelated]);
-  assert.equal(selectEvents(index, "#comparisons", "", true, "", "").length, 5);
+  assert.deepEqual(select("no longer", "active"), [other, first]);
+  assert.deepEqual(select("", "archived"), [archived]);
+  assert.deepEqual(selectEvents(index, "#comparisons/11", "", true, ""), [unrelated]);
+  assert.equal(selectEvents(index, "#comparisons", "", true, "").length, 5);
   assert.equal(activityPage("#comparisons/1x"), undefined);
   assert.equal(activityPage("#touches/0"), undefined);
 });
@@ -342,11 +339,11 @@ Deno.test("full backups preserve settings, deleted participants and comparisons 
   assert.equal(lib.touches.get("1/86400000").title, "Before rename");
   assert.deepEqual(lib.notes.get(1).touches, [lib.data.touches[1].at, 86400000]);
   assert.equal(lib.notes.has(44), false);
-  assert.equal(selectEvents(lib, "#touches", "before", true, "", "").length, 1);
-  assert.equal(selectEvents(lib, "#touches", "", false, "", "")[0].at, 86400000);
-  assert.equal(selectEvents(lib, "#comparisons", "", true, "Priority", "active").length, 2);
-  assert.equal(selectEvents(lib, "#comparisons", "45", true, "", "archived")[0].outcome, "draw");
-  assert.equal(selectEvents(lib, "#comparisons", "old title", true, "", "").length, 3);
+  assert.equal(selectEvents(lib, "#touches", "before", true, "").length, 1);
+  assert.equal(selectEvents(lib, "#touches", "", false, "")[0].at, 86400000);
+  assert.equal(selectEvents(lib, "#comparisons", "", true, "active").length, 2);
+  assert.equal(selectEvents(lib, "#comparisons", "46", true, "archived")[0].outcome, "draw");
+  assert.equal(selectEvents(lib, "#comparisons", "old title", true, "").length, 3);
 });
 
 Deno.test("restore rejects standalone card and history files, invalid events and duplicates", () => {
@@ -388,8 +385,6 @@ Deno.test("restore rejects standalone card and history files, invalid events and
       (f) => f.comparisons[0].totalVariance = { before: 12 },
       (f) => f.comparisons[0].totalVariance = { before: -1, after: 12 },
       (f) => f.comparisons[0].totalVariance = { before: 5, after: "3" },
-      (f) => f.comparisons[0].totalVariance = { before: 5, after: 3, fields: ["Frog"] },
-      (f) => f.comparisons[0].totalVariance = { before: 5, after: 3, fields: "Priority" },
     ]
   ) {
     const file = exampleBackup();
@@ -417,27 +412,21 @@ Deno.test("a failed comparison refit leaves the original library intact", async 
   }
 });
 
-Deno.test("deleting by comparison ID refits just that field, survives restart and syncs", async () => {
+Deno.test("deleting by comparison ID refits Priority, survives restart and syncs", async () => {
   const data = exampleBackup();
   data.info.settings = { rules: [], historical: [], presets: [], homes: [] };
-  data.info.ratingLockoutWindowDays = .5;
   data.info.variancePerCard = 21.75;
   data.info.ratingPower = 1.75;
-  data.info.fields.Frog = {};
-  for (const folder of data.folders) folder.parameters.one.Frog = false;
-  for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
-  const base = await refit(indexLibrary(data), ["Priority", "Frog"]);
+  const base = await refit(indexLibrary(data));
   const [first, second, archived] = data.comparisons;
   const sent = await deleteComparison(base, archived.id);
-  assert.equal(sent.data.info.models, base.data.info.models);
+  assert.equal(sent.data.info.model, base.data.info.model);
   assert.equal(sent.data.states, base.data.states);
   assert.deepEqual(sent.data.comparisons, [first, second]);
-  assert.equal(sent.data.info.models.Priority.count, 2);
+  assert.equal(sent.data.info.model.count, 2);
   const next = await deleteComparison(sent, second.id);
-  assert.equal(next.data.info.models.Priority.count, 1);
-  assert.equal(next.data.info.models.Frog, sent.data.info.models.Frog);
-  assert.equal(next.fits.get("Frog/1"), sent.fits.get("Frog/1"));
-  assert.notEqual(next.fits.get("Priority/1"), sent.fits.get("Priority/1"));
+  assert.equal(next.data.info.model.count, 1);
+  assert.notEqual(next.fits.get(1), sent.fits.get(1));
   assert.equal(next.data.touches, base.data.touches);
   assert.deepEqual(next.data.comparisons, [first]);
   assert.deepEqual(base.data.comparisons, [first, second, archived]);
@@ -462,12 +451,11 @@ Deno.test("deleting by comparison ID refits just that field, survives restart an
     await syncOnce(reopened.library, reopened.link, undefined, host.fetch);
     const phone = await syncOnce(base, old.link, undefined, host.fetch);
     assert.deepEqual(phone.library.data, next.data);
-    assert.ok(!("ratingLockoutWindowDays" in phone.library.data.info));
     assert.equal(phone.library.data.info.variancePerCard, 21.75);
     assert.equal(phone.library.data.info.ratingPower, 1.75);
-    assert.deepEqual(selectEvents(phone.library, "#comparisons/45", "", true, "", ""), []);
+    assert.deepEqual(selectEvents(phone.library, "#comparisons/45", "", true, ""), []);
     const empty = await deleteComparison(phone.library, first.id);
-    assert.equal(empty.data.info.models.Priority.count, 0);
+    assert.equal(empty.data.info.model.count, 0);
     assert.equal(empty.comparisons.size, 0);
   } finally {
     globalThis.indexedDB = previous;
@@ -482,7 +470,7 @@ Deno.test("history persists through offline restart, encrypted transfer, simulta
   const old = await syncOnce(base, start, undefined, host.fetch);
   const data = exampleBackup();
   data.comparisons[0].totalVariance = { before: 1357.299961, after: 1318.916761 };
-  data.comparisons[1].totalVariance = { before: 20, after: 15, fields: ["Priority"] };
+  data.comparisons[1].totalVariance = { before: 20, after: 15 };
   const library = readBackup(JSON.stringify(data));
   globalThis.indexedDB = database();
   try {

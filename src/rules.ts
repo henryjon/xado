@@ -17,8 +17,8 @@ export interface Rule {
   implies: string[];
 }
 type LimitOperator = "<=" | ">=";
-export type MintLimit = { field: "Mint"; minutes: Mint; op: LimitOperator };
-export type PresetBound = MintLimit | { field: string; nid: number; op: LimitOperator };
+export type MintLimit = { minutes: Mint; op: LimitOperator };
+export type PresetBound = MintLimit | { nid: number; op: LimitOperator };
 
 export interface Preset {
   label: string;
@@ -29,7 +29,6 @@ export interface Preset {
 }
 export interface Historical {
   nid: number;
-  field: string;
   folder: string;
   recurring: boolean;
   shared: string;
@@ -47,7 +46,7 @@ export type Context = Map<string, boolean>;
 function requireValid(value: unknown): asserts value {
   if (!value) throw new Error("Invalid xado settings. Check the rules, presets and reference IDs.");
 }
-export function checkSettings(settings: Settings, fields: string[]) {
+export function checkSettings(settings: Settings) {
   const { rules, presets, homes, historical } = settings;
   const strings = (a: string[]) =>
     Array.isArray(a) && a.every((x) => typeof x === "string" && x.trim());
@@ -74,15 +73,9 @@ export function checkSettings(settings: Settings, fields: string[]) {
         ) && Array.isArray(p.bounds),
     );
     for (const b of p.bounds) {
-      requireValid(b && ["<=", ">="].includes(b.op));
-      if (b.field === "Mint") {
-        requireValid("minutes" in b && isMint(b.minutes) && !("nid" in b));
-      } else {
-        requireValid(
-          "nid" in b && !("minutes" in b) && fields.includes(b.field) &&
-            Number.isSafeInteger(b.nid) && b.nid > 0,
-        );
-      }
+      requireValid(b && typeof b === "object" && ["<=", ">="].includes(b.op));
+      if ("minutes" in b) requireValid(isMint(b.minutes) && !("nid" in b));
+      else requireValid(Number.isSafeInteger(b.nid) && b.nid > 0);
     }
   }
   requireValid(new Set(presets.map((p) => p.label)).size === presets.length);
@@ -94,7 +87,7 @@ export function checkSettings(settings: Settings, fields: string[]) {
   }
   for (const h of historical) {
     requireValid(
-      Number.isSafeInteger(h.nid) && h.nid > 0 && fields.includes(h.field) &&
+      Number.isSafeInteger(h.nid) && h.nid > 0 &&
         typeof h.folder === "string" && typeof h.recurring === "boolean" &&
         typeof h.shared === "string",
     );

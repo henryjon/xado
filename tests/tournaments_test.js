@@ -14,7 +14,7 @@ function close(value, expected) {
 }
 
 function ranked(result, now = 0) {
-  return rankTournaments(new Map([["Priority", result.summaries]]), now);
+  return rankTournaments(result.summaries, now);
 }
 
 function entries(...variances) {
@@ -22,16 +22,11 @@ function entries(...variances) {
 }
 
 Deno.test("rank by total current variance and count each entry once", () => {
-  const fields = new Map([
-    ["Priority", [
-      { tournament: "A", entries: entries(3, 4) },
-      { tournament: "B", entries: entries(3, 4, 0, 0) },
-    ]],
-    ["Effort", [{ tournament: "C", entries: entries(1, 5) }]],
-    ["Capacity", [{ tournament: "D", entries: entries(20, 50) }]],
-    ["Frog", [{ tournament: "E", entries: entries(60, 70) }]],
+  const rows = rankTournaments([
+    { tournament: "B", entries: entries(3, 4, 0, 0) },
+    { tournament: "A", entries: entries(3, 4) },
+    { tournament: "C", entries: entries(1, 5) },
   ]);
-  const rows = rankTournaments(fields);
   assert.deepEqual(rows.map((t) => [t.tournament, t.score, t.cards]), [
     ["A", 7, 2],
     ["B", 7, 4],
@@ -40,11 +35,10 @@ Deno.test("rank by total current variance and count each entry once", () => {
 });
 
 Deno.test("zero variances and numerical noise cannot subtract from total variance", () => {
-  const fields = new Map([["Priority", [
+  const rows = rankTournaments([
     { tournament: "A", entries: entries(100, 100, -1e-10) },
     { tournament: "B", entries: entries(0, 0) },
-  ]]]);
-  const rows = rankTournaments(fields);
+  ]);
   assert.equal(rows[0].score, 200);
   assert.equal(rows[1].score, 0);
 });
@@ -130,10 +124,9 @@ Deno.test("two half-weight observations equal one full observation for fitting a
   }
 });
 
-Deno.test("selection, skip, answer and exhaustion stay in one tournament while the full field refits", async () => {
+Deno.test("selection, skip, answer and exhaustion stay in one tournament while the model refits", async () => {
   const players = [player(1, "A"), player(2, "A"), player(3, "B"), player(4, "B"), player(5, "B")];
   const request = {
-    field: "Priority",
     input: { players, answers: [], draw: 0 },
     tournament: "B",
     exclude: [],
@@ -185,7 +178,6 @@ Deno.test("a required participant restricts only pair selection, including after
     player(6, ""),
   ];
   const request = {
-    field: "Priority",
     input: { players, answers: [], draw: 0 },
     tournament: "B",
     requiredNid: 4,

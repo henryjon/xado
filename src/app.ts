@@ -8,7 +8,7 @@ import { mintDetails, mintPage, mintRateRoute, mintRateView } from "./mint-ui.ts
 import type { Parameters } from "./parameters.ts";
 import {
   folderParameters,
-  parameterValues,
+  priorityReading,
   ratingReadout,
   recurringSwitch,
 } from "./parameters-ui.ts";
@@ -55,7 +55,7 @@ import {
 } from "./edit-ui.ts";
 import { ensureFolder, home, setLive, setRecurring } from "./editor.ts";
 import { rateParametersRoute, settingsPage } from "./requirements-ui.ts";
-import { contractView, renderLiveCards, tournamentTablesPage } from "./contract-ui.ts";
+import { contractView, priorityTablePage, renderLiveCards } from "./contract-ui.ts";
 import { claimView } from "./claim-ui.ts";
 import { needsClaim } from "./history.ts";
 import { itemScore, nextUnlockAt } from "./contract.ts";
@@ -95,7 +95,7 @@ const positions = new Map<string, {
   query: string;
   descending: boolean;
   expanded: boolean;
-  activity?: { field: string; scope: string; shown: number };
+  activity?: { scope: string; shown: number };
 }>();
 
 function rowName(index: Index, name: string, item: Note | Folder) {
@@ -271,7 +271,7 @@ function bindDetailSwitch(
   el: HTMLInputElement,
   label: string,
   change: (enabled: boolean) => Index,
-  fields: string[] = [],
+  needsRefit = false,
 ) {
   const saved = el.checked;
   el.disabled = busy || !!conflict;
@@ -279,7 +279,7 @@ function bindDetailSwitch(
     const route = location.hash;
     const checked = el.checked;
     try {
-      await saveEdit(index, () => change(checked), fields);
+      await saveEdit(index, () => change(checked), needsRefit);
       if (location.hash === route) {
         document.getElementById(el.id)?.focus({ preventScroll: true });
       }
@@ -304,7 +304,7 @@ function recurringControl(index: Index, folder: Folder, cardNote?: Note) {
       el,
       "Recurring",
       (checked) => setRecurring(index, cardNote ?? folder, checked),
-      state.affectsPriority ? ["Priority"] : [],
+      state.affectsPriority,
     );
   }
   return control;
@@ -312,8 +312,6 @@ function recurringControl(index: Index, folder: Folder, cardNote?: Note) {
 
 function fitDetails(index: Index, fit: Fit) {
   const state: Record<string, unknown> = { ...fit.state };
-  // Titles captured in older fits can be stale. Show the current title above.
-  delete state.title;
   for (const key of ["folder", "tournament", "shared_freshness_tournament"]) {
     const value = state[key];
     if (typeof value !== "string" || !value) continue;
@@ -344,9 +342,8 @@ function metadataSections(
   index: Index,
   folder: Folder,
   note: Note,
-  folderValues?: ReturnType<typeof parameterValues>,
+  isFolder = false,
 ) {
-  const isFolder = folderValues !== undefined;
   const editField = isFolder
     ? undefined
     : (field: CardField) => editCardField(index, actions, note, field);
@@ -396,82 +393,77 @@ function metadataSections(
   }
   overview.append(fields);
 
-  const refreshRatings: ((now: number) => void)[] = [];
+  let refreshPriority: ((now: number) => void) | undefined;
   const refresh = () => {
     score.textContent = cardScoreFormat.format(itemScore(index, note));
     refreshGaps?.();
-    const now = Date.now();
-    for (const update of refreshRatings) update(now);
+    refreshPriority?.(Date.now());
   };
   const blocks = [overview];
-  const visible = folderValues ?? parameterValues(index, folder, note);
-  if (!visible.length) return { blocks, refresh };
-  const ratings = section("Continuous parameters");
-  if (visible.some((v) => v.sigma !== null)) {
+  const value = priorityReading(index, folder, isFolder ? undefined : note);
+  if (!value) return { blocks, refresh };
+  const priority = section("Priority");
+  if (value.sigma !== null) {
     const legend = node("small", "± 1 SD");
     legend.title = "Plus or minus one standard deviation";
-    const heading = ratings.querySelector("h2")!;
-    heading.className = "ratings-heading";
+    const heading = priority.querySelector("h2")!;
+    heading.className = "priority-heading";
     heading.append(legend);
   }
-  for (const value of visible) {
-    const { field, rating, origin } = value;
-    const { source, fit, owner, tournament } = rating;
-    const entry = node("div", undefined, "rating");
-    const readout = ratingReadout(value);
-    entry.append(node("span", field), readout.el);
-    if (source || owner) entry.append(node("div", origin, "sub"));
-    if (field === "Priority" && tournament !== undefined) {
-      const name = tournamentLabel(index, index.folders.get(tournament)!.name);
-      entry.append(node("div", "Tournament · " + name, "sub"));
-      if (source) {
-        const decay = rating.decayGroup
-          ? "Shared decay shape · " + folderLabel(index, rating.decayGroup)
-          : "Individual decay";
-        const label = rating.inherited ? "Folder Priority" : "Recurring";
-        const constant = rating.inherited ? "Constant folder Priority" : "Constant Priority";
-        entry.append(node("div", rating.sourceRecurring ? label + " · " + decay : constant, "sub"));
-      }
+  const { rating, origin } = value;
+  const { source, fit, owner, tournament } = rating;
+  const entry = node("div", undefined, "rating");
+  const readout = ratingReadout(value);
+  entry.append(node("span", "Current"), readout.el);
+  if (source || owner) entry.append(node("div", origin, "sub"));
+  if (tournament !== undefined) {
+    const name = tournamentLabel(index, index.folders.get(tournament)!.name);
+    entry.append(node("div", "Tournament · " + name, "sub"));
+    if (source) {
+      const decay = rating.decayGroup
+        ? "Shared decay shape · " + folderLabel(index, rating.decayGroup)
+        : "Individual decay";
+      const label = rating.inherited ? "Folder Priority" : "Recurring";
+      const constant = rating.inherited ? "Constant folder Priority" : "Constant Priority";
+      entry.append(node("div", rating.sourceRecurring ? label + " · " + decay : constant, "sub"));
     }
-    if (fit && source) {
-      const touch = source.touches[0];
-      if (!fit.state.freshness_independent) {
-        entry.append(
-          node(
-            "div",
-            (rating.inherited ? "Folder · " : "") +
-              (touch ? "Last touch · " + timestamp.format(touch) : "Untouched · 7-day estimate"),
-            "sub",
-          ),
-        );
-      }
-      const label = fit === index.fits.get(fit.id) ? "Fitted parameters" : "Effective parameters";
-      const fitted = {
-        sourceNoteId: source.id,
-        atExport: source.ratings[field].source === source.id
-          ? source.ratings[field].atExport
-          : undefined,
-        ...fitDetails(index, fit),
-      };
-      const data = node("pre");
-      const update = ({ current, sigma }: ReturnType<typeof readout.refresh>) => {
-        data.textContent = JSON.stringify(
-          { current, standardDeviation: sigma, ...fitted },
-          null,
-          2,
-        );
-      };
-      update(value);
-      entry.append(details(label, data));
-      if (!fit.state.freshness_independent) {
-        refreshRatings.push((now) => update(readout.refresh(now)));
-      }
-    }
-    const own = index.fits.get(field + "/" + note.id);
-    if (own && own !== fit) entry.append(raw("Previous direct fit", fitDetails(index, own)));
-    ratings.append(entry);
   }
-  blocks.push(ratings);
+  if (fit && source) {
+    const touch = source.touches[0];
+    if (!fit.state.freshness_independent) {
+      entry.append(
+        node(
+          "div",
+          (rating.inherited ? "Folder · " : "") +
+            (touch ? "Last touch · " + timestamp.format(touch) : "Untouched · 7-day estimate"),
+          "sub",
+        ),
+      );
+    }
+    const label = fit === index.fits.get(fit.id) ? "Fitted parameters" : "Effective parameters";
+    const fitted = {
+      sourceNoteId: source.id,
+      atExport: source.exportedPriority,
+      ...fitDetails(index, fit),
+    };
+    const data = node("pre");
+    const update = ({ current, sigma }: ReturnType<typeof readout.refresh>) => {
+      data.textContent = JSON.stringify(
+        { current, standardDeviation: sigma, ...fitted },
+        null,
+        2,
+      );
+    };
+    update(value);
+    entry.append(details(label, data));
+    if (!fit.state.freshness_independent) {
+      refreshPriority = (now) => update(readout.refresh(now));
+    }
+  }
+  const own = index.fits.get(note.id);
+  if (own && own !== fit) entry.append(raw("Previous direct fit", fitDetails(index, own)));
+  priority.append(entry);
+  blocks.push(priority);
   return { blocks, refresh };
 }
 
@@ -524,7 +516,7 @@ let syncFinished: Promise<void> | undefined;
 async function saveEdit(
   from: Index,
   change: () => Index | Promise<Index>,
-  fields: string[] = [],
+  needsRefit = false,
 ): Promise<Index> {
   if (syncFinished) await syncFinished;
   if (conflict) throw new Error("Resolve the conflict in Data & sync before editing.");
@@ -537,7 +529,7 @@ async function saveEdit(
   updateControls();
   try {
     let next = await change();
-    if (next.data.info.settings && fields.length) next = await refit(next, fields);
+    if (next.data.info.settings && needsRefit) next = await refit(next);
     const link = local.link && { ...local.link, pending: true };
     const saved = await writeLocal(db, local, next, link);
     if (location.hash.startsWith("#card/") && !next.notes.has(Number(location.hash.slice(6)))) {
@@ -564,15 +556,14 @@ async function editParameters(folderId: number, parameters: Parameters, control:
       await saveEdit(index, () => updateParameters(index, folderId, parameters));
       return;
     }
-    const field = control.startsWith("one-") ? control.slice(4) : "Priority";
     // Inside Uniform, these switches cannot change any fitted entries.
     const contentsOnly = control === "all-recurring" || control === "share-decay";
-    const uniform = index.layouts.get("Priority")?.inheritedFrom.has(folderId);
+    const uniform = index.priority.inheritedFrom.has(folderId);
     await saveEdit(
       index,
       () =>
         updateParameters(ensureFolder(index, index.folders.get(folderId)!), folderId, parameters),
-      contentsOnly && uniform ? [] : [field],
+      !(contentsOnly && uniform),
     );
   } catch (error) {
     if (currentFolder?.id === folderId) {
@@ -599,7 +590,7 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
     return;
   }
   panel.hidden = false;
-  const { controls, scores, values } = folderParameters(
+  const { controls, scores } = folderParameters(
     index,
     folder,
     editParameters,
@@ -629,7 +620,7 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
   }
   if (scores.children.length) panel.append(scores);
   if (!note) return;
-  const { blocks } = metadataSections(index, folder, note, values);
+  const { blocks } = metadataSections(index, folder, note, true);
   const details = node("details");
   details.id = "folder-details";
   details.open = expanded;
@@ -660,7 +651,6 @@ function rememberList(row?: string) {
     expanded: element<HTMLDetailsElement>("folder-details")?.open ?? false,
     activity: activityPage(renderedList)
       ? {
-        field: element<HTMLSelectElement>("history-field").value,
         scope: element<HTMLSelectElement>("history-scope").value,
         shown: rows.childElementCount,
       }
@@ -761,7 +751,7 @@ function showWorkspace(route: string, index: Index) {
       : route === mintRateRoute
       ? mintRateView(root, actions)
       : route === "#tables"
-      ? (i: Index) => tournamentTablesPage(root, i, actions)
+      ? (i: Index) => priorityTablePage(root, i, actions)
       : route === "#mint"
       ? (i: Index) => mintPage(root, i, actions)
       : route === "#statistics"
@@ -928,7 +918,7 @@ function navigate() {
     element("sort").title = gaps ? "Change percentile order" : "Change date order";
     if (activity?.nid && !item) element("list-title").textContent += " · Note " + activity.nid;
     markTitle(element("list-title"), library, currentFolder?.parent ? folder : undefined);
-    prepareActivity(library, route, saved?.activity);
+    prepareActivity(route, saved?.activity);
     element("heading").dataset.tournament = String(
       !!currentFolder?.parent && startsPriorityTournament(library, currentFolder.id),
     );
@@ -988,7 +978,6 @@ for (
 ) {
   element(route.slice(1)).onclick = () => openPage(route);
 }
-element("history-field").onchange = () => renderList();
 element("history-scope").onchange = () => renderList();
 rows.onclick = (event) => {
   const button = (event.target as HTMLElement).closest("button");
@@ -1128,7 +1117,7 @@ function display(next: Local) {
   const previous = folderAt(location.hash);
   tree = library?.tree ?? null;
   rows.replaceChildren();
-  prepareActivity(null, "");
+  prepareActivity("");
   if (previous && tree && !tree.byId.has(previous.id)) {
     // A synced deletion can remove an entire chain of open ancestors.
     let parent = previous.parent;

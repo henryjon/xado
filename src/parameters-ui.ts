@@ -1,5 +1,5 @@
 import { segmentedOptions, switchControl } from "./actions.ts";
-import { gapOwner, mintOwner, resolveParameter } from "./parameters.ts";
+import { gapOwner, mintOwner, resolvePriority } from "./parameters.ts";
 import { mintText } from "./mint-ui.ts";
 import type { Parameters, recurrenceAt } from "./parameters.ts";
 import { estimate } from "./storage.ts";
@@ -33,7 +33,7 @@ export function recurringSwitch(
   return { control: group, el };
 }
 
-function reading({ fit, source, owner }: ReturnType<typeof resolveParameter>, now: number) {
+function reading({ fit, source, owner }: ReturnType<typeof resolvePriority>, now: number) {
   if (!fit || !source) {
     return { current: null, display: source || owner ? "Unrated" : "N/A", sigma: null };
   }
@@ -41,21 +41,16 @@ function reading({ fit, source, owner }: ReturnType<typeof resolveParameter>, no
   return { current: mean, display: mean.toFixed(4), sigma };
 }
 
-// A shared score is visible even if the child's own switch is off or the
-// folder has never been edited. Use the same fit and touch age as a card.
-export function parameterValues(index: Index, folder: Folder, card?: Note, now = Date.now()) {
-  const fields = Object.keys((card ?? folder.metadata)?.ratings ?? index.data.info.fields);
-  return fields.flatMap((field) => {
-    const rating = resolveParameter(index, folder, field, card);
-    if (!card && !rating.owner) return [];
-    const origin = rating.inherited
-      ? "Inherited from " + folderLabel(index, rating.owner!)
-      : "Direct";
-    return [{ field, rating, ...reading(rating, now), origin }];
-  });
+export function priorityReading(index: Index, folder: Folder, card?: Note, now = Date.now()) {
+  const rating = resolvePriority(index, folder, card);
+  if (!card && !rating.owner) return;
+  const origin = rating.inherited
+    ? "Inherited from " + folderLabel(index, rating.owner!)
+    : "Direct";
+  return { rating, ...reading(rating, now), origin };
 }
 
-export function ratingReadout(value: ReturnType<typeof parameterValues>[number]) {
+export function ratingReadout(value: NonNullable<ReturnType<typeof priorityReading>>) {
   const el = node("span", undefined, "rating-value");
   const mean = node("strong");
   const margin = node("small");
@@ -84,23 +79,9 @@ export function folderParameters(
   save: (folderId: number, parameters: Parameters, control: string) => void,
   recurringControl: (index: Index, folder: Folder) => HTMLElement,
 ) {
-  const values = parameterValues(index, folder);
+  const priority = priorityReading(index, folder);
   const scores = node("dl", undefined, "folder-scores");
-  const inherited = new Map<string, HTMLElement>();
-  for (const { field, rating, display, origin } of values) {
-    if (!rating.inherited) {
-      scores.append(pair(field, display));
-      continue;
-    }
-    const row = node("div", undefined, "inherited");
-    const title = field === "Priority" ? "Branch" : "One " + field;
-    const caption = node("small", undefined, "inherited-score");
-    caption.id = "score-" + field;
-    if (field === "Priority") caption.append("Priority ");
-    caption.append(node("strong", display), " · ", node("span", origin));
-    row.append(node("span", title), node("span", "N/A", "not-applicable"), caption);
-    inherited.set(field, row);
-  }
+  if (priority && !priority.rating.inherited) scores.append(pair("Priority", priority.display));
 
   const p = folder.parameters;
   const controls = node("fieldset", undefined, "parameters");
@@ -118,17 +99,7 @@ export function folderParameters(
     el.onchange = () => save(folder.id, change(el.checked), id);
     return control;
   }
-  const switches = node("div", undefined, "one-switches");
-  for (const [field, enabled] of Object.entries(p.one)) {
-    switches.append(
-      inherited.get(field) ?? toggle(
-        "One " + field,
-        "one-" + field,
-        enabled,
-        (on) => ({ ...p, one: { ...p.one, [field]: on } }),
-      ),
-    );
-  }
+  const switches = node("div", undefined, "folder-switches");
   const shared = mintOwner(index, folder);
   if (shared && shared.id !== folder.id) {
     const row = node("div", undefined, "inherited");
@@ -145,21 +116,6 @@ export function folderParameters(
   } else {
     switches.append(toggle("One Mint", "one-Mint", !!p.oneMint, (on) => ({ ...p, oneMint: on })));
   }
-  controls.append(switches);
-
-  const layout = index.layouts.get("Priority");
-  const choices = node("div", undefined, "one-switches");
-  if (layout) {
-    choices.append(
-      toggle(
-        "All recurring",
-        "all-recurring",
-        p.allRecurring,
-        (on) => ({ ...p, allRecurring: on }),
-      ),
-      toggle("Share decay", "share-decay", p.shareDecay, (on) => ({ ...p, shareDecay: on })),
-    );
-  }
   const owner = gapOwner(index, folder);
   if (owner && owner.id !== folder.id) {
     const row = node("div", undefined, "inherited");
@@ -168,18 +124,36 @@ export function folderParameters(
       node("span", "N/A", "not-applicable"),
       node("small", "Grouped under " + folderLabel(index, owner), "inherited-score"),
     );
-    choices.append(row);
+    switches.append(row);
   } else {
-    choices.append(toggle("One gap", "one-gap", !!p.oneGap, (on) => ({ ...p, oneGap: on })));
+    switches.append(toggle("One gap", "one-gap", !!p.oneGap, (on) => ({ ...p, oneGap: on })));
   }
-  controls.append(choices);
+  switches.append(
+    toggle(
+      "All recurring",
+      "all-recurring",
+      p.allRecurring,
+      (on) => ({ ...p, allRecurring: on }),
+    ),
+    toggle("Share decay", "share-decay", p.shareDecay, (on) => ({ ...p, shareDecay: on })),
+  );
+  controls.append(switches);
+  const layout = index.priority;
 
-  let hint = "Turn on a switch to share one score across this folder.";
-  const priority = inherited.get("Priority");
-  if (priority) {
-    controls.append(priority);
+  let hint: string;
+  if (priority?.rating.inherited) {
+    const row = node("div", undefined, "inherited");
+    const caption = node("small", undefined, "inherited-score");
+    caption.append(
+      "Priority ",
+      node("strong", priority.display),
+      " · ",
+      node("span", priority.origin),
+    );
+    row.append(node("span", "Branch"), node("span", "N/A", "not-applicable"), caption);
+    controls.append(row);
     hint = "Cards here share an ancestor’s Priority.";
-  } else if (layout) {
+  } else {
     const branch = node("div", undefined, "branch");
     branch.setAttribute("role", "radiogroup");
     branch.setAttribute("aria-label", "Branch");
@@ -208,28 +182,26 @@ export function folderParameters(
       hint = "Contents compete in the parent tournament without a separate folder Priority.";
     }
   }
-  if (layout) {
-    const rules = layout.rulesForContents.get(folder.id);
-    if (rules?.allRecurring !== undefined && rules.allRecurring !== folder.id) {
-      hint += " All recurring is inherited from " +
-        folderLabel(index, index.folders.get(rules.allRecurring)!) + ".";
-    } else if (p.allRecurring) {
-      hint += layout.inheritedFrom.has(folder.id)
-        ? " All recurring applies to the cards inside."
-        : " All recurring applies to the entries inside this folder.";
-    }
-    if (layout.inheritedFrom.has(folder.id)) {
-      hint += " Share decay takes effect when the cards have separate Priorities.";
-    } else if (rules?.shareDecay !== undefined) {
-      hint += rules.shareDecay === folder.id
-        ? " Recurring entries here share a decay shape and keep individual totals."
-        : " Decay is shared across " + folderLabel(index, index.folders.get(rules.shareDecay)!) +
-          ".";
-    }
+  const rules = layout.rulesForContents.get(folder.id);
+  if (rules?.allRecurring !== undefined && rules.allRecurring !== folder.id) {
+    hint += " All recurring is inherited from " +
+      folderLabel(index, index.folders.get(rules.allRecurring)!) + ".";
+  } else if (p.allRecurring) {
+    hint += layout.inheritedFrom.has(folder.id)
+      ? " All recurring applies to the cards inside."
+      : " All recurring applies to the entries inside this folder.";
+  }
+  if (layout.inheritedFrom.has(folder.id)) {
+    hint += " Share decay takes effect when the cards have separate Priorities.";
+  } else if (rules?.shareDecay !== undefined) {
+    hint += rules.shareDecay === folder.id
+      ? " Recurring entries here share a decay shape and keep individual totals."
+      : " Decay is shared across " + folderLabel(index, index.folders.get(rules.shareDecay)!) +
+        ".";
   }
   if (owner?.id === folder.id) {
     hint += " One gap combines touches on this folder, its subfolders and all their cards.";
   }
   if (hint) controls.append(node("div", hint, "sub"));
-  return { controls, values, scores };
+  return { controls, scores };
 }

@@ -3,7 +3,7 @@ import { afterAnswer, selectQuestion } from "./questions.ts";
 import type { Request, Result } from "./competitions.ts";
 
 export function runFit(
-  { field, input, exclude, ask, previous, tournament, requiredNid }: Request,
+  { input, exclude, ask, previous, tournament, requiredNid }: Request,
   beforeSelection?: () => void,
 ): Result {
   const model = fitModel(input);
@@ -13,9 +13,7 @@ export function runFit(
       c.cov.map((row, i) => [labels[i], Object.fromEntries(row.map((x, j) => [labels[j], x]))]),
     );
     return {
-      id: field + "/" + c.nid,
-      nid: c.nid,
-      field,
+      id: c.nid,
       state: {
         baseline_mean: c.mean[0],
         freshness_independent: !c.recurring,
@@ -33,7 +31,6 @@ export function runFit(
   const updated = previous ? afterAnswer(model, previous) : undefined;
   if (ask) beforeSelection?.();
   return {
-    field,
     fits,
     summaries: model.summaries,
     draw,

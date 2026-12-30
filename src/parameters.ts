@@ -10,7 +10,6 @@ export function isMint(value: unknown): value is Mint {
 }
 
 export interface Parameters {
-  one: Record<string, boolean>;
   oneMint?: boolean;
   branch: Branch;
   allRecurring: boolean;
@@ -18,10 +17,10 @@ export interface Parameters {
   oneGap?: boolean;
 }
 
-export function checkParameters(folder: Folder, fields: string[], root: string) {
+export function checkParameters(folder: Folder, root: string) {
   const p = folder.parameters;
-  if (!p || !p.one || ![false, "one", "recursive"].includes(p.branch)) return false;
-  if ((!fields.includes("Priority") || folder.name === root) && p.branch) return false;
+  if (!p || ![false, "one", "recursive"].includes(p.branch)) return false;
+  if (folder.name === root && p.branch) return false;
   if (typeof p.allRecurring !== "boolean" || typeof p.shareDecay !== "boolean") {
     return false;
   }
@@ -29,9 +28,7 @@ export function checkParameters(folder: Folder, fields: string[], root: string) 
     if (flag !== undefined && typeof flag !== "boolean") return false;
     if (folder.name === root && flag) return false;
   }
-  const others = fields.filter((f) => f !== "Priority");
-  return Object.keys(p.one).length === others.length &&
-    others.every((f) => typeof p.one[f] === "boolean" && (folder.name !== root || !p.one[f]));
+  return true;
 }
 
 // Manual sharing spans the whole subtree, even across Priority tournament boundaries.
@@ -53,19 +50,12 @@ export function mintOwner(index: Index, folder: Folder) {
   return sharingFolder(index, folder, "oneMint");
 }
 
-// The saved mode applies only if the destination allows a separate entry.
-function savedMode(folder: Folder, field: string): Branch {
-  const settings = folder.parameters;
-  if (field === "Priority") return settings.branch;
-  return settings.one[field] ? "one" : false;
-}
-
-export function modeFor(index: Index, folder: Folder, field: string): Branch | null {
-  const layout = index.layouts.get(field);
-  if (layout?.tournamentForFolder.has(folder.id)) {
+export function branchMode(index: Index, folder: Folder): Branch | null {
+  const layout = index.priority;
+  if (layout.tournamentForFolder.has(folder.id)) {
     return layout.tournamentForCards.get(folder.id) === folder.id ? "recursive" : "one";
   }
-  return layout?.inheritedFrom.has(folder.id) ? null : false;
+  return layout.inheritedFrom.has(folder.id) ? null : false;
 }
 
 // Each rule names the folder that supplies it. Several independent groups can
@@ -76,7 +66,7 @@ interface PriorityRules {
 }
 
 // A sharing ancestor takes precedence without changing nested folder settings.
-export function parameterLayout(root: FolderNode, folders: Map<number, Folder>, field: string) {
+export function priorityLayout(root: FolderNode, folders: Map<number, Folder>) {
   const tournamentForCards = new Map<number, number>([[root.id, root.id]]);
   const tournamentForFolder = new Map<number, number>();
   const inheritedFrom = new Map<number, number>();
@@ -88,18 +78,16 @@ export function parameterLayout(root: FolderNode, folders: Map<number, Folder>, 
       order.push(child);
       const id = child.id;
       const folder = folders.get(id)!;
-      const mode = owner === undefined ? savedMode(folder, field) : null;
-      if (field === "Priority") {
-        // A branch enters its parent group as one item. Its own settings
-        // start inside it, never on the entry itself.
-        const outer = mode ? undefined : rulesForContents.get(parent.id);
-        const { allRecurring, shareDecay } = folder.parameters;
-        if (outer || allRecurring || shareDecay) {
-          rulesForContents.set(id, {
-            allRecurring: outer?.allRecurring ?? (allRecurring ? id : undefined),
-            shareDecay: outer?.shareDecay ?? (shareDecay ? id : undefined),
-          });
-        }
+      const mode = owner === undefined ? folder.parameters.branch : null;
+      // A branch enters its parent group as one item. Its own settings
+      // start inside it, never on the entry itself.
+      const outer = mode ? undefined : rulesForContents.get(parent.id);
+      const { allRecurring, shareDecay } = folder.parameters;
+      if (outer || allRecurring || shareDecay) {
+        rulesForContents.set(id, {
+          allRecurring: outer?.allRecurring ?? (allRecurring ? id : undefined),
+          shareDecay: outer?.shareDecay ?? (shareDecay ? id : undefined),
+        });
       }
       if (owner !== undefined) {
         inheritedFrom.set(id, owner);
@@ -122,7 +110,7 @@ export function parameterLayout(root: FolderNode, folders: Map<number, Folder>, 
 }
 
 export function startsPriorityTournament(index: Index, folderId: number) {
-  return index.layouts.get("Priority")?.tournamentForCards.get(folderId) === folderId;
+  return index.priority.tournamentForCards.get(folderId) === folderId;
 }
 
 function isRecurring(rules: PriorityRules | undefined, saved = false) {
@@ -132,16 +120,16 @@ function isRecurring(rules: PriorityRules | undefined, saved = false) {
 // Both the editor and saved items use the containing folder's rules. A card
 // under Uniform can be recurring without changing the shared Priority.
 export function recurrenceAt(index: Index, parentId: number, saved: boolean, folder?: Folder) {
-  const layout = index.layouts.get("Priority");
-  const competes = !!layout?.tournamentForCards.has(parentId);
-  const available = !folder || (competes && !!savedMode(folder, "Priority"));
-  const rules = available ? layout?.rulesForContents.get(parentId) : undefined;
+  const layout = index.priority;
+  const competes = !!layout.tournamentForCards.has(parentId);
+  const available = !folder || (competes && !!folder.parameters.branch);
+  const rules = available ? layout.rulesForContents.get(parentId) : undefined;
   return {
     available,
     recurring: available && isRecurring(rules, saved),
     forcedBy: rules?.allRecurring,
     affectsPriority: available && competes && rules?.allRecurring === undefined,
-    inheritedFrom: layout?.inheritedFrom.get(parentId),
+    inheritedFrom: layout.inheritedFrom.get(parentId),
   };
 }
 
@@ -156,17 +144,17 @@ export function itemRecurrence(index: Index, folder: Folder, cardNote?: Note) {
 // For newly grouped curves, pool the offsets, limiting their magnitude so
 // no participant gets a negative weight. No change to the saved fits.
 export function decayShapes(
-  layout: ReturnType<typeof parameterLayout> | undefined,
+  layout: ReturnType<typeof priorityLayout>,
   tree: { byId: Map<number, FolderNode> },
   folders: Map<number, Folder>,
-  fits: Map<string, Fit>,
+  fits: Map<number, Fit>,
 ) {
   const shapes = new Map<number, number[]>();
-  if (!layout?.rulesForContents.size) return shapes;
+  if (!layout.rulesForContents.size) return shapes;
   const groups = new Map<number, Map<number, number[]>>();
   function add(rules?: PriorityRules, note?: Note) {
     if (!note || rules?.shareDecay === undefined || !isRecurring(rules, note.recurring)) return;
-    const state = fits.get("Priority/" + note.id)?.state;
+    const state = fits.get(note.id)?.state;
     if (!state || state.freshness_independent) return;
     const group = groups.get(rules.shareDecay) ?? new Map<number, number[]>();
     group.set(note.id, state.decay_weights_mean!);
@@ -222,10 +210,9 @@ function priorityFit(fit: Fit, recurring: boolean, shape?: number[]): Fit | unde
   return { ...fit, state: { ...state, decay_weights_mean: shared } };
 }
 
-// Keep export-time ratings intact. Resolve the live source from the current
-// tournament layout, including folders without an original fitted parameter.
-export function resolveParameter(index: Index, folder: Folder, field: string, cardNote?: Note) {
-  const layout = index.layouts.get(field)!;
+// The current branch determines which item supplies the Priority and touch age.
+export function resolvePriority(index: Index, folder: Folder, cardNote?: Note) {
+  const layout = index.priority;
   const folderEntry = !cardNote && layout.tournamentForFolder.has(folder.id);
   const ownerId = folderEntry ? folder.id : layout.inheritedFrom.get(folder.id);
   const owner = ownerId === undefined ? undefined : index.folders.get(ownerId);
@@ -235,22 +222,20 @@ export function resolveParameter(index: Index, folder: Folder, field: string, ca
     : cardNote
     ? layout.tournamentForCards.get(folder.id)
     : undefined;
-  const original = source && index.fits.get(field + "/" + source.id);
+  const original = source && index.fits.get(source.id);
   // Decay belongs to the source of the score, which may be a different item.
   const rules = tournament === undefined
     ? undefined
     : layout.rulesForContents.get(owner ? owner.parentId! : folder.id);
-  const sourceRecurring = field === "Priority" && isRecurring(rules, source?.recurring);
+  const sourceRecurring = isRecurring(rules, source?.recurring);
   const decayGroup = sourceRecurring && rules?.shareDecay !== undefined
     ? index.folders.get(rules.shareDecay)
     : undefined;
-  const fit = original && field === "Priority"
-    ? priorityFit(
-      original,
-      sourceRecurring,
-      decayGroup && index.decayShapes.get(decayGroup.id),
-    )
-    : original;
+  const fit = original && priorityFit(
+    original,
+    sourceRecurring,
+    decayGroup && index.decayShapes.get(decayGroup.id),
+  );
   return {
     source,
     fit,

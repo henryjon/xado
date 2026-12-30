@@ -73,7 +73,7 @@ function deleteCardButton(index: Index, actions: Actions, note: Note) {
       await actions.save(
         index,
         () => deleteCard(index, note.id),
-        Object.keys(index.data.info.fields),
+        true,
       );
       dialog?.close();
     } finally {
@@ -110,7 +110,7 @@ function deleteFolderButton(index: Index, actions: Actions, folder: Folder) {
     fields.disabled = true;
     remove.textContent = "Deleting…";
     try {
-      await actions.save(index, plan.apply, Object.keys(index.data.info.fields));
+      await actions.save(index, plan.apply, true);
       element<HTMLDialogElement>("edit-dialog").close();
     } finally {
       fields.disabled = false;
@@ -172,7 +172,7 @@ export function moveCardsDialog(index: Index, actions: Actions, selected: Readon
     actions.save(
       index,
       () => moveCards(index, ids, Number(destination.value)),
-      Object.keys(index.data.info.fields),
+      true,
     ), caption);
   destination.onchange = () => {
     submit.disabled = !destination.value || (sameFolder && Number(destination.value) === first.id);
@@ -370,13 +370,8 @@ export function edit(
       };
       const destinationId = Number(destination.value);
       const moved = destinationId !== (isFolder ? folder.parentId : folder.id);
-      // A new ancestor can change every inherited parameter and tournament.
-      const fields = !note || moved
-        ? Object.keys(index.data.info.fields)
-        : values.recurring !== note.recurring &&
-            itemRecurrence(index, folder, existing).affectsPriority
-        ? ["Priority"]
-        : [];
+      const needsRefit = !note || moved || (values.recurring !== note.recurring &&
+        itemRecurrence(index, folder, existing).affectsPriority);
       if (folderInputs) {
         const data = {
           ...values,
@@ -384,7 +379,7 @@ export function edit(
           parentId: destinationId,
           itemTitle: folderInputs.itemTitle(),
         };
-        return actions.save(index, () => editFolder(index, folder, data), fields);
+        return actions.save(index, () => editFolder(index, folder, data), needsRefit);
       }
       const data = {
         ...values,
@@ -400,7 +395,7 @@ export function edit(
           return editCard(next, undefined, { ...data, folder: next.data.folders.at(-1)!.id });
         }
         return editCard(index, existing?.id, data);
-      }, fields);
+      }, needsRefit);
     },
     "Save",
     remove,

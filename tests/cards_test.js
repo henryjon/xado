@@ -10,12 +10,12 @@ import {
 import { database } from "./indexed_db.js";
 import { fixture } from "./fixture.js";
 
-Deno.test("duplicate titles stay distinct, inherited scores use the source's age", () => {
+Deno.test("duplicate titles stay distinct, scores use the source's age", () => {
   const lib = indexLibrary(JSON.parse(JSON.stringify(fixture())));
   assert.equal(lib.notes.size, 2);
   const child = lib.notes.get(2);
-  const source = lib.notes.get(child.ratings.Priority.source);
-  const fit = lib.fits.get("Priority/1");
+  const source = lib.notes.get(1);
+  const fit = lib.fits.get(1);
   assert.equal(score(fit, source, 86400000), 2);
   assert.equal(score(fit, source, 172800000), 3 - Math.exp(-1));
   assert.equal(score(fit, { touches: [] }, 1), 3 - Math.exp(-7));
@@ -31,15 +31,12 @@ Deno.test("reject broken snapshots before starting a database write", () => {
       (x) => x.notes.pop(),
       (x) => x.notes[0].schedules[0].folderId = 999,
       (x) => x.folders.pop(),
-      (x) => x.states.pop(),
+      (x) => x.states.push(x.states[0]),
       (x) => x.states[0].state.decay_timescales_days[0] = 0,
-      (x) => x.notes[0].ratings.Priority.source = 42,
+      (x) => x.states[0].id = 42,
       (x) => x.notes[0].fields.Title = [],
       (x) => x.notes[0].live = "true",
-      (x) => x.notes[0].score = 1.5,
-      (x) => Object.assign(x.notes[0], { live: true, score: -1 }),
-      (x) => Object.assign(x.notes[0], { live: true, score: "1.5" }),
-      (x) => Object.assign(x.notes[0], { live: true, score: Infinity }),
+      (x) => x.notes[0].exportedPriority = Infinity,
     ]
   ) {
     const data = fixture();

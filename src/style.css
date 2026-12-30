@@ -430,7 +430,7 @@ dl > div.editable-field { padding-block: 0; }
 #folder-metadata > p { white-space: pre-wrap; margin: .35rem 0 .6rem; }
 .parameters { min-width: 0; padding: 0; border: none; margin: .8rem 0; }
 .parameters .sub { margin: .6rem 0; font-size: .85rem; line-height: 1.45; }
-.one-switches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
+.folder-switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
 .switch, .branch, .parameters .inherited {
   display: flex; align-items: center; justify-content: space-between;
   gap: .6rem; min-height: 46px; font-size: .93rem; font-weight: 550;
@@ -475,7 +475,7 @@ dl > div.editable-field { padding-block: 0; }
 .inherited-score strong { font-variant-numeric: tabular-nums; color: var(--action-text); }
 .parameters:disabled label { opacity: .6; cursor: default; }
 @media (max-width: 680px) {
-  .one-switches { grid-template-columns: 1fr; gap: 0; }
+  .folder-switches { grid-template-columns: 1fr; gap: 0; }
   .parameters .switch, .parameters .inherited { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding-inline: 0; }
   .segmented-options { width: 100%; font-size: .88rem; }
 }
@@ -491,18 +491,18 @@ dl > div.editable-field { padding-block: 0; }
 .metadata section { padding: 1.35rem; min-width: 0; }
 h2 { font-size: 1.16rem; letter-spacing: -.025em; margin-bottom: .7rem; }
 dl > div, .rating { display: grid; grid-template-columns: 6.6rem minmax(0, 1fr); gap: .5rem; padding: .72rem 0; }
-dl > div + div, .rating + .rating { border-top: 1px solid var(--line); }
+dl > div + div { border-top: 1px solid var(--line); }
 dt, .sub { color: var(--muted); font-size: .9rem; }
 dd, .sub, summary { overflow-wrap: anywhere; }
 dd { white-space: pre-wrap; }
 .web-link { color: var(--blue); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }
 .tag { display: inline-block; max-width: 100%; background: var(--action-bg); color: var(--action-text); padding: .14rem .45rem; border-radius: .42rem; font-size: .86rem; margin: 0 .25rem .2rem 0; }
-.ratings-heading, .rating-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .45rem; }
-.ratings-heading { justify-content: space-between; }
+.priority-heading, .rating-value { display: flex; align-items: baseline; flex-wrap: wrap; gap: .15rem .45rem; }
+.priority-heading { justify-content: space-between; }
 .rating { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; }
 .rating-value { justify-content: flex-end; font-variant-numeric: tabular-nums; }
 .rating-value strong { color: var(--action-text); }
-.rating-value small, .ratings-heading small {
+.rating-value small, .priority-heading small {
   color: var(--muted); font-weight: 400; font-size: .78rem; letter-spacing: normal; white-space: nowrap;
 }
 .rating .sub, .rating details { grid-column: 1/-1; }
@@ -562,7 +562,6 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   dl > div { grid-template-columns: 5.6rem minmax(0, 1fr); font-size: .94rem; }
 }
 
-.one-switches + .one-switches { margin-top: .65rem; }
 #history-filters { display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem; }
 #history-filters select {
   min-width: 0; min-height: 44px; padding: .5rem .65rem;
@@ -588,8 +587,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 }
 .event[open] > summary .event-meta::after { transform: rotate(225deg); }
 .event-meta time { margin-left: auto; font-size: .8rem; }
-.event-label, .archived { font-size: .8rem; font-weight: 600; }
-.event-label { color: var(--action-text); }
+.archived { font-size: .8rem; font-weight: 600; }
 .archived { color: var(--archive); background: var(--archive-bg); padding: .1rem .4rem; border-radius: .38rem; }
 .event-title, .higher { font-weight: 600; }
 .touch-note {
@@ -617,12 +615,11 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 @media (max-width: 680px) {
   .tiles > button { font-size: clamp(.94rem, 4.35vw, 1.18rem); min-width: 0; gap: .6rem; }
   .tiles img { width: clamp(3rem, 14vw, 4rem); }
-  .one-switches + .one-switches { margin-top: .3rem; }
   .event > summary { padding: .9rem; }
   .contestant { grid-template-columns: 3.65rem minmax(0,1fr); }
   .contestant .touch-age { grid-column: 2; }
   .event-meta { column-gap: .38rem; }
-  .event-meta time, .event-label, .archived { font-size: .75rem; }
+  .event-meta time, .archived { font-size: .75rem; }
   .event-details { margin: 0 .8rem .8rem; padding-inline: .65rem; }
   #history-filters select { flex: 1; }
 }
@@ -1145,16 +1142,16 @@ dd .mint-controls { max-width: 13rem; }
 .uncertainty-list { margin: 1rem 0; font-variant-numeric: tabular-nums; }
 .uncertainty-row {
   display: grid; width: 100%; align-items: center; text-align: left;
-  grid-template-columns: 5.5rem minmax(0, 1fr) 6.5rem 7.75rem 3.5rem .6rem;
+  grid-template-columns: minmax(0, 1fr) 6.5rem 7.75rem 3.5rem .6rem;
   gap: .85rem; padding: .9rem 1.2rem; font-size: .95rem; line-height: 1.35;
 }
-.uncertainty-row > span:nth-child(n+3) { text-align: right; }
+.uncertainty-row > span:nth-child(n+2) { text-align: right; }
 .uncertainty-head {
   position: sticky; top: var(--bar); background: var(--heading); color: var(--muted);
   border-radius: 1rem 1rem 0 0; font-size: .8rem; font-weight: 600; z-index: 1;
 }
 button.uncertainty-row { border-top: 1px solid var(--line); }
-button.uncertainty-row > span:nth-child(2) { font-weight: 450; overflow-wrap: anywhere; }
+button.uncertainty-row > span:first-child { font-weight: 450; overflow-wrap: anywhere; }
 button.uncertainty-row > span:last-child { color: var(--muted); font-weight: 400; }
 button.uncertainty-row::after, .parameter-folder::after {
   content: ""; margin-left: auto; width: .4rem; height: .4rem; border: solid #8091ac;
@@ -1170,10 +1167,7 @@ button.uncertainty-row:last-child { border-radius: 0 0 1rem 1rem; }
     grid-template-columns: minmax(0, 1fr) 4.5rem 4.5rem 2.75rem .55rem;
     gap: .2rem .45rem; padding: .75rem;
   }
-  .uncertainty-row > span:nth-child(2) { grid-area: 2 / 1; }
-  .uncertainty-head > span:nth-child(n+3) { grid-row: 1 / 3; }
-  button.uncertainty-row > span:nth-child(2) { grid-column: 1 / 5; font-size: .86rem; }
-  button.uncertainty-row::after { grid-area: 1 / 5 / 3 / 6; }
+  button.uncertainty-row > span:first-child { font-size: .86rem; }
 }
 @media (max-width: 370px) {
   .uncertainty-row {

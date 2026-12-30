@@ -3,20 +3,19 @@ export function fixtureFolder(id, parentId, name) {
     id,
     parentId,
     name,
-    parameters: { one: {}, branch: false, allRecurring: false, shareDecay: false },
+    parameters: { branch: false, allRecurring: false, shareDecay: false },
   };
 }
 
 export function fixture() {
   return {
-    format: "xado-cards-v11",
+    format: "xado-cards-v12",
     info: {
       id: "sample",
       profile: "Example",
       count: 2,
       created: "2026-01-03T00:00:00Z",
       root: "xado",
-      fields: { Priority: {} },
     },
     folders: [fixtureFolder(1, null, "xado"), fixtureFolder(2, 1, "xado::Child")],
     touches: [{ id: "1/86400000", nid: 1, at: 86400000, title: "Same", source: "Library" }],
@@ -37,12 +36,9 @@ export function fixture() {
       live: false,
       mint: 0,
       touches: id === 1 ? [86400000] : [],
-      ratings: { Priority: { source: 1, atExport: 2 } },
     })),
     states: [{
-      id: "Priority/1",
-      nid: 1,
-      field: "Priority",
+      id: 1,
       state: {
         baseline_mean: 3,
         freshness_independent: false,

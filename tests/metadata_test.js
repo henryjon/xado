@@ -12,8 +12,7 @@ function folderLibrary() {
   data.folders[1].parameters.branch = "one";
   meta.tags = ["Work"];
   meta.schedules[0].reviews = [{ id: 123, ease: 2 }];
-  data.folders[1].metadata = { ...meta, states: data.states };
-  data.states = [];
+  data.folders[1].metadata = meta;
   data.notes[0].tags = ["work::other", "prepare"];
   return data;
 }
@@ -30,8 +29,6 @@ Deno.test("restore rejects outdated metadata but keeps custom fields and reviews
       (d) => d.folders[1].metadata.guid = "old",
       (d) => d.notes[0].schedules.push({ ...d.notes[0].schedules[0], queue: 0 }),
       (d) => d.folders[1].metadata.schedules[0].ivl = 0,
-      (d) => d.info.fields.Priority.deck = "Old path",
-      (d) => d.notes[0].ratings.Priority.localNA = true,
     ]
   ) {
     const old = structuredClone(data);
@@ -49,9 +46,9 @@ Deno.test("folder metadata stays separate from active notes and supplies scores 
   assert.equal(index.tree.root.total, 1);
   assert.equal(index.tree.root.children[0].total, 1);
   assert.equal(index.folders.get(1).metadata, undefined);
-  const nid = index.notes.get(2).ratings.Priority.source;
+  const nid = index.folders.get(2).metadata.id;
   assert.equal(index.folderSources.get(nid), index.folders.get(2));
-  assert.equal(score(index.fits.get("Priority/1"), index.sources.get(nid), 86400000), 2);
+  assert.equal(score(index.fits.get(1), index.sources.get(nid), 86400000), 2);
   assert.equal(index.touches.get("1/86400000").nid, nid);
   assert.equal(index.sources.size, 2);
 });
@@ -71,7 +68,7 @@ Deno.test("folder touches update the branch entry, never a card with the same nu
     assert.equal(event.title, "My folder");
     assert.equal(event.bounty, null);
     assert.equal(event.score, 1);
-    assert.equal(prepare(pending, event.at).items.get(1).values.Priority, 2);
+    assert.equal(prepare(pending, event.at).items.get(1).priority, 2);
     assert.deepEqual(pending.folders.get(2).metadata.touches, [event.at, 86400000]);
     assert.equal(folderGapHistory(pending, folder).last, event.at);
     assert.deepEqual(pending.notes.get(2).touches, []);
@@ -131,13 +128,13 @@ Deno.test("a Uniform score uses the folder’s decay and touch history independe
   const changed = setRecurring(touched, touched.notes.get(2), true);
   for (const library of [index, touched, changed]) {
     const { items } = prepare(library, now);
-    assert.equal(items.get(1).values.Priority, 3 - Math.exp(-1));
-    assert.equal(items.get(2).values.Priority, items.get(1).values.Priority);
+    assert.equal(items.get(1).priority, 3 - Math.exp(-1));
+    assert.equal(items.get(2).priority, items.get(1).priority);
     assert.deepEqual(library.folders.get(2).metadata.touches, [86400000]);
   }
   assert.deepEqual(touched.notes.get(2).touches, [now]);
   const constant = setRecurring(changed, changed.folders.get(2), false);
-  assert.equal(prepare(constant, now).items.get(2).values.Priority, 3);
+  assert.equal(prepare(constant, now).items.get(2).priority, 3);
   assert.equal(constant.notes.get(2).recurring, true);
 });
 
@@ -158,7 +155,7 @@ Deno.test("filtered folder metadata survives even if no ordinary cards remain", 
 Deno.test("reject damaged folder backups and missing parameter settings", () => {
   for (
     const corrupt of [
-      (d) => d.folders[1].metadata.states.pop(),
+      (d) => d.states[0].id = 99,
       (d) => d.folders[1].metadata.schedules[0].folderId = 1,
       (d) => d.folders[1].metadata.schedules[0].id = 102,
       (d) => d.folders[1].metadata.id = 2,
@@ -166,7 +163,6 @@ Deno.test("reject damaged folder backups and missing parameter settings", () => 
       (d) => delete d.folders[1].metadata,
       (d) => delete d.folders[1].parameters,
       (d) => delete d.folders[1].parameters.allRecurring,
-      (d) => d.notes[0].ratings.Priority.source = 999,
     ]
   ) {
     const data = folderLibrary();

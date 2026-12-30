@@ -155,7 +155,7 @@ export function detailFields(note: Note, isFolder: boolean, edit?: (field: CardF
   };
   const rows = [];
   for (const [key, value] of Object.entries(values)) {
-    if (key === "Title" || (isFolder && Object.hasOwn(note.ratings, key))) continue;
+    if (key === "Title") continue;
     const name = key.toLowerCase() === "url" ? "URL" : key;
     const content = name === "URL" ? webLink(value) : name === "Notes" ? itemNotes(note) : value;
     const editable = name === "Maction" || name === "Notes" || name === "URL" || name === "Domain";

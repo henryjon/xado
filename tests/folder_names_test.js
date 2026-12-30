@@ -24,23 +24,18 @@ Deno.test("renaming a branch updates descendant paths, requirements and model gr
     id: 20,
     title: inside,
     fields: { Title: inside, Notes: "" },
-    states: [{
-      ...data.states[0],
-      id: "Priority/20",
-      nid: 20,
-      state: { ...data.states[0].state, title: inside, folder: inside, tournament: old },
-    }],
   };
+  data.states.push({ id: 20, state: { ...data.states[0].state, folder: inside, tournament: old } });
   data.folders[2].metadata = meta;
   Object.assign(data.states[0].state, {
     folder: old,
     tournament: old,
     shared_freshness_tournament: old,
   });
-  const historical = { field: "Priority", nid: 91, folder: inside, recurring: true, shared: old };
+  const historical = { nid: 91, folder: inside, recurring: true, shared: old };
   data.info.retired = [{ ...historical, nid: 92 }];
   data.info.lockouts = [{ kind: "folder", id: 3, until: Date.now() + 60000 }];
-  const bound = { field: "Priority", nid: meta.id, op: "<=" };
+  const bound = { nid: meta.id, op: "<=" };
   data.info.settings = {
     rules: [{
       name: "Test",
@@ -70,9 +65,8 @@ Deno.test("renaming a branch updates descendant paths, requirements and model gr
   assert.equal(folderLabel(next, child), "Work/Inside");
   assert.equal(itemTitle(next, child.metadata), "Work/Inside");
   assert.equal(child.metadata.fields.Title, child.name);
-  assert.equal(child.metadata.states[0].state.title, child.name);
-  assert.equal(child.metadata.states[0].state.folder, child.name);
-  assert.equal(child.metadata.states[0].state.tournament, "xado::Work");
+  assert.equal(next.fits.get(20).state.folder, child.name);
+  assert.equal(next.fits.get(20).state.tournament, "xado::Work");
   assert.equal(next.folders.get(4), original.folders.get(4));
   assert.equal(next.notes.get(2), original.notes.get(2));
   assert.equal(next.data.touches, original.data.touches);
@@ -86,12 +80,12 @@ Deno.test("renaming a branch updates descendant paths, requirements and model gr
     assert.equal(p.folder, child.name);
     assert.equal(p.shared, "xado::Work");
   }
-  const fit = next.fits.get("Priority/1").state;
+  const fit = next.fits.get(1).state;
   assert.equal(fit.folder, "xado::Work");
   assert.equal(fit.tournament, fit.folder);
   assert.equal(fit.shared_freshness_tournament, fit.folder);
   const tournament = (at) =>
-    problem(next, "Priority", undefined, at).players.find((p) => p.nid === 20).tournament;
+    problem(next, undefined, at).players.find((p) => p.nid === 20).tournament;
   assert.equal(tournament(lockouts[0].until - 1), "");
   assert.equal(tournament(lockouts[0].until), fit.folder);
   assert.deepEqual(readBackup(JSON.stringify(next.data)).data, next.data);
@@ -160,12 +154,7 @@ Deno.test("folder titles stay independent of metadata IDs, templates, paths and 
   const meta = folder.metadata;
   delete meta.titleMode;
   meta.title = meta.fields.Title = folder.name;
-  meta.states = [{
-    ...data.states[0],
-    id: "Priority/" + meta.id,
-    nid: meta.id,
-    state: { ...data.states[0].state, title: folder.name, folder: folder.name },
-  }];
+  older.data.states.push({ id: meta.id, state: { ...data.states[0].state, folder: folder.name } });
   const index = indexLibrary(older.data);
   const title = "Take a walk";
   const updated = editFolder(index, folder, {
@@ -179,11 +168,10 @@ Deno.test("folder titles stay independent of metadata IDs, templates, paths and 
   assert.equal(result.metadata.id, meta.id);
   assert.equal(result.metadata.title, title);
   assert.equal(result.metadata.fields.Title, title);
-  assert.equal(result.metadata.states[0].state.title, title);
-  assert.equal(result.metadata.states[0].state.folder, folder.name);
+  assert.equal(updated.fits.get(meta.id).state.folder, folder.name);
   assert.equal(index.folders.get(3).metadata.title, folder.name);
   const q = { first: { nid: meta.id, days: null }, second: { nid: 1, days: null } };
-  const entry = answer(updated, "Priority", q, "first");
+  const entry = answer(updated, q, "first");
   const saved = indexLibrary({ ...updated.data, comparisons: [entry] });
   const later = editFolder(saved, result, { ...edit, name: "Moved", itemTitle: "New title" });
   assert.equal(later.data.comparisons[0].first.title, title);

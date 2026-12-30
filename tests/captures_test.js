@@ -3,7 +3,7 @@ import { captureCredentials, sealCapture } from "../dist/captures.js";
 import { deriveKeys, syncOnce } from "../dist/sync.js";
 import { indexLibrary, loadLocal, openLibrary, readBackup, writeLocal } from "../dist/storage.js";
 import { deleteCard, home, setLive, setRecurring } from "../dist/editor.js";
-import { itemRecurrence, resolveParameter } from "../dist/parameters.js";
+import { itemRecurrence, resolvePriority } from "../dist/parameters.js";
 import { problem } from "../dist/competitions.js";
 import { server } from "./server.js";
 import { fixture, fixtureFolder } from "./fixture.js";
@@ -55,7 +55,7 @@ Deno.test("capture credentials are upload-only and the queue holds no plaintext"
   await assert.rejects(sealCapture({ ...sample, url: "file:///etc/hosts" }, key, "1"), /Invalid/);
 });
 
-Deno.test("clean sync adds typed cards, reuses folders, refits once per field and survives restart", async () => {
+Deno.test("clean sync adds typed cards, reuses folders, refits Priority and survives restart", async () => {
   using host = await server(secret);
   const data = fixture();
   data.info.settings = { rules: [], presets: [], historical: [], homes: [] };
@@ -86,7 +86,7 @@ Deno.test("clean sync adds typed cards, reuses folders, refits once per field an
   assert.equal(initial.notes.size, 2);
   assert.deepEqual(next.library.data.touches, data.touches);
   assert.deepEqual(next.library.data.comparisons, []);
-  assert.equal(next.library.data.info.models.Priority.count, 0);
+  assert.equal(next.library.data.info.model.count, 0);
   assert.equal(next.library.folders.size, 6);
   for (const [i, note] of next.library.data.notes.slice(2).entries()) {
     assert.equal(
@@ -139,14 +139,14 @@ Deno.test("synced links stay one-off in existing recurring Uniform inboxes", asy
   await send(host, "video", { ...sample, url: "https://youtu.be/123" });
   await sync(host, mac.library, mac.link);
   const { library } = await sync(host, null, empty);
-  const players = problem(library, "Priority").players.filter((p) => p.tournament);
+  const players = problem(library).players.filter((p) => p.tournament);
   for (const id of [4, 6]) {
     const folder = library.folders.get(id);
     const [note] = library.tree.byId.get(id).cards;
     assert.equal(note.recurring, false);
     assert.equal(itemRecurrence(library, folder, note).recurring, false);
     assert.equal(itemRecurrence(library, folder).recurring, true);
-    const priority = resolveParameter(library, folder, "Priority", note);
+    const priority = resolvePriority(library, folder, note);
     assert.equal(priority.source, folder.metadata);
     assert.equal(priority.sourceRecurring, true);
     assert.equal(priority.fit.state.freshness_independent, false);

@@ -34,34 +34,16 @@ const observer = typeof IntersectionObserver === "undefined"
   }, { rootMargin: "500px" });
 
 export function prepareActivity(
-  index: Index | null,
   route: string,
-  saved?: { field: string; scope: string },
+  saved?: { scope: string },
 ) {
   const more = element<HTMLButtonElement>("more-history");
   observer?.unobserve(more);
   more.hidden = true;
   more.onclick = null;
-  const fields = element<HTMLSelectElement>("history-field");
   const page = activityPage(route);
   element("history-filters").hidden = !page || page.touches;
-  fields.replaceChildren();
-  fields.value = "";
   element<HTMLSelectElement>("history-scope").value = saved?.scope ?? "";
-  if (page && !page.touches && index) {
-    const names = new Set<string>();
-    // Removing the final match should leave the filtered list empty.
-    if (saved?.field) names.add(saved.field);
-    for (const c of index.data.comparisons) {
-      if (involves(c, page.nid)) names.add(c.field);
-    }
-    for (const field of ["", ...[...names].sort()]) {
-      const option = node("option", field || "All fields");
-      option.value = field;
-      fields.append(option);
-    }
-    fields.value = saved?.field ?? "";
-  }
 }
 
 type Event = Touch | Comparison;
@@ -143,7 +125,7 @@ function eventDetails(event: Event, index: Index, actions: Actions, nid?: number
         eventTitle(index, event.second) + "”";
       if (
         !confirm(
-          "Delete the " + event.field + " comparison between " + names + " from " +
+          "Delete the comparison between " + names + " from " +
             timestamp.format(event.at) +
             "?\n\nThis removes it from both items’ histories and synced devices.",
         )
@@ -179,7 +161,6 @@ function eventRow(event: Event, index: Index, actions: Actions, nid?: number) {
     if (event.note) summary.append(node("span", event.note, "touch-note"));
     if (event.claimNote) summary.append(node("span", "Claim · " + event.claimNote, "touch-note"));
   } else {
-    line.append(node("span", event.field, "event-label"));
     if (event.archived) line.append(node("span", "Archived", "archived"));
     line.append(time);
     summary.append(line);
@@ -222,7 +203,6 @@ export function selectEvents(
   route: string,
   query: string,
   descending: boolean,
-  field: string,
   scope: string,
 ) {
   const page = activityPage(route);
@@ -237,7 +217,7 @@ export function selectEvents(
       t.claimNote?.toLocaleLowerCase().includes(query)
     )
     : index.data.comparisons.filter((c) =>
-      involves(c, page.nid) && (!field || field === c.field) &&
+      involves(c, page.nid) &&
       (!scope || c.archived === (scope === "archived")) && (matches(c.first) || matches(c.second))
     );
   return events.sort((a, b) => (descending ? -1 : 1) * (a.at - b.at || a.id.localeCompare(b.id)));
@@ -252,9 +232,8 @@ export function renderActivity(
   initialRows = 0,
 ) {
   const page = activityPage(route)!;
-  const field = element<HTMLSelectElement>("history-field").value;
   const scope = element<HTMLSelectElement>("history-scope").value;
-  const events = selectEvents(index, route, query, descending, field, scope);
+  const events = selectEvents(index, route, query, descending, scope);
   const count = element("count");
   count.hidden = false;
   count.textContent = events.length.toLocaleString();
@@ -263,7 +242,7 @@ export function renderActivity(
   sort.textContent = descending ? "Date ↓" : "Date ↑";
   const none = element("none");
   none.hidden = events.length > 0;
-  none.textContent = query || field || scope
+  none.textContent = query || scope
     ? "No matching events."
     : "No " + page.name.toLowerCase() + " yet.";
   renderRows(
@@ -329,7 +308,7 @@ export function touchHistory(actions: Actions) {
   let rendered = false;
   function show() {
     const query = search.value.trim().toLocaleLowerCase();
-    const events = selectEvents(index, "#touches", query, descending, "", "");
+    const events = selectEvents(index, "#touches", query, descending, "");
     const matches = query ? events.length.toLocaleString() + " of " : "";
     summary.textContent = "Touches · " + matches + index.data.touches.length.toLocaleString();
     none.hidden = events.length > 0;

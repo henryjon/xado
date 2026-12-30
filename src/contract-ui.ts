@@ -16,15 +16,15 @@ import type { Context, Rule } from "./rules.ts";
 import { claimButton, edit, lockoutButton, touchWithNoteButton } from "./edit-ui.ts";
 import { lock, setLive, touch } from "./editor.ts";
 import { earnedScore, needsClaim } from "./history.ts";
-import { mintLimitText } from "./mint-ui.ts";
-import { samplingTables } from "./tables.ts";
+import { mintLimitText, mintText } from "./mint-ui.ts";
+import { priorityTable } from "./tables.ts";
 import { folderLabel, itemNotes, urlField } from "./tree.ts";
 import { cardTable, markActivity, markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
 
 function session(): Session {
   const laptop = /Macintosh|Windows|Linux x86/i.test(navigator.userAgent) &&
     !(navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent));
-  return { laptop, overrides: new Map(), limits: new Map() };
+  return { laptop, overrides: new Map() };
 }
 
 function presetResults(s: Selection, filters: Session) {
@@ -46,14 +46,14 @@ function presetResults(s: Selection, filters: Session) {
 // snapshot, including one received by sync, starts a fresh session.
 const lastContract = new WeakMap<Index, { filters: Session; selected: string }>();
 
-export function tournamentTablesPage(root: HTMLElement, index: Index, actions: Actions) {
+export function priorityTablePage(root: HTMLElement, index: Index, actions: Actions) {
   const s = prepare(index);
   const recent = lastContract.get(index);
   const filters = recent?.filters ?? session();
   const { metrics, errors } = presetResults(s, filters);
   const unrestricted = distribution(s, defaultPresets[0], filters);
   root.replaceChildren(
-    node("h1", "Tournament tables"),
+    node("h1", "Priority table"),
     node(
       "p",
       "Each ln P column shows the natural log of the sampling probability for that preset. Folder probabilities include all eligible descendants. −∞ means excluded.",
@@ -65,7 +65,7 @@ export function tournamentTablesPage(root: HTMLElement, index: Index, actions: A
       node("span", "Using your latest Contract settings." + order, "sub"),
       button("Reset table view", () => {
         lastContract.delete(index);
-        tournamentTablesPage(root, index, actions);
+        priorityTablePage(root, index, actions);
       }),
     ));
   }
@@ -76,7 +76,7 @@ export function tournamentTablesPage(root: HTMLElement, index: Index, actions: A
     root.append(button("Edit Contract presets", () => actions.go("#presets")));
   }
   const sort = recent?.selected || metrics.keys().next().value || "";
-  root.append(samplingTables(s, metrics, sort, unrestricted, actions.go));
+  root.append(priorityTable(s, metrics, sort, unrestricted, actions.go));
 }
 
 function editRequirements(rules: Rule[], filters: Session, refresh: () => void) {
@@ -134,21 +134,17 @@ function requirementSummary(rules: Rule[], states: Context, filters: Session, re
 function excuses(items: Item[], filters: Session, refresh: () => void) {
   const names = [...new Set(items.flatMap((i) => i.needs))];
   const needs = names.map((name) => ({ name, ...toggle(name, false) }));
-  const limits = Object.keys(items[0].values).map((field) => {
-    const value = Math.min(...items.map((i) => i.values[field]));
-    return { field, value, ...toggle(field + " ≥ " + value.toFixed(4), false) };
-  });
+  const value = Math.min(...items.map((i) => i.priority));
+  const limit = toggle("Priority ≥ " + value.toFixed(4), false);
   modal("Excuses", [
     node("p", "Exclude any matches for the rest of this session."),
     ...needs.map((n) => n.control),
     node("p", "Exclude this value and higher"),
-    ...limits.map((l) => l.control),
+    limit.control,
   ], () => {
     for (const n of needs) if (n.el.checked) filters.overrides.set(n.name, false);
-    for (const l of limits) {
-      if (l.el.checked) {
-        filters.limits.set(l.field, Math.min(l.value, filters.limits.get(l.field) ?? Infinity));
-      }
+    if (limit.el.checked) {
+      filters.priorityBelow = Math.min(value, filters.priorityBelow ?? Infinity);
     }
     refresh();
   }, "Apply exclusions");
@@ -329,8 +325,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
       const states = metrics.get(selected)?.states ?? requirementStates(s, filters);
       root.append(requirementSummary(s.rules, states, filters, refresh));
     }
-    for (const [field, limit] of filters.limits) {
-      root.append(node("p", field + " < " + limit.toFixed(4), "sub"));
+    if (filters.priorityBelow !== undefined) {
+      root.append(node("p", "Priority < " + filters.priorityBelow.toFixed(4), "sub"));
     }
     const stats = (d: Distribution) => [
       String(d.leaves.length),
@@ -396,7 +392,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         }
         root.append(
           markActivity(
-            node("div", b.field + " " + b.op + " " + b.title + " · " + b.value.toFixed(4), "sub"),
+            node("div", "Priority " + b.op + " " + b.title + " · " + b.value.toFixed(4), "sub"),
             index,
             index.sources.get(b.nid),
           ),
@@ -459,11 +455,10 @@ export function contractView(root: HTMLElement, actions: Actions) {
             claimButton(index, actions, note.id),
             lockoutButton(index, actions, note, folder),
           ),
-          details(
-            "Parameter values",
-            ...Object.entries(item.values).map(([field, v]) =>
-              node("p", field + " · " + v.toFixed(4))
-            ),
+          node(
+            "p",
+            "Priority · " + item.priority.toFixed(4) + " · Mint · " + mintText(item.mint),
+            "sub",
           ),
         );
         choices.append(box);
@@ -488,7 +483,8 @@ export function contractView(root: HTMLElement, actions: Actions) {
       }
     }
     if (
-      selected || filters.overrides.size || filters.limits.size || filters.nearHome !== undefined
+      selected || filters.overrides.size || filters.priorityBelow !== undefined ||
+      filters.nearHome !== undefined
     ) {
       lastContract.set(index, { filters, selected });
     }

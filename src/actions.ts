@@ -8,14 +8,13 @@ import {
   rankTournaments,
   totalVariance,
   tournamentCache,
-  tournamentFields,
   variancePerCard,
 } from "./competitions.ts";
 import { element, node } from "./ui.ts";
 
 export interface Actions {
   go: (route: string) => void;
-  save: (from: Index, change: () => Index | Promise<Index>, refit?: string[]) => Promise<Index>;
+  save: (from: Index, change: () => Index | Promise<Index>, refit?: boolean) => Promise<Index>;
 }
 
 let fitLog: ((line: string, issue: boolean) => void) | undefined;
@@ -32,12 +31,8 @@ export async function fit(request: Request, signal?: AbortSignal): Promise<Resul
   let worker: Worker | undefined;
 
   function report(status: string, issue = false) {
-    // Field names can come from the library. Only log built-in names and timings.
-    const field = ["Frog", "Capacity", "Priority"].includes(request.field)
-      ? request.field
-      : "model";
     const ms = Math.round(performance.now() - started);
-    fitLog?.(`Rate · ${field} · ${status} · ${ms} ms`, issue);
+    fitLog?.(`Rate · ${status} · ${ms} ms`, issue);
   }
 
   try {
@@ -80,87 +75,59 @@ export async function fit(request: Request, signal?: AbortSignal): Promise<Resul
   }
 }
 
-// Recover the joint uncertainty in the worker without writing to the library.
-// Run fields sequentially to bound memory, especially on phones.
-async function tournamentSummaries(index: Index, now: number, progress?: (field: string) => void) {
-  const { fields, until } = tournamentCache(index, now);
-  const totals = new Map<string, Result["summaries"]>();
-  const failures: string[] = [];
-  for (const field of tournamentFields(index)) {
-    progress?.(field);
-    let task = fields.get(field);
-    try {
-      if (!task) {
-        task = fit({
-          field,
-          input: problem(index, field, undefined, now),
-          exclude: [],
-          ask: false,
-        }).then((result) => result.summaries);
-        fields.set(field, task);
-      }
-      totals.set(field, await task);
-    } catch (e) {
-      if (fields.get(field) === task) fields.delete(field);
-      failures.push(field + " · " + message(e));
-    }
+// Reuse the worker's joint fit for Home and Rate until the next change
+// in eligibility. Recompute the variances at the current touch ages.
+async function tournamentSummaries(index: Index, now: number) {
+  const cache = tournamentCache(index, now);
+  const task = cache.summaries ??= fit({
+    input: problem(index, undefined, now),
+    exclude: [],
+    ask: false,
+  }).then((result) => result.summaries);
+  try {
+    return await task;
+  } catch (error) {
+    if (cache.summaries === task) delete cache.summaries;
+    throw error;
   }
-  return { totals, failures, until };
 }
 
-export async function tournamentRankings(
-  index: Index,
-  progress?: (field: string) => void,
-): Promise<{
+export async function tournamentRankings(index: Index): Promise<{
   rows: RankedTournament[];
-  failures: string[];
   at: number;
-  total?: TournamentTotals;
+  total: TournamentTotals;
 }> {
   const at = Date.now();
-  const { totals, failures, until } = await tournamentSummaries(index, at, progress);
-  if (Date.now() >= until) return tournamentRankings(index, progress);
-  const rows = rankTournaments(totals, at);
-  // The badge and chart need complete totals, even when Rate can show partial rows.
-  if (failures.length) return { rows, failures, at };
+  const { until } = tournamentCache(index, at);
+  const summaries = await tournamentSummaries(index, at);
+  if (Date.now() >= until) return tournamentRankings(index);
+  const rows = rankTournaments(summaries, at);
   const cards = rows.reduce((sum, row) => sum + row.cards, 0);
   const total = {
     variance: rows.reduce((sum, row) => sum + row.score, 0),
     cards,
     threshold: cards * variancePerCard(index),
   };
-  return { rows, failures, at, total };
+  return { rows, at, total };
 }
 
-// Evaluate both sides at the answer time. A refit can change other tournaments
-// in the same field, while every other field keeps its cached covariance.
+// Compare both fits at the same instant, across every Priority tournament.
 export async function withTotalVariance(index: Index, entry: Comparison, result: Result) {
-  const { totals, failures } = await tournamentSummaries(index, entry.at);
-  // A failure in an unrelated field must not lose the answer or log a partial sum.
-  if (failures.length || !totals.has(result.field)) return entry;
   const sum = (summaries: Result["summaries"]) =>
     summaries.reduce((v, t) => v + totalVariance(t.entries, entry.at), 0);
-  let unchanged = 0;
-  for (const [field, summaries] of totals) {
-    if (field !== result.field) unchanged += sum(summaries);
-  }
-  const before = unchanged + sum(totals.get(result.field)!);
-  const after = unchanged + sum(result.summaries);
-  return { ...entry, totalVariance: { before, after, fields: [...totals.keys()] } };
+  const before = sum(await tournamentSummaries(index, entry.at));
+  const after = sum(result.summaries);
+  return { ...entry, totalVariance: { before, after } };
 }
 
-export async function refit(index: Index, fields: string[]) {
+export async function refit(index: Index) {
   const now = Date.now();
-  for (const field of fields) {
-    const result = await fit({
-      field,
-      input: problem(index, field, undefined, now),
-      exclude: [],
-      ask: false,
-    });
-    index = applyFit(index, result, undefined, now);
-  }
-  return index;
+  const result = await fit({
+    input: problem(index, undefined, now),
+    exclude: [],
+    ask: false,
+  });
+  return applyFit(index, result, undefined, now);
 }
 
 // Build the replacement library before save commits it. A failed model fit
@@ -170,8 +137,7 @@ export async function deleteComparison(index: Index, id: string) {
   if (!entry) throw new Error("This comparison no longer exists.");
   const comparisons = index.data.comparisons.filter((c) => c.id !== id);
   const next = indexLibrary({ ...index.data, comparisons });
-  if (entry.archived || !Object.hasOwn(index.data.info.fields, entry.field)) return next;
-  return await refit(next, [entry.field]);
+  return entry.archived ? next : await refit(next);
 }
 
 export function message(error: unknown) {

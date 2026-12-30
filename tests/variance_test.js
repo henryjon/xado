@@ -106,16 +106,16 @@ Deno.test("changing pair selection power preserves the model fit and tournament 
   const data = fixture();
   data.notes[0].recurring = true;
   const now = 2 * day;
-  const before = problem(indexLibrary(data), "Priority", undefined, now);
+  const before = problem(indexLibrary(data), undefined, now);
   assert.equal(before.ratingPower, 2);
   assert.equal(before.players[0].lastTouch, day);
   data.info.ratingPower = 1.5;
-  const after = problem(indexLibrary(data), "Priority", undefined, now);
+  const after = problem(indexLibrary(data), undefined, now);
   const base = fitModel(before), updated = fitModel(after);
   assert.equal(updated.ratingPower, 1.5);
   assert.equal(updated.now, now);
   assert.deepEqual(updated.curves, base.curves);
-  const rows = (m) => rankTournaments(new Map([["Priority", m.summaries]]), now);
+  const rows = (m) => rankTournaments(m.summaries, now);
   assert.deepEqual(base.summaries, updated.summaries);
   assert.deepEqual(rows(updated), rows(base));
 });
@@ -135,12 +135,12 @@ Deno.test("a Uniform folder is one target at its own touch age, regardless of it
     recurring: true,
     touches: [3 * day],
   };
-  const input = problem(indexLibrary(data), "Priority", undefined, 5 * day);
+  const input = problem(indexLibrary(data), undefined, 5 * day);
   const entries = input.players.filter((p) => p.tournament);
   assert.deepEqual(entries.map((p) => p.nid), [3, 4]);
   assert.equal(entries[1].lastTouch, 3 * day);
   const { summaries } = fitModel(input);
-  const [row] = rankTournaments(new Map([["Priority", summaries]]), 5 * day);
+  const [row] = rankTournaments(summaries, 5 * day);
   assert.equal(row.cards, 2);
   assert.equal(summaries[0].entries.filter((e) => e.recurring).length, 1);
   assert.ok(row.score > 0);

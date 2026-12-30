@@ -25,7 +25,7 @@ function normals(n: number) {
 const screen = normals(64), refine = normals(1024);
 
 function grid(points: typeof screen, draw: number, sd: number) {
-  // The draw logit is common to all candidates in the field.
+  // The draw logit is common to all candidates.
   return { ...points, drawOdds: points.y.map((y) => Math.exp(draw + sd * y)) };
 }
 

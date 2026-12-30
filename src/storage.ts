@@ -1,11 +1,11 @@
 import {
+  branchMode,
   checkParameters,
   decayShapes,
   gapOwner,
   isMint,
   mintOwner,
-  modeFor,
-  parameterLayout,
+  priorityLayout,
 } from "./parameters.ts";
 import type { Mint, Parameters } from "./parameters.ts";
 import { checkHistory } from "./history.ts";
@@ -29,11 +29,6 @@ export interface Folder {
   metadata?: FolderMetadata;
   parameters: Parameters;
 }
-export interface Rating {
-  source: number | null;
-  atExport: number | null;
-}
-
 export interface Note {
   id: number;
   // The first schedule sets the active folder.
@@ -46,17 +41,14 @@ export interface Note {
   mint: Mint;
   live?: boolean;
   touches: number[];
-  ratings: Record<string, Rating>;
+  exportedPriority?: number;
 }
 
 export interface Fit {
-  id: string;
-  nid: number;
-  field: string;
+  id: number;
   state: {
     folder?: string;
     tournament?: string;
-    title?: string;
     shared_freshness_tournament?: string;
     covariance_by_parameter?: Record<string, Record<string, number>>;
     baseline_mean: number;
@@ -70,12 +62,11 @@ export interface Fit {
 // The original note ID remains the source for inherited scores. Scheduling
 // history belongs to the folder and is never indexed as a selectable card.
 export interface FolderMetadata extends Note {
-  states: Fit[];
   // An explicit title stays literal even if it happens to match a name or path.
   titleMode?: "name" | "path" | "custom";
 }
 
-export const currentFormat = "xado-cards-v11";
+export const currentFormat = "xado-cards-v12";
 export interface Library extends HistoryData {
   format: typeof currentFormat;
   info: {
@@ -84,10 +75,6 @@ export interface Library extends HistoryData {
     created: string;
     count: number;
     root: string;
-    fields: Record<
-      string,
-      { question?: string; selected_is_lower?: boolean; time_dependent?: boolean }
-    >;
     settings?: Settings;
     contractOptions?: number;
     ratingsPerRound?: number;
@@ -98,7 +85,7 @@ export interface Library extends HistoryData {
     theme?: "light" | "dark";
     lockouts?: Lockout[];
     retired?: Historical[];
-    models?: Record<string, { draw: number; loss: number; count: number; at: number }>;
+    model?: { draw: number; loss: number; count: number; at: number };
   };
   notes: Note[];
   folders: Folder[];
@@ -141,22 +128,6 @@ function validate(data: Library) {
   check(tables.every((name) => Array.isArray(data[name])));
   check(data.notes.length === data.info.count);
   const history = checkHistory(data);
-  // Discard the retired preference when opening an existing copy.
-  if ("ratingLockoutWindowDays" in data.info) {
-    const { ratingLockoutWindowDays: _unused, ...info } = data.info;
-    data = { ...data, info };
-  }
-  // Accept copies where a previously live card still carries a saved draw Score.
-  // Scores now belong only to touch events.
-  if (data.notes.some((n) => "score" in n)) {
-    const cards = data.notes.map((note) => {
-      if (!("score" in note)) return note;
-      const { score, ...card } = note;
-      check(card.live && typeof score === "number" && Number.isFinite(score) && score > 0);
-      return card;
-    });
-    data = { ...data, notes: cards };
-  }
   const notes = new Map(data.notes.map((n) => [n.id, n]));
   const folders = new Map(data.folders.map((d) => [d.id, d]));
   const fits = new Map(data.states.map((s) => [s.id, s]));
@@ -164,10 +135,7 @@ function validate(data: Library) {
     notes.size === data.notes.length &&
       folders.size === data.folders.length && fits.size === data.states.length,
   );
-  const names = Object.keys(data.info.fields);
-  check(names.length > 0 && !names.includes("Mint"));
-  check(!data.comparisons.some((c) => c.field === "Mint"));
-  if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
+  if (data.info.settings !== undefined) checkSettings(data.info.settings);
   check(data.info.theme === undefined || data.info.theme === "light" || data.info.theme === "dark");
   const {
     contractOptions,
@@ -205,30 +173,25 @@ function validate(data: Library) {
   if (scoreEntropy !== undefined && (!Number.isFinite(scoreEntropy) || scoreEntropy < 0)) {
     throw new Error("Baseline entropy must be a number of at least 0 bits.");
   }
-  if (data.info.models !== undefined) {
+  const model = data.info.model;
+  if (model !== undefined) {
     check(
-      data.info.models && typeof data.info.models === "object" && !Array.isArray(data.info.models),
+      model && validId(model.at) && Number.isFinite(model.draw) && Number.isFinite(model.loss) &&
+        Number.isSafeInteger(model.count) && model.count >= 0,
     );
-    for (const [field, model] of Object.entries(data.info.models)) {
-      check(
-        names.includes(field) && validId(model.at) && Number.isFinite(model.draw) &&
-          Number.isFinite(model.loss) && Number.isSafeInteger(model.count) && model.count >= 0,
-      );
-    }
   }
   if (data.info.lockouts !== undefined) checkLockouts(data.info.lockouts);
   if (data.info.retired !== undefined) {
-    checkSettings({ rules: [], presets: [], homes: [], historical: data.info.retired }, names);
+    checkSettings({ rules: [], presets: [], homes: [], historical: data.info.retired });
   }
   const sources = new Map(notes);
   const folderSources = new Map<number, Folder>();
-  for (const state of fits.values()) check(notes.has(state.nid));
   for (const d of folders.values()) {
     check(
       validId(d.id) && typeof d.name === "string" &&
         (d.parentId === null || folders.has(d.parentId)),
     );
-    check(checkParameters(d, names, data.info.root));
+    check(checkParameters(d, data.info.root));
     const meta = d.metadata;
     if (meta === undefined) continue;
     check(meta.titleMode === undefined || ["name", "path", "custom"].includes(meta.titleMode));
@@ -239,11 +202,6 @@ function validate(data: Library) {
     );
     sources.set(meta.id, meta);
     folderSources.set(meta.id, d);
-    check(Array.isArray(meta.states));
-    for (const state of meta.states) {
-      check(state.nid === meta.id && !fits.has(state.id));
-      fits.set(state.id, state);
-    }
   }
   check(sources.size > 0 || data.folders.some((d) => d.name === data.info.root));
   for (const n of sources.values()) {
@@ -267,21 +225,11 @@ function validate(data: Library) {
         typeof n.fields.Title === "string",
     );
     check(Array.isArray(n.touches) && n.touches.every(validId));
-    check(names.length === Object.keys(n.ratings).length);
-    for (const field of names) {
-      const rating = n.ratings[field];
-      check(rating.source === null || sources.has(rating.source));
-      check(
-        rating.atExport === null ||
-          (Number.isFinite(rating.atExport) && fits.has(field + "/" + rating.source)),
-      );
-    }
+    check(n.exportedPriority === undefined || Number.isFinite(n.exportedPriority));
   }
   for (const fit of fits.values()) {
     const s = fit.state;
-    check(
-      sources.has(fit.nid) && names.includes(fit.field) && fit.id === fit.field + "/" + fit.nid,
-    );
+    check(sources.has(fit.id));
     check(Number.isFinite(s.baseline_mean) && typeof s.freshness_independent === "boolean");
     if (!s.freshness_independent) {
       check(s.decay_weights_mean?.length === 5 && s.decay_weights_mean.every(Number.isFinite));
@@ -299,36 +247,13 @@ export type Index = ReturnType<typeof indexLibrary>;
 export function indexLibrary(data: Library) {
   const index = validate(data);
   const tree = buildTree(index);
-  const layouts = new Map(
-    Object.keys(index.data.info.fields).map(
-      (field) => [field, parameterLayout(tree.root, index.folders, field)],
-    ),
-  );
+  const priority = priorityLayout(tree.root, index.folders);
   return {
     ...index,
     tree,
-    layouts,
-    decayShapes: decayShapes(layouts.get("Priority"), tree, index.folders, index.fits),
+    priority,
+    decayShapes: decayShapes(priority, tree, index.folders, index.fits),
   };
-}
-
-// Older backups, sync and device copies used null for a duration awaiting a
-// choice. Normalize only on read, keeping new edits strictly numeric.
-function storedLibrary(data: Library) {
-  if (data?.format === currentFormat && Array.isArray(data.notes) && Array.isArray(data.folders)) {
-    if (data.notes.some((n) => n.mint === null)) {
-      data = { ...data, notes: data.notes.map((n) => n.mint === null ? { ...n, mint: 0 } : n) };
-    }
-    if (data.folders.some((f) => f.metadata?.mint === null)) {
-      data = {
-        ...data,
-        folders: data.folders.map((f) =>
-          f.metadata?.mint === null ? { ...f, metadata: { ...f.metadata, mint: 0 } } : f
-        ),
-      };
-    }
-  }
-  return indexLibrary(data);
 }
 
 // Only external copies need the strict record shape check. Custom fields and
@@ -344,27 +269,20 @@ const itemKeys = new Set([
   "mint",
   "live",
   "touches",
-  "ratings",
+  "exportedPriority",
 ]);
 const scheduleKeys = new Set(["folderId", "originalFolderId", "template", "mod", "reviews"]);
-const fieldKeys = new Set(["question", "selected_is_lower", "time_dependent"]);
 
 export function readLibrary(data: Library): Index {
-  const index = storedLibrary(data);
-  for (const field of Object.values(data.info.fields)) {
-    check(Object.keys(field).every((key) => fieldKeys.has(key)));
-  }
+  const index = indexLibrary(data);
   for (const item of index.sources.values()) {
     check(
       Object.keys(item).every((key) =>
         itemKeys.has(key) ||
-        ((key === "states" || key === "titleMode") && index.folderSources.has(item.id))
+        (key === "titleMode" && index.folderSources.has(item.id))
       ),
     );
     for (const s of item.schedules) check(Object.keys(s).every((key) => scheduleKeys.has(key)));
-    for (const rating of Object.values(item.ratings)) {
-      check(Object.keys(rating).every((key) => key === "source" || key === "atExport"));
-    }
   }
   return index;
 }
@@ -387,12 +305,8 @@ export function updateParameters(library: Index, id: number, parameters: Paramet
   if (owner && owner.id !== id && !!parameters.oneGap !== !!saved.oneGap) {
     throw new Error("One gap is inherited and cannot be changed here.");
   }
-  for (const field of library.layouts.keys()) {
-    if (modeFor(library, folder, field) !== null) continue;
-    const changed = field === "Priority"
-      ? parameters.branch !== saved.branch
-      : parameters.one[field] !== saved.one[field];
-    if (changed) throw new Error(field + " is inherited and cannot be changed here.");
+  if (branchMode(library, folder) === null && parameters.branch !== saved.branch) {
+    throw new Error("Priority is inherited and cannot be changed here.");
   }
   return indexLibrary({
     ...library.data,
@@ -443,7 +357,7 @@ export interface Local {
 }
 
 const stores = ["sync", "info", ...tables];
-export const databaseVersion = 11;
+export const databaseVersion = 12;
 
 interface Recovery {
   version: number;
@@ -564,7 +478,7 @@ export function loadLocal(db: IDBDatabase, cached?: Local): Promise<Local> {
         try {
           const records = Object.fromEntries(rows.map(([name, req]) => [name, req.result]));
           const { format, ...details } = info.result[0];
-          const library = storedLibrary({ ...records, format, info: details } as Library);
+          const library = indexLibrary({ ...records, format, info: details } as Library);
           resolve({ ...local, library });
         } catch (error) {
           reject(error);

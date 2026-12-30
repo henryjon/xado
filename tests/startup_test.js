@@ -267,7 +267,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(get("claim-badge").hidden, false);
   assert.equal(get("today-score").textContent, "0.0000");
   assert.equal(get("result").previous, get("diagnostics"));
-  assert.match(log, /database 11/);
+  assert.match(log, /database 12/);
   assert.match(log, /Ready/);
   assert.ok(!log.includes("Private card"));
 

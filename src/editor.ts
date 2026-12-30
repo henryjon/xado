@@ -4,11 +4,11 @@ import { itemTouchTimes, needsClaim, validBounty } from "./history.ts";
 import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
 import {
+  branchMode,
   itemRecurrence,
   mintOwner,
-  modeFor,
   recurrenceAt,
-  resolveParameter,
+  resolvePriority,
 } from "./parameters.ts";
 import type { Mint } from "./parameters.ts";
 import { folderLocation, relocateFolder, withFolderTitle } from "./folders.ts";
@@ -59,7 +59,7 @@ function newId(index: Index) {
   ) id++;
   return id;
 }
-function fresh(index: Index, id: number, folderId: number, title: string): Note {
+function fresh(id: number, folderId: number, title: string): Note {
   return {
     id,
     schedules: [{
@@ -77,9 +77,6 @@ function fresh(index: Index, id: number, folderId: number, title: string): Note 
     tags: [],
     recurring: false,
     touches: [],
-    ratings: Object.fromEntries(
-      Object.keys(index.data.info.fields).map((f) => [f, { source: null, atExport: null }]),
-    ),
   };
 }
 // A move changes every schedule together and clears any filtered location.
@@ -129,7 +126,7 @@ export function editCard(index: Index, nid: number | undefined, edit: Partial<Ca
   if (edit.tags?.some((t) => /^live$/i.test(t))) {
     throw new Error("Use the Live switch instead of the live tag.");
   }
-  const note = old ?? fresh(index, newId(index), folder, title);
+  const note = old ?? fresh(newId(index), folder, title);
   const moved = old && previous !== folder;
   const changed = editNote(note, title, edit);
   if (edit.mint !== undefined && mintOwner(index, index.folders.get(folder)!)) {
@@ -240,16 +237,13 @@ export function addFolder(index: Index, parent: Folder, input: string, title = "
   const { parentId, name, path } = folderLocation(index, { parentId: parent.id, name: input });
   const id = newId(index);
   const custom = title.trim();
-  const note = fresh(index, id, id, custom || name);
+  const note = fresh(id, id, custom || name);
   const folder: Folder = {
     id,
     parentId,
     name: path,
-    metadata: { ...note, states: [], titleMode: custom ? "custom" : "name" },
+    metadata: { ...note, titleMode: custom ? "custom" : "name" },
     parameters: {
-      one: Object.fromEntries(
-        Object.keys(index.data.info.fields).filter((f) => f !== "Priority").map((f) => [f, false]),
-      ),
       branch: false,
       allRecurring: false,
       shareDecay: false,
@@ -301,30 +295,15 @@ function removeItems(
   const info = data.info;
   const retired: Historical[] = [...info.retired ?? []];
   for (const [nid, folder] of removed) {
-    for (const field of Object.keys(info.fields)) {
-      const rating = resolveParameter(index, folder, field, index.notes.get(nid));
-      const active = !rating.inherited && rating.tournament !== undefined;
-      const fit = index.fits.get(field + "/" + nid)?.state;
-      const recurring = field === "Priority" && info.fields[field].time_dependent !== false &&
-        (active ? rating.sourceRecurring : fit?.freshness_independent === false);
-      const shared = active
-        ? rating.decayGroup?.name ?? ""
-        : fit?.shared_freshness_tournament ?? "";
-      retired.push({ field, nid, folder: folder.name, recurring, shared: recurring ? shared : "" });
-    }
+    const rating = resolvePriority(index, folder, index.notes.get(nid));
+    const active = !rating.inherited && rating.tournament !== undefined;
+    const fit = index.fits.get(nid)?.state;
+    const recurring = active ? rating.sourceRecurring : fit?.freshness_independent === false;
+    const shared = active ? rating.decayGroup?.name : fit?.shared_freshness_tournament;
+    retired.push({ nid, folder: folder.name, recurring, shared: recurring ? shared ?? "" : "" });
   }
-  const detach = <T extends Note>(note: T): T => {
-    let ratings = note.ratings;
-    for (const [field, rating] of Object.entries(note.ratings)) {
-      if (rating.source === null || !removed.has(rating.source)) continue;
-      if (ratings === note.ratings) ratings = { ...ratings };
-      ratings[field] = { source: null, atExport: null };
-    }
-    return ratings === note.ratings ? note : { ...note, ratings };
-  };
   // Keep surviving templates and restore filtered placements to their home.
-  const retain = <T extends Note>(original: T): T => {
-    const note = detach(original);
+  const retain = <T extends Note>(note: T): T => {
     if (
       !note.schedules.some((s) => folderIds.has(s.folderId) || folderIds.has(s.originalFolderId))
     ) return note;
@@ -347,7 +326,7 @@ function removeItems(
         l.kind === "folder" ? !folderIds.has(l.id) : !removed.has(l.id)
       ),
     },
-    states: data.states.filter((s) => !removed.has(s.nid)),
+    states: data.states.filter((s) => !removed.has(s.id)),
     folders: data.folders.filter((d) => !folderIds.has(d.id)).map((folder) => {
       if (!folder.metadata) return folder;
       const metadata = retain(folder.metadata);
@@ -377,7 +356,7 @@ function touchSource(index: Index, nid: number) {
 }
 
 export function canTouchFolder(index: Index, folder: Folder) {
-  return !!modeFor(index, folder, "Priority");
+  return !!branchMode(index, folder);
 }
 
 export type TouchTarget = number | Folder;
@@ -534,8 +513,8 @@ export function duration(text: string) {
 }
 
 function newFolderMetadata(index: Index, folder: Folder) {
-  const note = fresh(index, newId(index), folder.id, folderName(folder));
-  return { ...note, states: [], titleMode: "name" as const };
+  const note = fresh(newId(index), folder.id, folderName(folder));
+  return { ...note, titleMode: "name" as const };
 }
 
 // Create folder metadata on the first edit.

@@ -18,18 +18,13 @@ export function varianceHistory(
   comparisons: Comparison[],
   now: number,
   period: Period,
-  fields: string[],
 ) {
   const start = periodStart(now, period);
   const points = [];
-  for (const { at, field, totalVariance } of comparisons) {
+  for (const { at, totalVariance } of comparisons) {
     if (!totalVariance || at < start || at > now) continue;
-    // A change of tournament fields would look like a large rating gain or loss.
-    // Older totals combined all fields and cannot be split retrospectively.
-    const measured = totalVariance.fields;
-    if (measured?.length !== fields.length || !fields.every((f) => measured.includes(f))) continue;
     const { before, after } = totalVariance;
-    points.push({ at, field, before, after });
+    points.push({ at, before, after });
   }
   return points.sort((a, b) => a.at - b.at);
 }
@@ -95,9 +90,7 @@ function drawVariance(
     },
     readout(i) {
       const point = points[i];
-      label.textContent = point
-        ? timeLabel.format(point.at) + " · " + point.field
-        : "Since first rating";
+      label.textContent = point ? timeLabel.format(point.at) : "Since first rating";
       const before = point?.before ?? points[0].before;
       value.textContent = before.toFixed(1) + " → " + (point?.after ?? current).toFixed(1);
       return label.textContent + ", " + value.textContent;
@@ -113,14 +106,13 @@ export function varianceChart() {
     minimumFractionDigits: 1,
     maximumFractionDigits: 10,
   });
-  return (comparisons: Comparison[], totals: TournamentTotals, now: number, fields: string[]) => {
+  return (comparisons: Comparison[], totals: TournamentTotals, now: number) => {
     const { variance: current, threshold } = totals;
     const { ranges, rangeButtons } = rangeControls("Total variance");
     const target = node("div", "Badge clears at " + format.format(threshold) + " or below", "sub");
     const { panel, heading, body } = chartPanel("variance", target, ranges);
     const name = node("div"), total = node("div"), delta = node("span");
-    const caption = fields.length === 1 ? fields[0] + " tournaments" : "All tournaments";
-    name.append(node("h2", "Total variance"), node("span", caption));
+    name.append(node("h2", "Total variance"), node("span", "All tournaments"));
     total.append(node("strong", current.toFixed(1)), delta);
     heading.append(name, total);
     function select(range: Period) {
@@ -128,7 +120,7 @@ export function varianceChart() {
       for (const { key, button } of rangeButtons) {
         button.setAttribute("aria-pressed", String(key === period));
       }
-      const points = varianceHistory(comparisons, now, period, fields);
+      const points = varianceHistory(comparisons, now, period);
       if (!points.length) {
         delta.textContent = "Now";
         body.replaceChildren(node("p", "No variance recorded for this period yet.", "sub"));

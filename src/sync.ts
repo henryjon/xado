@@ -265,7 +265,7 @@ export async function syncOnce(
         receipts = batch.ids;
         local = batch.index;
         if (local.data.info.settings) {
-          local = await refit(local, Object.keys(local.data.info.fields));
+          local = await refit(local);
         }
       } catch {
         throw new SyncError("Could not add captured links. They are still queued for retry.");

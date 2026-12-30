@@ -9,7 +9,7 @@ import {
   moveCards,
   planFolderDeletion,
 } from "../dist/editor.js";
-import { resolveParameter, startsPriorityTournament } from "../dist/parameters.js";
+import { resolvePriority, startsPriorityTournament } from "../dist/parameters.js";
 import { parseRuleFolderPath, ruleFolderPaths } from "../dist/rules.js";
 import { indexLibrary, loadLocal, openLibrary, readBackup, writeLocal } from "../dist/storage.js";
 import { syncOnce } from "../dist/sync.js";
@@ -27,11 +27,8 @@ function library() {
     fixtureFolder(7, 1, "xado::Childish"),
     fixtureFolder(8, null, "Filtered"),
   );
-  data.info.fields.Frog = {};
-  for (const f of data.folders) f.parameters.one.Frog = f.id === 2 || f.id === 5;
   data.folders[1].parameters.branch = "recursive";
   data.folders[5].parameters.branch = "one";
-  for (const note of data.notes) note.ratings.Frog = { source: null, atExport: null };
   // One card directly inside Child, another in Deep via its original folder.
   Object.assign(data.notes[1].schedules[0], { folderId: 8, originalFolderId: 4 });
   data.states[0].state.folder = "xado::Child";
@@ -60,7 +57,7 @@ function library() {
   let index = indexLibrary(data);
   for (const id of [2, 5, 6]) index = ensureFolder(index, index.folders.get(id));
   const question = { first: { nid: 1, days: null }, second: { nid: 2, days: null } };
-  const event = answer(index, "Priority", question, "first");
+  const event = answer(index, question, "first");
   return indexLibrary({ ...index.data, comparisons: [event] });
 }
 
@@ -99,7 +96,6 @@ Deno.test("a group move changes all selected schedules together and preserves hi
     assert.ok(note.schedules.every((s) => s.folderId === 6 && !s.originalFolderId));
     assert.deepEqual(cardLockouts(moved, note).map((l) => l.id), [5]);
     assert.deepEqual(prepare(moved).items.get(id).needs, ["At work"]);
-    assert.equal(resolveParameter(moved, moved.folders.get(6), "Frog", note).owner.id, 5);
   }
   assert.equal(moved.notes.get(2).schedules.length, 2);
   assert.deepEqual(readBackup(JSON.stringify(moved.data)).data, moved.data);
@@ -122,10 +118,9 @@ Deno.test("a missing card, folder representative or invalid destination rejects 
 Deno.test("moving a branch changes only its parent link, keeps ID references and reapplies ancestor settings", () => {
   const before = library();
   const original = structuredClone(before.data);
-  const rating = (i, field) => resolveParameter(i, i.folders.get(4), field, i.notes.get(2));
+  const rating = (i) => resolvePriority(i, i.folders.get(4), i.notes.get(2));
   const locks = (i) => cardLockouts(i, i.notes.get(2)).map((l) => l.id);
-  assert.equal(rating(before, "Frog").owner.id, 2);
-  assert.equal(rating(before, "Priority").tournament, 2);
+  assert.equal(rating(before).tournament, 2);
   assert.deepEqual(locks(before), [3]);
   const next = move(before, 6, "Projects");
   assert.deepEqual(before.data, original);
@@ -152,9 +147,8 @@ Deno.test("moving a branch changes only its parent link, keeps ID references and
     next.folders.get(4).name,
   ]);
   assert.deepEqual(prepare(next).items.get(2).needs, ["Inside", "At work"]);
-  assert.equal(next.fits.get("Priority/1").state.folder, next.folders.get(2).name);
-  assert.equal(rating(next, "Frog").owner.id, 5);
-  assert.equal(rating(next, "Priority").owner.id, 6);
+  assert.equal(next.fits.get(1).state.folder, next.folders.get(2).name);
+  assert.equal(rating(next).owner.id, 6);
   assert.equal(startsPriorityTournament(next, 2), false);
   assert.deepEqual(next.folders.get(2).parameters, before.folders.get(2).parameters);
   assert.deepEqual(readBackup(JSON.stringify(next.data)).data, next.data);
@@ -166,8 +160,7 @@ Deno.test("moving a branch changes only its parent link, keeps ID references and
   assert.deepEqual(back.data.info.settings, original.info.settings);
   assert.deepEqual(prepare(back).items.get(2).needs, ["Inside"]);
   assert.deepEqual(locks(back), [3]);
-  assert.equal(rating(back, "Frog").owner.id, 2);
-  assert.equal(rating(back, "Priority").tournament, 2);
+  assert.equal(rating(back).tournament, 2);
   assert.equal(startsPriorityTournament(back, 2), true);
   assert.equal(planFolderDeletion(back, 5).cardCount, 0);
 });
@@ -208,14 +201,12 @@ Deno.test("new tournament paths survive refitting, backup, offline restart and e
   const moved = move(base, 5);
   const unlock = Math.max(...moved.data.info.lockouts.map((l) => l.until));
   assert.ok(
-    !problem(moved, "Priority", undefined, unlock - 1).players.some((p) =>
-      p.nid === 2 && p.tournament
-    ),
+    !problem(moved, undefined, unlock - 1).players.some((p) => p.nid === 2 && p.tournament),
   );
   const clock = Date.now;
   using _restore = { [Symbol.dispose]: () => Date.now = clock };
   Date.now = () => unlock;
-  const next = await refit(moved, Object.keys(moved.data.info.fields));
+  const next = await refit(moved);
   const previous = globalThis.indexedDB;
   globalThis.indexedDB = database();
   try {
@@ -232,11 +223,10 @@ Deno.test("new tournament paths survive refitting, backup, offline restart and e
     assert.equal(restored.tree.byId.get(2).parent.id, 5);
     assert.equal(restored.tree.byId.get(5).total, 2);
     assert.deepEqual(restored.data.comparisons, base.data.comparisons);
-    assert.equal(restored.data.info.models.Priority.count, 1);
-    assert.equal(restored.fits.get("Priority/2").state.tournament, "xado::Office::Child");
-    assert.equal(restored.fits.get("Priority/2").state.folder, "xado::Office::Child::Inside::Deep");
-    const active = problem(restored, "Frog").players.filter((p) => p.tournament);
-    assert.deepEqual(active.map((p) => p.nid), [base.folders.get(5).metadata.id]);
+    assert.equal(restored.data.info.model.count, 1);
+    assert.equal(restored.fits.get(2).state.tournament, "xado::Office::Child");
+    assert.equal(restored.fits.get(2).state.folder, "xado::Office::Child::Inside::Deep");
+    assert.ok(problem(restored).players.some((p) => p.tournament === "xado::Office::Child"));
   } finally {
     globalThis.indexedDB = previous;
   }
