@@ -23,7 +23,7 @@ Tap **Folder** to move the card. The tree opens with its current folder selected
 
 To move several cards together, tap **Select** in **Browse** or **Tree**. Tap a card to select or deselect it. **Select visible** and **Clear visible** apply only to the cards in the current list. Your selection follows you as you search, sort or open another folder in Tree.
 
-Tap **Move to folder**. Expand the selected card count to review all the titles and their current folders, including cards hidden by a search. Pick a destination and confirm the move. Cancelling the dialog keeps your selection. **Cancel** on the list exits selection mode.
+Tap **Move deck**. Expand the selected card count to review all the titles and their current folders, including cards hidden by a search. Pick one destination folder and confirm the move for all selected cards. Cancelling the dialog keeps your selection. **Cancel** on the list exits selection mode.
 
 A card is **Inactive** whenever **Live** is on or a lockout applies to the card or one of its parent folders. Inactive titles appear in grey. The orange dot still identifies Live cards. You can open, edit, touch and claim them as usual. Requirements and preset limits affect individual Contract draws only.
 

@@ -101,7 +101,9 @@ function clickRow(get, key, id) {
   get("rows").onclick({ target: { closest: () => row } });
 }
 
-async function selectInTree(get) {
+async function moveInTree(get) {
+  assert.match(page, /<button id="move-cards"[^>]*>Move deck<\/button>/);
+  assert.equal(document.getElementById("select-cards").textContent, "Select");
   await document.getElementById("select-cards").onclick();
   assert.ok(get("move-cards").disabled);
   clickRow(get, "nid", 2);
@@ -125,6 +127,29 @@ async function selectInTree(get) {
   assert.ok(dialog.all.find((el) => el.type === "submit").disabled);
   await dialog.all.find((el) => el.textContent === "Cancel").onclick();
   assert.equal(get("selected-count").textContent, "2 selected");
+
+  // Reopen the picker and move the top-level and nested cards into Child.
+  get("move-cards").onclick();
+  const picker = dialog.all.find((el) => el.className === "folder-picker");
+  picker.ontoggle();
+  picker.all.find((el) => el.className === "folder-choice" && el.value === "2").onclick();
+  assert.equal(dialog.all.find((el) => el.type === "submit").textContent, "Move 2 cards");
+  await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+  assert.ok(!dialog.open && get("selection-tools").hidden);
+  assert.equal(location.hash, "#tree/3");
+  assert.ok(!get("rows").all.some((el) => el.dataset.nid));
+  const db = await openLibrary();
+  const { library } = await loadLocal(db);
+  db.close();
+  assert.deepEqual(library.tree.byId.get(2).cards.map((note) => note.id).sort(), [1, 2]);
+  assert.equal(library.tree.byId.get(3).total, 0);
+  assert.equal(library.tree.root.cards.length, 0);
+
+  get("tree").onclick();
+  clickRow(get, "folder", 2);
+  await document.getElementById("select-cards").onclick();
+  assert.equal(get("selected-count").textContent, "0 selected");
+  clickRow(get, "nid", 1);
   get("cancel-selection").onclick();
   assert.ok(get("selection-tools").hidden);
   clickRow(get, "nid", 1);
@@ -133,6 +158,7 @@ async function selectInTree(get) {
 
 async function moveInBrowse(get, paths) {
   get("browse").onclick();
+  assert.equal(document.getElementById("select-cards").textContent, "Select");
   await document.getElementById("select-cards").onclick();
   clickRow(get, "nid", 1);
   get("sort").onclick();
@@ -248,7 +274,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(get("column-folder").hidden, true);
   assert.ok(!get("rows").all.some((el) => el.className === "row-folder"));
 
-  await selectInTree(get);
+  await moveInTree(get);
   const dialog = get("edit-dialog");
   const field = (name) => get("metadata").all.find((el) => el["aria-label"] === "Edit " + name);
   const save = () => dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
@@ -273,7 +299,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   picker.ontoggle();
   assert.equal(
     picker.all.find((el) => el.className === "folder-selection").textContent,
-    "Child/Nested",
+    "Child",
   );
   picker.all.find((el) => el.className === "folder-choice" && el.value === "1").onclick();
   await save();
