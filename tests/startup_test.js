@@ -138,7 +138,12 @@ async function lockInTree(get) {
   const until = Date.now() + 7200000;
   const db = await openLibrary();
   const { library } = await loadLocal(db);
-  assert.deepEqual(library.data.info.lockouts, [{ kind: "folder", id: 2, until }]);
+  assert.deepEqual(library.data.info.lockouts, [{
+    kind: "folder",
+    id: 2,
+    setAt: Date.now(),
+    until,
+  }]);
   assert.equal(library.folders.get(2).metadata, undefined);
   clickRow(get, "folder", 3);
   assert.equal(get("list-title").dataset.inactiveUntil, String(until));

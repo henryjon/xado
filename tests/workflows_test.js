@@ -553,6 +553,31 @@ Deno.test("Claim and Lockout distinguish months, minutes and seconds by case", (
   for (const invalid of ["2s", "2n", "0M", "1ms"]) assert.throws(() => duration(invalid));
 });
 
+Deno.test("only a new lockout sets a timestamp, including after expiry or early release", () => {
+  const clock = Date.now;
+  let now = clock();
+  Date.now = () => now;
+  try {
+    const card = { kind: "note", id: 1 };
+    const first = lock(configured(), { ...card, until: now + 1000 });
+    assert.equal(first.data.info.lockouts[0].setAt, now);
+    now += 1000;
+    const second = lock(first, { ...card, until: now + 2000 });
+    assert.deepEqual(second.data.info.lockouts, [{ ...card, setAt: now, until: now + 2000 }]);
+    const unlocked = lock(second, { ...card, until: 0 });
+    now += 500;
+    const third = lock(unlocked, { ...card, until: now + 1000 });
+    assert.deepEqual(third.data.info.lockouts, [{ ...card, setAt: now, until: now + 1000 }]);
+    const data = structuredClone(third.data);
+    for (const invalid of ["yesterday", now + 1000, -1]) {
+      data.info.lockouts[0].setAt = invalid;
+      assert.throws(() => readBackup(JSON.stringify(data)), /Invalid/);
+    }
+  } finally {
+    Date.now = clock;
+  }
+});
+
 Deno.test("edits and scoped lockouts control eligibility without losing original fields", () => {
   const initial = configured();
   const now = Date.now();

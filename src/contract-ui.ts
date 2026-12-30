@@ -4,6 +4,7 @@ import type { Folder, Index } from "./storage.ts";
 import {
   defaultPresets,
   distribution,
+  lockedCardCount,
   offer,
   prepare,
   presetScores,
@@ -19,7 +20,16 @@ import { earnedScore, needsClaim } from "./history.ts";
 import { mintLimitText, mintText } from "./mint-ui.ts";
 import { priorityTable } from "./tables.ts";
 import { folderLabel, itemNotes, urlField } from "./tree.ts";
-import { cardTable, markActivity, markTitle, node, scoreLabel, timestamp, webLink } from "./ui.ts";
+import {
+  cardTable,
+  itemIcon,
+  markActivity,
+  markTitle,
+  node,
+  scoreLabel,
+  timestamp,
+  webLink,
+} from "./ui.ts";
 
 function session(): Session {
   const laptop = /Macintosh|Windows|Linux x86/i.test(navigator.userAgent) &&
@@ -184,6 +194,67 @@ export function renderLiveCards(
   list.replaceChildren(wrap);
 }
 
+const lockoutDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "short" });
+const lockoutTime = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium", hourCycle: "h23" });
+
+function lockoutDateCell(at?: number) {
+  if (at === undefined) return node("td", "Unknown", "sub");
+  const cell = node("td");
+  const time = node("time", lockoutDate.format(at));
+  time.dateTime = new Date(at).toISOString();
+  time.append(" ", node("span", lockoutTime.format(at)));
+  cell.append(time);
+  return cell;
+}
+
+function temporaryLockouts({ index, locked, now }: Selection, actions: Actions) {
+  const count = lockedCardCount(index, now);
+  const label = "Temporary lockouts";
+  const total = count + (count === 1 ? " card" : " cards");
+  const section = details(label + " · " + locked.length + " (" + total + ")");
+  const { wrap, body } = cardTable(label, "lockout-table", [
+    "Item",
+    "Cards",
+    "Set",
+    "Release",
+    "Action",
+  ]);
+  // For undated entries and ties, the last lockout added comes first.
+  const newest = locked.toReversed().sort((a, b) => (b.setAt ?? 0) - (a.setAt ?? 0));
+  for (const entry of newest) {
+    const { kind, id, setAt, until } = entry;
+    const item = kind === "note" ? index.notes.get(id) : index.folders.get(id);
+    let title = kind === "note" ? "Missing card" : "Missing folder";
+    let cards = 0;
+    if (item && "schedules" in item) {
+      title = item.title || "Untitled";
+      cards = 1;
+    } else if (item) {
+      title = id === index.tree.root.id ? "All cards" : folderLabel(index, item);
+      cards = index.tree.byId.get(id)?.total ?? 0;
+    }
+    const row = node("tr"), name = node("td"), action = node("td");
+    if (item) name.append(itemIcon(index, item));
+    name.append(markActivity(node("span", title), index, item));
+    const unlock = button(
+      "Unlock",
+      () => actions.save(index, () => lock(index, { ...entry, until: 0 })),
+    );
+    unlock.setAttribute("aria-label", "Unlock · " + title);
+    action.append(unlock);
+    row.append(
+      name,
+      node("td", String(cards)),
+      lockoutDateCell(setAt),
+      lockoutDateCell(until),
+      action,
+    );
+    body.append(row);
+  }
+  section.append(wrap);
+  return section;
+}
+
 function recentTouches({ index, items, now }: Selection) {
   const history = index.data.touches.filter((t) =>
     t.at <= now && t.at >= now - 48 * 3600000 && items.has(t.nid)
@@ -231,6 +302,7 @@ function optionLetter(index: number) {
 export function contractView(root: HTMLElement, actions: Actions) {
   let filters = session();
   let selected = "";
+  let lockouts: HTMLDetailsElement | undefined;
   // Keep the eligible choices when edits or filters refresh this draw.
   let offered: number[] = [];
   let locationStatus = "";
@@ -488,31 +560,12 @@ export function contractView(root: HTMLElement, actions: Actions) {
     ) {
       lastContract.set(index, { filters, selected });
     }
-    const { locked } = s;
-    if (locked.length) {
-      const section = details("Temporary lockouts · " + locked.length);
-      for (const l of locked) {
-        const folder = index.folders.get(l.id);
-        const title = l.kind === "note"
-          ? index.notes.get(l.id)?.title ?? "Missing card"
-          : l.id === index.tree.root.id
-          ? "All cards"
-          : folder
-          ? folderLabel(index, folder)
-          : "Missing folder";
-        section.append(
-          bar(
-            markActivity(
-              node("span", title + " · " + timestamp.format(l.until)),
-              index,
-              l.kind === "note" ? index.notes.get(l.id) : folder,
-            ),
-            button("Unlock", () => actions.save(index, () => lock(index, { ...l, until: 0 }))),
-          ),
-        );
-      }
+    if (s.locked.length) {
+      const section = temporaryLockouts(s, actions);
+      section.open = lockouts?.open ?? false;
+      lockouts = section;
       root.append(section);
-    }
+    } else lockouts = undefined;
     root.append(recentTouches(s));
   };
 }

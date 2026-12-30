@@ -106,7 +106,8 @@ function checkLockouts(entries: Lockout[]) {
   check(
     Array.isArray(entries) &&
       entries.every((x) =>
-        ["note", "folder"].includes(x.kind) && validId(x.id) && validId(x.until)
+        ["note", "folder"].includes(x.kind) && validId(x.id) && validId(x.until) &&
+        (x.setAt === undefined || (validId(x.setAt) && x.setAt < x.until))
       ),
   );
 }

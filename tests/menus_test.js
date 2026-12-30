@@ -3460,7 +3460,7 @@ Deno.test("Home locks a Live card until a 24-hour time and brings it back at exp
     controls.value = "2026-07-01T23:59";
     await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
     const until = new Date(2026, 6, 1, 23, 59).getTime();
-    assert.deepEqual(index.data.info.lockouts, [{ kind: "note", id: 2, until }]);
+    assert.deepEqual(index.data.info.lockouts, [{ kind: "note", id: 2, setAt: now, until }]);
     assert.ok(!dialog.open);
     assert.equal(count.textContent, "1");
     assert.ok(!list.all.some((el) => el.textContent === "Second"));
@@ -3709,10 +3709,11 @@ Deno.test("a folder lockout accepts a future local time or a duration from save"
     assert.equal(selectTimingMode(dialog, "duration").value, "bad");
     selectTimingMode(dialog, "until");
     assert.equal(localTimeFields(dialog).value, "2026-07-12T08:45");
+    const setAt = now;
     await submit();
     assert.ok(!dialog.open);
     assert.deepEqual(index.data.info.lockouts, [
-      { kind: "folder", id: 2, until: new Date(2026, 6, 12, 8, 45).getTime() },
+      { kind: "folder", id: 2, setAt, until: new Date(2026, 6, 12, 8, 45).getTime() },
     ]);
 
     const views = cardViews(index, actions, index.notes.get(1));
@@ -3724,7 +3725,12 @@ Deno.test("a folder lockout accepts a future local time or a duration from save"
     period.value = "30M";
     now += 60_000;
     await submit();
-    assert.deepEqual(index.data.info.lockouts, [{ kind: "folder", id: 2, until: now + 1800000 }]);
+    assert.deepEqual(index.data.info.lockouts, [{
+      kind: "folder",
+      id: 2,
+      setAt,
+      until: now + 1800000,
+    }]);
     assert.deepEqual(index.data.touches, touches);
   } finally {
     globalThis.document = previous;
@@ -3774,7 +3780,7 @@ Deno.test("card lockouts edit local expiry and delete only the confirmed card or
     await submit();
     assert.ok(!dialog.open);
     const updated = { ...parent, until: new Date(2026, 0, 4, 13, 40).getTime() };
-    assert.deepEqual(index.data.info.lockouts, [direct, all, updated]);
+    assert.deepEqual(index.data.info.lockouts, [direct, updated, all]);
     assert.equal(
       view(2).all.find((el) => el.tag === "time").dateTime,
       new Date(updated.until).toISOString(),
@@ -3783,7 +3789,7 @@ Deno.test("card lockouts edit local expiry and delete only the confirmed card or
     localTimeFields(dialog).value = "2026-01-05T11:00";
     await submit();
     const changed = { ...direct, until: new Date(2026, 0, 5, 11).getTime() };
-    assert.deepEqual(index.data.info.lockouts, [all, updated, changed]);
+    assert.deepEqual(index.data.info.lockouts, [changed, updated, all]);
     let warning = "";
     globalThis.confirm = (question) => {
       warning = question;
@@ -3791,10 +3797,10 @@ Deno.test("card lockouts edit local expiry and delete only the confirmed card or
     };
     await click("Delete", "Folder · Child");
     assert.match(warning, /Child.*every card in this folder/s);
-    assert.deepEqual(index.data.info.lockouts, [all, updated, changed]);
+    assert.deepEqual(index.data.info.lockouts, [changed, updated, all]);
     globalThis.confirm = () => true;
     await click("Delete", "Folder · Child");
-    assert.deepEqual(index.data.info.lockouts, [all, changed]);
+    assert.deepEqual(index.data.info.lockouts, [changed, all]);
     await click("Delete", "This card");
     assert.deepEqual(index.data.info.lockouts, [all]);
     await click("Delete", "All cards");
@@ -4511,6 +4517,79 @@ Deno.test("card details separate a past touch from locking the card or its folde
   }
 });
 
+Deno.test("Contract lists lockouts newest first and counts overlapping cards once", async () => {
+  const previous = globalThis.document, clock = Date.now;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  const now = new Date(2026, 11, 30, 12).getTime();
+  Date.now = () => now;
+  try {
+    const data = fixture();
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+    data.notes[0].title = "First";
+    data.notes[0].schedules[0].folderId = 3;
+    data.notes[1].live = true;
+    data.notes.push({
+      ...data.notes[1],
+      id: 3,
+      schedules: [{ ...data.notes[1].schedules[0], folderId: 1 }],
+    });
+    data.info.count++;
+    const parent = { kind: "folder", id: 2, setAt: now - 1000, until: now + 60000 };
+    const nested = { kind: "folder", id: 3, setAt: now - 5000, until: now + 90000 };
+    const direct = { kind: "note", id: 1, until: now + 120000 };
+    data.info.lockouts = [parent, direct, nested, { kind: "note", id: 3, until: now }];
+    let index = indexLibrary(data);
+    const root = new Element("section");
+    const render = contractView(root, {
+      save: (_, change) => {
+        index = change();
+        render(index);
+      },
+    });
+    const section = () =>
+      root.all.find((el) =>
+        el.tag === "details" && el.children[0].textContent?.startsWith("Temporary lockouts")
+      );
+    render(index);
+    assert.equal(section().children[0].textContent, "Temporary lockouts · 3 (2 cards)");
+    section().open = true;
+    const table = section().all.find((el) => el.tag === "table");
+    assert.deepEqual(table.all.filter((el) => el.tag === "th").map((el) => el.textContent), [
+      "Item",
+      "Cards",
+      "Set",
+      "Release",
+      "Action",
+    ]);
+    const rows = table.children[1].children;
+    const time = (cell) =>
+      cell.children[0] ? Date.parse(cell.children[0].dateTime) : cell.textContent;
+    assert.deepEqual(
+      rows.map(({ children: [item, cards, set, release] }) => [
+        item.children.at(-1).textContent,
+        cards.textContent,
+        time(set),
+        time(release),
+      ]),
+      [
+        ["Child", "2", parent.setAt, parent.until],
+        ["Child/Inside", "1", nested.setAt, nested.until],
+        ["First", "1", "Unknown", direct.until],
+      ],
+    );
+    await rows[0].all.find((el) => el.textContent === "Unlock").onclick();
+    assert.ok(section().open);
+    assert.equal(section().children[0].textContent, "Temporary lockouts · 2 (1 card)");
+    assert.deepEqual(index.data.info.lockouts, [direct, nested]);
+    Date.now = () => direct.until;
+    render(index);
+    assert.equal(section(), undefined);
+  } finally {
+    Date.now = clock;
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("Contract immediately replaces only the locked choice and keeps the lock on reopening", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   const dialog = new Element("dialog");
@@ -4572,7 +4651,7 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
     const replacement = data.notes.find((n) => n.title !== a && n.title !== b).title;
     assert.deepEqual(titles(), [a, replacement]);
     contractView(root, {})(index);
-    assert.ok(root.all.some((el) => el.textContent === "Temporary lockouts · 1"));
+    assert.ok(root.all.some((el) => el.textContent === "Temporary lockouts · 1 (1 card)"));
     await click(root, "Strong priority");
     assert.deepEqual(titles().sort(), [a, replacement].sort());
   } finally {

@@ -1035,8 +1035,16 @@ dd .mint-controls { max-width: 13rem; }
 .claim-list td .sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .claim-list th:nth-child(2) { width: 34%; }
 .claim-list :is(td, th):last-child { width: 5.3rem; text-align: right; }
-.live-cards, .recent-touches { width: 100%; table-layout: fixed; }
-.table-view :is(.live-cards, .recent-touches) td { min-width: 0; overflow-wrap: anywhere; }
+.live-cards, .recent-touches, .lockout-table { width: 100%; table-layout: fixed; }
+.table-view :is(.live-cards, .recent-touches, .lockout-table) td { min-width: 0; overflow-wrap: anywhere; }
+.lockout-table th:nth-child(2) { width: 5rem; }
+.lockout-table :is(th, td):nth-child(2) { text-align: right; }
+.lockout-table th:is(:nth-child(3), :nth-child(4)) { width: 11.5rem; }
+.lockout-table time { white-space: nowrap; }
+.lockout-table img { width: 1.25rem; height: auto; vertical-align: middle; margin-right: .35rem; }
+.lockout-table :is(th, td):last-child { width: 6rem; text-align: center; }
+.table-view .lockout-table td:last-child { padding-block: .2rem; }
+.lockout-table .action { padding-inline: .6rem; font-size: inherit; }
 .live-cards th:nth-child(2) { width: 30%; }
 .live-cards td:nth-child(2) { color: var(--muted); }
 .live-cards :is(th, td):last-child { width: 6.5rem; text-align: center; }
@@ -1049,6 +1057,13 @@ dd .mint-controls { max-width: 13rem; }
 .recent-touches th:last-child { width: 13rem; }
 .recent-touches :is(th, td):last-child { text-align: right; }
 @media (max-width: 680px) {
+  .table-view .lockout-table :is(th, td) { padding: .5rem .25rem; font-size: .78rem; }
+  .lockout-table th:nth-child(2) { width: 2.9rem; }
+  .lockout-table th:is(:nth-child(3), :nth-child(4)) { width: 5.2rem; }
+  .lockout-table time { font-size: inherit; }
+  .lockout-table time span { display: block; }
+  .lockout-table :is(th, td):last-child { width: 4rem; }
+  .lockout-table .action { padding-inline: .35rem; }
   .table-view .rule-table :is(th, td) { padding-inline: .3rem; font-size: .8rem; }
   .rule-table th:first-child { width: 30%; }
   .rule-table th:last-child { width: 4.5rem; }
@@ -1079,7 +1094,7 @@ dd .mint-controls { max-width: 13rem; }
 }
 
 @media (max-width: 430px) {
-  .table-view:has(> .preset-table) { margin-inline: -.55rem; }
+  .table-view:has(> :is(.preset-table, .lockout-table)) { margin-inline: -.55rem; }
 }
 @media (max-width: 375px) {
   .table-view .preset-table :is(th, td) { padding-inline: .16rem; font-size: .75rem; }

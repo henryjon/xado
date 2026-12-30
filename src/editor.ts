@@ -1,4 +1,4 @@
-import { itemScore } from "./contract.ts";
+import { activeLockouts, itemScore } from "./contract.ts";
 import { indexLibrary } from "./storage.ts";
 import { itemTouchTimes, needsClaim, validBounty } from "./history.ts";
 import type { Touch } from "./history.ts";
@@ -482,14 +482,18 @@ export function changeTouch(
 }
 
 export function lock(index: Index, entry: Lockout) {
-  const info = {
-    ...index.data.info,
-    lockouts: (index.data.info.lockouts ?? []).filter((l) =>
-      l.until > Date.now() && (entry.kind !== l.kind || entry.id !== l.id)
-    ),
-  };
-  if (entry.until > Date.now()) info.lockouts.push(entry);
-  return indexLibrary({ ...index.data, info });
+  const now = Date.now();
+  const lockouts = activeLockouts(index, now);
+  const i = lockouts.findIndex((l) => entry.kind === l.kind && entry.id === l.id);
+  if (entry.until <= now) {
+    if (i !== -1) lockouts.splice(i, 1);
+  } else if (i === -1) {
+    lockouts.push({ ...entry, setAt: now });
+  } else {
+    // Changing the release time keeps the original set time and insertion order.
+    lockouts[i] = { ...lockouts[i], until: entry.until };
+  }
+  return indexLibrary({ ...index.data, info: { ...index.data.info, lockouts } });
 }
 
 const durationSeconds: Record<string, number> = {

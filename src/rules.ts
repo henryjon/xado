@@ -40,7 +40,7 @@ export interface Settings {
   historical: Historical[];
 }
 
-export type Lockout = { kind: "note" | "folder"; id: number; until: number };
+export type Lockout = { kind: "note" | "folder"; id: number; setAt?: number; until: number };
 export type Context = Map<string, boolean>;
 
 function requireValid(value: unknown): asserts value {

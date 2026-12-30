@@ -87,6 +87,15 @@ export function inactiveUntil(index: Index, item: Folder | Note) {
     : lockedUntil(index, item);
 }
 
+// Count each card once, including Live cards only if a timed lockout applies.
+export function lockedCardCount(index: Index, now: number) {
+  let count = 0;
+  for (const note of index.data.notes) {
+    if (lockedUntil(index, note) > now) count++;
+  }
+  return count;
+}
+
 export function nextUnlockAt(index: Index, now: number) {
   let next = Infinity;
   for (const { until } of index.data.info.lockouts ?? []) {
