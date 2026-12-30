@@ -34,6 +34,16 @@ function saveMint(index: Index, actions: Actions, mint: Mint, folder: Folder, ca
   );
 }
 
+function editMint(index: Index, actions: Actions, folder: Folder, card?: Note) {
+  const current = (card ?? folder.metadata)?.mint ?? null;
+  const picker = mintPicker(current);
+  modal("Edit Mint", [label("Mint", picker.el)], () => {
+    const mint = picker.read();
+    if (mint === current) return;
+    return saveMint(index, actions, mint, folder, card);
+  });
+}
+
 export function mintDetails(index: Index, actions: Actions, folder: Folder, card?: Note) {
   const owner = mintOwner(index, folder);
   if (owner && (card || owner.id !== folder.id)) {
@@ -46,21 +56,21 @@ export function mintDetails(index: Index, actions: Actions, folder: Folder, card
     value.append(link);
     return pair("Mint", value);
   }
-  const current = (card ?? folder.metadata)?.mint ?? null;
-  return pair("Mint", mintText(current), () => {
-    const picker = mintPicker(current);
-    modal("Edit Mint", [label("Mint", picker.el)], () => {
-      const mint = picker.read();
-      if (mint === current) return;
-      return saveMint(index, actions, mint, folder, card);
-    });
-  });
+  const current = (card ?? folder.metadata)?.mint;
+  return pair("Mint", mintText(current), () => editMint(index, actions, folder, card));
+}
+
+interface MintEntry {
+  folder: Folder;
+  card?: Note;
+  title: string;
+  mint: Mint;
 }
 
 // Each row represents one editable value. A shared folder replaces its entire
 // subtree, including nested sharing folders, regardless of Rate eligibility.
 function mintEntries(index: Index) {
-  const rows: { folder: Folder; card?: Note; title: string; mint: Mint }[] = [];
+  const rows: MintEntry[] = [];
   for (const current of index.tree.byId.values()) {
     const folder = index.folders.get(current.id);
     if (!folder) continue;
@@ -136,7 +146,40 @@ export function mintRateView(root: HTMLElement, actions: Actions) {
   };
 }
 
+function mintControls(root: HTMLElement, index: Index, actions: Actions, entry: MintEntry) {
+  const { folder, card, title, mint } = entry;
+  const cell = node("td");
+  cell.onclick = (event) => event.stopPropagation();
+  const controls = node("div", undefined, "mint-controls");
+  const position = mint === null ? -1 : mintMinutes.indexOf(mint);
+  function step(direction: -1 | 1) {
+    const next = mintMinutes[position + direction];
+    const label = direction === 1 ? "Increase" : "Decrease";
+    const control = button(direction === 1 ? "+" : "−", async () => {
+      // Saving re-sorts the table. Keep consecutive taps on the same item.
+      const top = control.getBoundingClientRect().top;
+      await saveMint(index, actions, next, folder, card);
+      const updated = root.querySelector<HTMLButtonElement>("#" + control.id);
+      const table = root.querySelector(".table-view");
+      if (updated && table) {
+        table.scrollTop += updated.getBoundingClientRect().top - top;
+        updated.focus({ preventScroll: true });
+      }
+    }, "mint-step");
+    control.id = "mint-" + label + "-" + (card ? "card-" + card.id : "folder-" + folder.id);
+    control.disabled = next === undefined;
+    control.setAttribute("aria-label", label + " Mint for " + title);
+    return control;
+  }
+  const value = button(mintText(mint), () => editMint(index, actions, folder, card), "mint-value");
+  value.setAttribute("aria-label", "Edit Mint for " + title + ", " + mintText(mint));
+  controls.append(step(-1), value, step(1));
+  cell.append(controls);
+  return cell;
+}
+
 export function mintPage(root: HTMLElement, index: Index, actions: Actions) {
+  const scrollTop = root.querySelector(".table-view")?.scrollTop ?? 0;
   const rows = mintEntries(index);
   rows.sort((a, b) =>
     (a.mint ?? Infinity) - (b.mint ?? Infinity) ||
@@ -148,7 +191,8 @@ export function mintPage(root: HTMLElement, index: Index, actions: Actions) {
     return;
   }
   const { wrap, body } = cardTable("Mint", "mint-table", ["Title", "Folder", "Mint"]);
-  for (const { folder, card, title, mint } of rows) {
+  for (const entry of rows) {
+    const { folder, card, title } = entry;
     const row = node("tr");
     const route = card ? "#card/" + card.id : "#tree/" + folder.id;
     const item = card ?? folder;
@@ -156,11 +200,13 @@ export function mintPage(root: HTMLElement, index: Index, actions: Actions) {
     name.type = "button";
     name.append(itemIcon(index, item), markTitle(node("span", title), index, item));
     const cell = node("td", undefined, "entry-title");
-    cell.append(name);
     const parent = card ? folder : index.folders.get(folder.parentId!)!;
-    row.append(cell, node("td", folderLabel(index, parent)), node("td", mintText(mint)));
+    const path = folderLabel(index, parent);
+    cell.append(name, node("small", path, "mint-path"));
+    row.append(cell, node("td", path), mintControls(root, index, actions, entry));
     row.onclick = () => actions.go(route);
     body.append(row);
   }
   root.append(wrap);
+  wrap.scrollTop = scrollTop;
 }

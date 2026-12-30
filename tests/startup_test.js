@@ -12,8 +12,13 @@ class Element {
     this.dataset = {};
     this.children = [];
   }
-  querySelector() {
+  querySelector(selector) {
+    if (selector.startsWith("#mint-")) return this.all.find((el) => el.id === selector.slice(1));
+    if (selector === ".table-view") return this.all.find((el) => el.className === "table-view");
     return new Element();
+  }
+  getBoundingClientRect() {
+    return { top: this.top ?? 0 };
   }
   focus() {}
   showModal() {
@@ -226,7 +231,7 @@ async function fillMissingMint(get) {
   const db = await openLibrary();
   const { library } = await loadLocal(db);
   db.close();
-  assert.equal(library.notes.get(1).mint, 15);
+  assert.equal(library.notes.get(1).mint, 60);
   assert.equal(library.notes.get(2).mint, 30);
   assert.equal(library.comparisons.size, 0);
 }
@@ -354,10 +359,27 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   get("data").onclick();
   get("mint").onclick();
   assert.equal(location.hash, "#mint");
-  const mint = get("workspace").all.find((el) => el.className === "mint-table");
-  const entries = mint.all.filter((el) => typeof el.onclick === "function" && !el.type);
-  assert.deepEqual(entries.map((row) => row.children.at(-1).textContent), ["15 min", "Not set"]);
-  entries[0].onclick();
+  const controls = () => page.all.filter((el) => el.className === "mint-controls");
+  const values = () => controls().map((el) => el.children[1].textContent);
+  assert.deepEqual(values(), ["15 min", "Not set"]);
+  // Simulate the edited row moving up 50px on redraw.
+  page.querySelector(".table-view").scrollTop = 200;
+  controls()[0].children[2].top = 50;
+  await controls()[0].children[2].onclick();
+  assert.deepEqual(values(), ["30 min", "Not set"]);
+  assert.equal(page.querySelector(".table-view").scrollTop, 150);
+  await controls()[0].children[1].onclick();
+  assert.ok(dialog.open);
+  const duration = dialog.all.find((el) => el.name === "mint");
+  assert.equal(duration.value, "30");
+  duration.value = "120";
+  await save();
+  assert.equal(dialog.open, false);
+  assert.equal(location.hash, "#mint");
+  await controls()[0].children[0].onclick();
+  assert.deepEqual(values(), ["60 min", "Not set"]);
+  const table = page.all.find((el) => el.className === "mint-table");
+  table.children[1].children[0].onclick();
   assert.equal(location.hash, "#card/1");
   await fillMissingMint(get);
 });

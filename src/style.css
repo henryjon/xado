@@ -996,7 +996,13 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .table-view .mint-table td { min-width: 0; overflow-wrap: anywhere; }
 .mint-table th:nth-child(2) { width: 32%; }
 .mint-table td:nth-child(2) { color: var(--muted); }
-.mint-table :is(th,td):last-child { width: 5.6rem; text-align: right; white-space: nowrap; }
+.mint-table :is(th,td):last-child { width: 11.5rem; text-align: center; white-space: nowrap; }
+.table-view .mint-table td:last-child { padding-block: .25rem; cursor: default; }
+.mint-controls { display: grid; grid-template-columns: 44px 1fr 44px; gap: .15rem; }
+.mint-controls button { background: var(--action-bg); color: var(--action-text); border-radius: .5rem; }
+.mint-controls button:enabled:hover { background: var(--action-hover); }
+.mint-step { font-size: 1.2rem; }
+.mint-path { display: none; }
 .table-view .entry-title { padding-block: 0; }
 .entry-title .match { padding-block: .5rem; color: var(--action-text); white-space: normal; }
 .claim-list { width: 100%; table-layout: fixed; }
@@ -1023,6 +1029,9 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .preset-table .match { font-size: .88rem; }
   .preset-table .card-score { font-size: .85rem; padding-inline: .3rem; }
   :is(.live-cards, .recent-touches, .claim-list, .mint-table) :is(th, td) { padding: .6rem .4rem; }
+  .mint-table :is(th,td):nth-child(2) { display: none; }
+  .mint-table :is(th,td):last-child { width: 10.5rem; }
+  .mint-path { display: block; color: var(--muted); margin: -.25rem 0 .55rem 1.75rem; }
   .recent-touches th:last-child { width: 6.5rem; }
   .choices { grid-template-columns: minmax(0,1fr); gap: .7rem; }
   .panel { padding: 1rem; }

@@ -100,7 +100,12 @@ class Element {
   focus() {
     this.focused = true;
   }
+  getBoundingClientRect() {
+    return { top: 0 };
+  }
   querySelector(selector) {
+    if (selector.startsWith("#mint-")) return this.all.find((el) => el.id === selector.slice(1));
+    if (selector === ".table-view") return this.all.find((el) => el.className === "table-view");
     assert.equal(selector, '[aria-pressed="true"]');
     return this.all.find((el) => el["aria-pressed"] === "true") ?? null;
   }
@@ -795,7 +800,9 @@ Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edit
       mintPage(root, index, actions);
       return root.all.find((el) => el.tag === "tbody").children;
     };
-    const values = () => rows().map((row) => row.children.at(-1).textContent);
+    const buttons = (row) => row.all.find((el) => el.className === "mint-controls").children;
+    const duration = (row) => buttons(row)[1];
+    const values = () => rows().map((row) => duration(row).textContent);
     assert.deepEqual(values(), ["5 min", "120 min", "Not set"]);
     assert.equal(root.all.find((el) => el.tag === "th").textContent, "Title");
     const titles = () =>
@@ -868,8 +875,38 @@ Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edit
       ["./cards.svg", "Card", "Third"],
       ["./tournament.svg", "Priority tournament folder", "Watch a film"],
     ]);
-    rows()[1].onclick();
-    assert.equal(routes.at(-1), "#tree/2");
+    const shared = rows()[1];
+    let stopped = false;
+    shared.children.at(-1).onclick({ stopPropagation: () => stopped = true });
+    assert.ok(stopped);
+    assert.deepEqual(buttons(shared).map((b) => b.textContent), ["−", "120 min", "+"]);
+    assert.equal(buttons(shared)[2].disabled, true);
+    assert.equal(duration(shared)["aria-label"], "Edit Mint for Watch a film, 120 min");
+    root.querySelector(".table-view").scrollTop = 300;
+    await buttons(shared)[0].onclick();
+    assert.equal(index.folders.get(2).metadata.mint, 60);
+    assert.equal(index.notes.get(1).mint, null);
+    await duration(rows()[0]).onclick();
+    assert.equal(picker().value, "60");
+    await save("30");
+    assert.equal(index.folders.get(2).metadata.mint, 30);
+    assert.equal(index.notes.get(1).mint, null);
+    assert.deepEqual(values(), ["30 min", "120 min", "Not set"]);
+    assert.equal(root.querySelector(".table-view").scrollTop, 300);
+    const unset = rows()[2];
+    assert.equal(duration(unset).textContent, "Not set");
+    assert.equal(buttons(unset)[0].disabled, true);
+    await buttons(unset)[2].onclick();
+    assert.deepEqual(values(), ["1 min", "30 min", "120 min"]);
+    assert.equal(index.notes.get(2).mint, 1);
+    const set = rows()[0];
+    assert.equal(buttons(set)[0].disabled, true);
+    await buttons(set)[2].onclick();
+    assert.equal(index.notes.get(2).mint, 5);
+    await duration(rows()[0]).onclick();
+    await save("");
+    assert.equal(index.notes.get(2).mint, null);
+    assert.deepEqual(routes, ["#card/2", "#tree/2"]);
   } finally {
     globalThis.document = previous;
   }
