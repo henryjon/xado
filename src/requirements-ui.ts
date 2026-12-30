@@ -7,7 +7,7 @@ import {
   setRatePreference,
   variancePerCard,
 } from "./competitions.ts";
-import { baselineEntropy } from "./contract.ts";
+import { baselineEntropy, contractOptions } from "./contract.ts";
 import { home } from "./editor.ts";
 import {
   explain,
@@ -208,6 +208,13 @@ function editPreset(index: Index, actions: Actions, preset?: Preset) {
 export const rateParametersRoute = "#parameters/rate";
 
 const parameters = {
+  contractOptions: {
+    title: "Number of options",
+    label: "Cards per draw",
+    read: contractOptions,
+    description:
+      "Applies to every preset. If fewer cards are eligible, Contract offers all of them.",
+  },
   ratingsPerRound: {
     title: "Round length",
     label: "Ratings per round",
@@ -246,7 +253,7 @@ const parameters = {
 
 function parameterPanel(index: Index, actions: Actions, key: keyof typeof parameters) {
   const { title, label: caption, read, description } = parameters[key];
-  const whole = key === "ratingsPerRound";
+  const whole = key === "ratingsPerRound" || key === "contractOptions";
   const refitAll = key === "comparisonHalfLifeDays";
   const section = panel(title);
   const current = read(index);
@@ -370,8 +377,15 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
     );
     return;
   }
-  const presets = route === "#presets";
-  root.replaceChildren(node("h1", presets ? "Contract presets" : "Requirements"));
+  if (route === "#presets") {
+    root.replaceChildren(
+      node("h1", "Contract"),
+      parameterPanel(index, actions, "contractOptions"),
+      presetList(index, actions),
+    );
+    return;
+  }
+  root.replaceChildren(node("h1", "Requirements"));
   const settings = index.data.info.settings;
   if (!settings) {
     root.append(
@@ -382,19 +396,22 @@ export function settingsPage(root: HTMLElement, index: Index, actions: Actions, 
     );
     return;
   }
-  if (presets) {
-    root.append(
-      bar(button("New preset", () => editPreset(index, actions))),
-      presetList(index, actions, settings.presets),
-    );
-  } else {
-    root.append(bar(button("New requirement", () => editRule(index, actions))));
-    showRules(root, index, actions, settings.rules);
-  }
+  root.append(bar(button("New requirement", () => editRule(index, actions))));
+  showRules(root, index, actions, settings.rules);
 }
 
-function presetList(index: Index, actions: Actions, presets: Preset[]) {
+function presetList(index: Index, actions: Actions) {
+  const presets = index.data.info.settings?.presets;
   const presetPanel = panel();
+  const header = bar(node("h2", "Presets"));
+  presetPanel.append(header);
+  if (!presets) {
+    presetPanel.append(
+      node("p", "Using default presets. Sync or restore a full backup to recover your presets."),
+    );
+    return presetPanel;
+  }
+  header.append(button("New preset", () => editPreset(index, actions)));
   for (const p of presets) {
     const limits = p.bounds.map((b) => {
       const source = index.sources.get(b.nid);

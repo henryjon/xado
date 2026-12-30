@@ -25,6 +25,7 @@ import {
 } from "../dist/editor.js";
 import {
   baselineEntropy,
+  contractOptions,
   distribution,
   itemScore,
   nextUnlockAt,
@@ -62,8 +63,9 @@ const edit = {
   recurring: false,
   folder: 1,
 };
-const configured = () => {
+const configured = (options) => {
   const data = fixture();
+  if (options !== undefined) data.info.contractOptions = options;
   data.notes[0].tags = ["tools"];
   data.states[0].state.freshness_independent = true;
   data.info.settings = structuredClone(settings);
@@ -231,8 +233,39 @@ Deno.test("matching respects folder boundaries and availability keeps explicit v
   assert.equal(atHome(settings.homes, 0, .0091), false);
 });
 
+Deno.test("Contract defaults to one option, bounds each draw by eligibility and preserves occupied slots", () => {
+  const base = configured();
+  const initial = offer(prepare(base), preset, filters(), [], () => 0);
+  assert.equal(initial.items.length, 1);
+  assert.equal(initial.betas.length, 1);
+  assert.equal(initial.base.leaves.length, 2);
+  const data = base.data;
+  for (let id = 3; id <= 6; id++) data.notes.push({ ...data.notes[1], id });
+  data.info.count = data.notes.length;
+  const draw = (count, keep = [], veto = false) => {
+    const index = indexLibrary({ ...data, info: { ...data.info, contractOptions: count } });
+    const s = prepare(index);
+    const p = filters();
+    if (veto) p.overrides.set("Tools", false);
+    const result = offer(s, preset, p, keep, () => 0);
+    const ids = result.items.map((item) => item.note.id);
+    assert.equal(new Set(ids).size, ids.length);
+    assert.deepEqual(result.scores, ids.map((id) => itemScore(index, index.notes.get(id), s.now)));
+    return { ids, betas: result.betas };
+  };
+  const first = draw(4);
+  assert.deepEqual(first.ids, [1, 2, 3, 4]);
+  assert.equal(first.betas.length, 4);
+  assert.deepEqual(draw(4, first.ids), { ids: first.ids, betas: [] });
+  const changed = draw(4, [2, 1, 3, 4], true);
+  assert.deepEqual(changed.ids, [2, 5, 3, 4]);
+  assert.equal(changed.betas.length, 1);
+  assert.deepEqual(draw(1, changed.ids).ids, [2]);
+  assert.deepEqual(draw(Number.MAX_SAFE_INTEGER, changed.ids, true).ids, [2, 5, 3, 4, 6]);
+});
+
 Deno.test("Contract reaches target entropy, recalibrates after a draw and keeps eligible candidates", () => {
-  const index = editCard(configured(), undefined, edit);
+  const index = editCard(configured(2), undefined, edit);
   const s = prepare(index);
   const p = filters();
   const draw = offer(s, preset, p, [], () => 0);
@@ -304,7 +337,7 @@ Deno.test("a saved nested Branch cannot split a Uniform draw into unequal groups
 });
 
 Deno.test("preset previews use expected Priority and offers use individual card scores", () => {
-  const index = configured();
+  const index = configured(2);
   assert.equal(baselineEntropy(index), 4);
   // With priorities 3 and 0, the baseline odds are 3:1. The actual draw is uniform.
   index.data.info.scoreEntropy = -.75 * Math.log2(.75) - .25 * Math.log2(.25);
@@ -330,7 +363,7 @@ Deno.test("preset previews use expected Priority and offers use individual card 
 });
 
 Deno.test("with three distinct priorities, a choice scores exactly as Touch now", () => {
-  const data = configured().data;
+  const data = configured(2).data;
   data.info.scoreEntropy = .8;
   data.notes.push({ ...data.notes[1], id: 3 });
   data.info.count = 3;
@@ -394,7 +427,7 @@ Deno.test("manual touches use the outermost branch Priority even if one of its c
 });
 
 Deno.test("recursive siblings share their root score regardless of the other choice or preset", () => {
-  let index = editCard(configured(), undefined, edit);
+  let index = editCard(configured(2), undefined, edit);
   const direct = index.data.notes.at(-1).id;
   index = ensureFolder(index, index.folders.get(2));
   index = addFolder(index, index.folders.get(2), "Nested");
@@ -442,7 +475,7 @@ Deno.test("recursive siblings share their root score regardless of the other cho
 });
 
 Deno.test("the Score baseline applies lockouts and ignores limits and requirements", () => {
-  const index = editCard(configured(), undefined, edit);
+  const index = editCard(configured(2), undefined, edit);
   const direct = index.data.notes.at(-1).id;
   const now = Date.now();
   index.data.info.scoreEntropy = .8;
@@ -564,7 +597,7 @@ Deno.test("Live cards leave Rate and Contract before fitting and return after a 
   const field = "Priority";
   const rate = (index, event) =>
     runFit({ field, input: problem(index, field, event), exclude: [], ask: true });
-  const initial = configured();
+  const initial = configured(2);
   const event = answer(initial, field, rate(initial).question, "first");
   const rated = applyFit(initial, rate(initial, event), event);
   const live = setLive(rated, 1, true);
@@ -605,7 +638,7 @@ Deno.test("temporarily locked cards without a prior fit keep their history out o
 Deno.test("Rate, Contract and Score wait for the exact same lockout expiry", () => {
   const now = Date.now(), until = now + 60000;
   const field = "Priority";
-  const initial = configured();
+  const initial = configured(2);
   const rate = (index, at, extra) =>
     runFit({
       field,
@@ -745,7 +778,7 @@ Deno.test("recurring fits share shape while learning individual totals and centr
 });
 
 Deno.test("deletion keeps fitting history, settings and lockouts through backup, local restart and encrypted sync", async () => {
-  const index = configured(), field = "Priority";
+  const index = configured(3), field = "Priority";
   index.data.info.scoreEntropy = .75;
   index.data.info.comparisonHalfLifeDays = 37.5;
   const ask = runFit({ field, input: problem(index, field), ask: true, exclude: [] });
@@ -795,6 +828,7 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
     assert.equal(backdated.claimNote, "Earlier visit");
     assert.ok(!("score" in backdated));
     assert.equal(baselineEntropy(phone.library), .75);
+    assert.equal(contractOptions(phone.library), 3);
     assert.equal(comparisonHalfLifeDays(phone.library), 37.5);
   } finally {
     globalThis.indexedDB = previous;

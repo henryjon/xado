@@ -883,6 +883,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .draw-choice:hover { background: var(--action-hover); border-color: #93b5f5; }
 }
 .choices .panel { margin: 0; display: flex; flex-direction: column; }
+.choices > .panel:only-child { grid-column: 1 / -1; }
 .choices .tools:first-of-type, .choices .tools:last-child { margin-top: auto; padding-top: .6rem; }
 .choices .tools { margin-bottom: 0; }
 @media (max-width: 56rem) {

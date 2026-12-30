@@ -25,6 +25,10 @@ export function baselineEntropy(index: Index) {
   return index.data.info.scoreEntropy ?? 4;
 }
 
+export function contractOptions(index: Index) {
+  return index.data.info.contractOptions ?? 1;
+}
+
 export const defaultPresets: Preset[] = [1.3, 4].map((entropy, i) => ({
   label: i ? "Weak priority" : "Strong priority",
   entropy,
@@ -254,7 +258,7 @@ export function distribution(
     if (!ref) {
       throw new Error(
         "Missing " + b.field + " reference note " + b.nid +
-          ". Update this preset in Settings → Contract presets.",
+          ". Update this preset in Settings → Contract → Presets.",
       );
     }
     return { ...b, value: ref.values[b.field], title: itemTitle(index, ref.note) };
@@ -330,7 +334,7 @@ function scoreAgainstBaseline(s: Selection) {
 }
 
 // Both cards and branch folders use their root entry and the unrestricted baseline.
-// Both choices share the same baseline calculation.
+// All choices share the same baseline calculation.
 function itemScorer(s: Selection) {
   const evaluateScore = scoreAgainstBaseline(s);
   return (item: Item) => {
@@ -361,11 +365,21 @@ export function offer(
   random = Math.random,
 ) {
   const base = distribution(s, preset, session);
-  const chosen = new Set(
-    keep.filter((n) => base.leaves.some((e) => e.item.note.id === n)).slice(0, 2),
-  );
+  const count = Math.min(contractOptions(s.index), base.leaves.length);
+  // Reserve every still-eligible choice before drawing into the vacant slots.
+  const eligible = new Set(base.leaves.map((e) => e.item.note.id));
+  const chosen = new Set<number>();
+  const slots: (Item | undefined)[] = [];
+  for (const id of keep) {
+    if (chosen.size === count) break;
+    if (eligible.has(id) && !chosen.has(id)) {
+      chosen.add(id);
+      slots.push(s.items.get(id));
+    } else slots.push(undefined);
+  }
   const betas: number[] = [];
-  while (chosen.size < 2 && chosen.size < base.leaves.length) {
+  let slot = 0;
+  while (chosen.size < count) {
     const draw = chosen.size ? distribution(s, preset, session, chosen) : base;
     if (!draw.leaves.length) break;
     betas.push(draw.beta);
@@ -373,10 +387,9 @@ export function offer(
     const entry = draw.leaves.find((e) => (u -= Math.exp(e.log)) < 0) ??
       draw.leaves[draw.leaves.length - 1];
     chosen.add(entry.item.note.id);
+    while (slots[slot]) slot++;
+    slots[slot++] = entry.item;
   }
-  // A filtered-out candidate is replaced in its own slot.
-  const spare = [...chosen].filter((n) => !keep.includes(n));
-  const ordered = keep.slice(0, 2).map((n) => chosen.has(n) ? n : spare.shift()).concat(spare);
-  const items = ordered.flatMap((nid) => nid === undefined ? [] : [s.items.get(nid)!]);
+  const items = slots.filter((item) => item !== undefined);
   return { base, betas, items, scores: items.length ? items.map(itemScorer(s)) : [] };
 }

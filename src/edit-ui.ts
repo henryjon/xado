@@ -56,7 +56,7 @@ function deleteCardButton(index: Index, actions: Actions, note: Note) {
     ) ?? [];
     const warning = references.length
       ? " This is a reference for " + references.map((p) => p.label).join(", ") +
-        ". Update those presets in Settings → Contract presets to sample from them again."
+        ". Update those presets in Settings → Contract → Presets to sample from them again."
       : "";
     if (
       !confirm(
@@ -93,7 +93,8 @@ function deleteFolderButton(index: Index, actions: Actions, folder: Folder) {
     ];
     if (plan.presets.length) {
       lines.push(
-        "You’ll need to replace references in Contract presets (" + plan.presets.join(", ") + ").",
+        "You’ll need to replace references in Settings → Contract → Presets (" +
+          plan.presets.join(", ") + ").",
       );
     }
     if (plan.requirements.length) {

@@ -13,7 +13,7 @@ On Home, tap **Live cards** beside the orange dot to see titles and folder paths
 - **Browse** lists every card with its title, folder path and creation date, newest first. Top-level cards show **No folder**. Use **Search titles** to filter the list or tap **Created** to change the date order.
 - **Data** opens **Tournament tables** and **Comparisons**.
 - **Statistics** plots daily Score totals and a running total that starts at local midnight by default. Expand **Touches** below the charts for the full touch history.
-- **Settings** opens separate screens for **Requirements**, **Contract presets**, **Parameters** and **Appearance**.
+- **Settings** opens separate screens for **Requirements**, **Contract**, **Parameters** and **Appearance**.
 
 Tap a card to see its fields, folder, tags, Note ID and fitted continuous parameters. The path above its title shows **Home → Tree** followed by the card’s folders, wherever you opened the card. Tap any folder in the path to see its full contents. Use your device’s Back gesture or browser Back to return to the previous screen. The creation date comes from the Note ID.
 
@@ -99,7 +99,9 @@ Both **Touches** and **Comparisons** start with the newest event. Tap **Date** t
 Tap the gear on the home screen. Use **Settings** above each screen to return to the menu.
 
 - **Requirements** lists each rule, how it matches and which other requirements it satisfies. Open the match count to see the cards and folders. Choose **New requirement** or **Edit** to change the rules. Use **Add folder to rule** to select a folder from the tree, or type one path per line, such as `inbox` or `work/projects`. Each path includes its subfolders. Use `/` by itself for all folders.
-- **Contract presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
+- **Contract** controls how you draw cards.
+  - **Number of options** defaults to **1** for every preset. Enter a positive whole number and tap **Save**. Enter **2** to see the previous pair of choices. If fewer cards are eligible, you’ll see all of them.
+  - **Presets** lists the sampling presets. Choose **New preset** or **Edit** to set target entropy in bits, requirement statuses and optional limits based on reference cards or folders. Each requirement can be **Satisfied**, **Unsatisfied** or **Unknown**. An **Unknown** preset value leaves the status to automatic checks and other requirements.
 - **Parameters** lets you save each setting separately.
   - **Rate** opens a folder with five settings.
     - **Round length → Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
@@ -113,24 +115,24 @@ Settings are part of your library. Changes work offline and sync with linked dev
 
 ## Contract
 
-Tap any preset row to draw up to two distinct cards. The table shows the eligible card count, beta, achieved entropy in bits and a highlighted **E[score]** column. Live cards are already chosen, so xado excludes them before computing probabilities. Smaller entropy targets concentrate draws on higher Priority cards. The sampler applies the folder hierarchy recursively, then excludes the first card and solves for beta again for the second draw. Equal scores or very few eligible cards can put the target out of reach.
+Tap a preset row to draw the number of distinct cards set in **Settings → Contract → Number of options**. The table shows the eligible card count, beta, achieved entropy in bits and a highlighted **E[score]** column. Live cards are already chosen, so xado excludes them before computing probabilities. Smaller entropy targets concentrate draws on higher Priority cards. For each additional option, the sampler excludes the cards already drawn and solves for beta again across the remaining folder hierarchy. Equal scores or very few eligible cards can put the target out of reach.
 
 The preset’s **E[score]** uses the expected root Priority across the full distribution for the first draw. It updates when you change session requirements or check your location. An empty pool shows **—**.
 
-Each choice shows the card’s own **Score**, calculated the same way as on the card page. A card competing directly at the root uses its own Priority. A card under a branch uses the outermost branch’s Priority. The other choice, preset and session filters have no effect on a given card’s Score.
+Each choice shows the card’s own **Score**, calculated the same way as on the card page. A card competing directly at the root uses its own Priority. A card under a branch uses the outermost branch’s Priority. A given card’s Score is independent of the number of options, other cards offered, preset and session filters.
 
 `Card Score = exp(β_score × (card’s root Priority − baseline expected root Priority))`
 
 - The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** after excluding Live cards and applying card and folder lockouts. Requirements and other limits are ignored. When you touch a Live card manually, xado scores it against this baseline before turning Live off. With fewer than two cards in the baseline, the Score is 1.
-- **Choose A** and **Choose B** record the selected card’s full-precision Score immediately before the touch. To add a note, tap **Touch with note** on that card and confirm with **Choose A** or **Choose B**. If a rating changes while you decide, **Touch saved** shows the Score at confirmation. Cancelling leaves the draw open and records nothing.
+- Tap **Choose** to record the card’s full-precision Score immediately before the touch. When several cards appear, the buttons read **Choose A**, **Choose B**, **Choose C** and so on. To add a note, tap **Touch with note** on that card and confirm. If a rating changes while you decide, **Touch saved** shows the Score at confirmation. Cancelling leaves the draw open and records nothing.
 - **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
 - **Set live** turns Live on without recording a touch or awarding points. Choosing a card or setting it live also tries to copy its URL. Tap **Go to item** to open the card’s details.
 - After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The draw takes the latest touch into account. After **Set live**, **New contract** returns to the preset list.
 - **Claim** records a touch now or at an earlier time, with an optional note and bounty. Choose **No bounty** to leave the Score blank.
 - **Lockout** temporarily excludes the card or a parent folder from Contract. Choose **Date & time** for a specific local expiry or **Duration** for a period such as `15S`, `30M`, `2h`, `1d`, `1w`, `1m` (30 days) or `1y`. Open **Temporary lockouts** to unlock early.
-- **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to both candidates uses the lower score. Timed lockouts survive closing and sync to linked devices.
-- The preset stays fixed for the session. If you lock out one card, xado keeps the other and immediately looks for a replacement. To start fresh, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
+- **Excuses** can reject a requirement or set a strict upper limit on a score. Applying a limit to all options uses the lowest value among them. Timed lockouts survive closing and sync to linked devices.
+- The preset stays fixed for the session. If you lock out one card, xado keeps the other eligible options and immediately looks for a replacement. To start fresh, go to **Home → Contract**. This clears temporary filters and the last location check. Timed lockouts stay in effect.
 - **Touched in the last 48 hours** expands below the draw to show each touch by title, folder and local time, newest first. Any recorded Score appears beside the touch time. Open **Data → Tournament tables** for sampling probabilities across presets.
 
 ## Rate
@@ -216,7 +218,7 @@ This leaves the logs, Emacs configuration, cards and progress intact.
 
 To delete a folder, open it in **Tree** and choose **Edit folder → Delete folder**. Check the folder path and the total numbers of cards and subfolders before confirming. Deletion includes everything nested inside, even if a search hides some rows.
 
-Choose **Delete card** directly on the card page or inside **Edit card**. Deleting a card or folder keeps past touches and comparisons for history and model fitting. The confirmation lists any affected Contract presets and requirements. Replace missing references in **Settings → Contract presets** and review folder paths in **Settings → Requirements**.
+Choose **Delete card** directly on the card page or inside **Edit card**. Deleting a card or folder keeps past touches and comparisons for history and model fitting. The confirmation lists any affected Contract presets and requirements. Replace missing references in **Settings → Contract → Presets** and review folder paths in **Settings → Requirements**.
 
 Deletions sync to linked devices. There is no undo. You can save a backup first using the database icon. Restoring a backup replaces the whole library.
 

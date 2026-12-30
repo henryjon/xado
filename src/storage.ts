@@ -80,6 +80,7 @@ export interface Library extends HistoryData {
       { question?: string; selected_is_lower?: boolean; time_dependent?: boolean }
     >;
     settings?: Settings;
+    contractOptions?: number;
     ratingsPerRound?: number;
     ratingPower?: number;
     variancePerCard?: number;
@@ -159,12 +160,18 @@ function validate(data: Library) {
   if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
   check(data.info.theme === undefined || data.info.theme === "light" || data.info.theme === "dark");
   const {
+    contractOptions,
     ratingsPerRound,
     ratingPower,
     variancePerCard,
     comparisonHalfLifeDays,
     scoreEntropy,
   } = data.info;
+  if (
+    contractOptions !== undefined && (!Number.isSafeInteger(contractOptions) || contractOptions < 1)
+  ) {
+    throw new Error("Number of options must be a whole number of at least 1.");
+  }
   if (
     ratingsPerRound !== undefined && (!Number.isSafeInteger(ratingsPerRound) || ratingsPerRound < 1)
   ) {

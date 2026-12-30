@@ -222,6 +222,15 @@ function recentTouches({ index, items, now }: Selection) {
   return section;
 }
 
+// Continue after Z with AA, AB, etc. so every option has a distinct label.
+function optionLetter(index: number) {
+  let label = "";
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+    label = String.fromCharCode(65 + (n - 1) % 26) + label;
+  }
+  return label;
+}
+
 export function contractView(root: HTMLElement, actions: Actions) {
   let filters = session();
   let selected = "";
@@ -388,11 +397,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
           ),
         );
       }
-      const pair = node("div", undefined, "choices");
+      const choices = node("div", undefined, "choices");
       for (const [k, item] of items.entries()) {
         const { folder, note, needs } = item;
         const box = panel();
-        const letter = k === 0 ? "A" : "B";
+        const letter = items.length > 1 ? optionLetter(k) : undefined;
         const meta = node("div", undefined, "contract-meta");
         meta.append(node("span", folderLabel(index, folder), "sub"), scoreLabel(scores[k]));
         box.append(
@@ -429,10 +438,13 @@ export function contractView(root: HTMLElement, actions: Actions) {
           }
         };
         const liveButton = button("Set live", () => choose("live"));
-        liveButton.setAttribute("aria-label", "Set live · " + letter + " · " + note.title);
+        liveButton.setAttribute(
+          "aria-label",
+          ["Set live", letter, note.title].filter(Boolean).join(" · "),
+        );
         box.append(
           bar(
-            button("Choose " + letter, () => choose("touch"), "action primary"),
+            button(letter ? "Choose " + letter : "Choose", () => choose("touch"), "action primary"),
             liveButton,
             touchWithNoteButton(note, (text) => choose("touch", text), letter),
           ),
@@ -449,7 +461,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
             ),
           ),
         );
-        pair.append(box);
+        choices.append(box);
       }
       if (!items.length) {
         root.append(
@@ -459,9 +471,10 @@ export function contractView(root: HTMLElement, actions: Actions) {
           ),
         );
       }
-      root.append(pair);
-      if (items.length === 2) {
-        root.append(bar(button("Excuses for both", () => excuses(items, filters, refresh))));
+      root.append(choices);
+      if (items.length > 1) {
+        const label = items.length === 2 ? "Excuses for both" : "Excuses for all";
+        root.append(bar(button(label, () => excuses(items, filters, refresh))));
       }
       if (result.betas.length) {
         root.append(

@@ -78,6 +78,7 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
   assert.match(home, /Claim\s*<span id="claim-badge" aria-hidden="true" hidden>/);
   assert.deepEqual(buttons("Data"), ["tables", "comparisons"]);
   assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters", "appearance"]);
+  assert.match(html, /<button id="presets" class="paper">\s*<img [^>]+>Contract\s*<\/button>/);
   assert.match(html, /src="\.\/settings\.svg"/);
   assert.equal(html.match(/type="file"/g).length, 1);
   assert.match(html, /type="file" id="backup-file"/);
@@ -878,6 +879,7 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
     const data = fixture();
+    data.info.contractOptions = 2;
     data.folders.push(
       fixtureFolder(3, 2, "xado::Child::Group"),
       fixtureFolder(4, 3, "xado::Child::Group::Nested"),
@@ -1118,6 +1120,7 @@ Deno.test("Contract previews each full preset, updates after filtering and handl
   globalThis.scrollTo = () => {};
   try {
     const data = requirementFixture().data;
+    data.info.contractOptions = 2;
     data.info.scoreEntropy = .8;
     data.notes[1].tags = ["Outdoors"];
     const [work] = data.info.settings.presets;
@@ -1192,6 +1195,7 @@ Deno.test("Contract shows only satisfied and unsatisfied lists, with implication
       assert.ok(!find("Reset session") && !find("Clear filters") && !find("Change preset"));
     };
     let index = requirementFixture();
+    index.data.info.contractOptions = 2;
     const render = contractView(root, {
       save: (_, change) => {
         index = change();
@@ -1203,7 +1207,7 @@ Deno.test("Contract shows only satisfied and unsatisfied lists, with implication
     check("None", "None");
     await find("Work").onclick();
     check("Workshop, Tools", "Quiet");
-    assert.ok(find("Choose A") && !find("Choose B"));
+    assert.ok(find("Choose") && !find("Choose B"));
     const toggle = async () => {
       await root.all.find((el) => el["aria-label"] === "Edit session requirements").onclick();
       const row = dialog.all.find((el) => el["aria-label"] === "Quiet");
@@ -1227,6 +1231,48 @@ Deno.test("Contract shows only satisfied and unsatisfied lists, with implication
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
+  }
+});
+
+Deno.test("Contract settings save a positive option count independently of the presets", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const root = new Element("section");
+    let index = requirementFixture();
+    const before = structuredClone(index.data.info.settings);
+    const show = () =>
+      settingsPage(root, index, { save: (_, apply) => index = apply() }, "#presets");
+    show();
+    const headings = root.all.filter((el) => el.tag === "h1" || el.tag === "h2");
+    assert.deepEqual(headings.map((el) => el.textContent), [
+      "Contract",
+      "Number of options",
+      "Presets",
+    ]);
+    const input = () => root.all.find((el) => el.name === "contractOptions");
+    assert.equal(input().value, "1");
+    assert.equal(input().min, "1");
+    assert.equal(input().step, "1");
+    const set = async (value) => {
+      input().value = value;
+      input().oninput();
+      await root.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    };
+    for (const value of ["", "0", "-2", "2.5", "Infinity", "9007199254740992"]) {
+      await set(value);
+      assert.equal(index.data.info.contractOptions, undefined);
+      assert.match(root.all.find((el) => el.role === "alert").textContent, /whole number/);
+    }
+    await set("3");
+    show();
+    assert.equal(input().value, "3");
+    assert.equal(index.data.info.contractOptions, 3);
+    await set("1");
+    assert.equal(index.data.info.contractOptions, 1);
+    assert.deepEqual(index.data.info.settings, before);
+  } finally {
+    globalThis.document = previous;
   }
 });
 
@@ -2546,6 +2592,42 @@ Deno.test("Contract lists recent touches in a table, newest first, before and af
   }
 });
 
+Deno.test("Contract offers one card by default and can choose any of many distinct options", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    const boxes = () => root.all.find((el) => el.className === "choices").children;
+    for (const count of [1, 3, 27]) {
+      const data = fixture();
+      while (data.notes.length < count) {
+        data.notes.push({ ...data.notes[1], id: data.notes.length + 1 });
+      }
+      data.info.count = data.notes.length;
+      if (count > 1) data.info.contractOptions = count;
+      for (const note of data.notes) note.title = "Task " + note.id;
+      let saved;
+      contractView(root, { save: (_, apply) => saved = apply() })(indexLibrary(data));
+      await find("Weak priority").onclick();
+      assert.equal(boxes().length, count);
+      assert.equal(!!find("Excuses for all"), count > 1);
+      const titles = boxes().map((box) => box.all.find((el) => el.tag === "h2").textContent);
+      assert.equal(new Set(titles).size, count);
+      const choose = count === 1 ? "Choose" : count === 3 ? "Choose C" : "Choose AA";
+      assert.ok(boxes().at(-1).all.includes(find(choose)));
+      await find(choose).onclick();
+      assert.equal(saved.data.touches.at(-1).title, titles.at(-1));
+      await find("New contract").onclick();
+      assert.equal(boxes().length, count);
+    }
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("New contract draws fresh choices with the same preset after a touch", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -2556,6 +2638,7 @@ Deno.test("New contract draws fresh choices with the same preset after a touch",
     const click = (text) => find(text).onclick();
     const drew = () => root.all.some((el) => el.textContent?.startsWith("Draw β"));
     const data = fixture();
+    data.info.contractOptions = 2;
     data.notes[0].recurring = true;
     const index = indexLibrary(data);
     const render = contractView(root, { save: (_, change) => change() });
@@ -2590,6 +2673,7 @@ Deno.test("New contract retains exclusions from Excuses until leaving Contract",
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
     const { data } = requirementFixture();
+    data.info.contractOptions = 2;
     data.notes[0].tags = ["Tools"];
     data.notes[0].title = "Needs tools";
     let index = indexLibrary(data);
@@ -2600,10 +2684,10 @@ Deno.test("New contract retains exclusions from Excuses until leaving Contract",
     await task.all.find((el) => el.textContent === "Excuses").onclick();
     for (const el of dialog.all.filter((el) => el.type === "checkbox")) el.checked = true;
     await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
-    await find("Choose A").onclick();
+    await find("Choose").onclick();
     await find("New contract").onclick();
     assert.ok(find("Work") && find("Tools, Quiet") && find("Priority < 3.0000"));
-    assert.ok(find("Choose A") && !find("Choose B") && !find("Needs tools"));
+    assert.ok(find("Choose") && !find("Choose B") && !find("Needs tools"));
     contractView(root, {})(index);
     assert.ok(find("Choose a preset") && !find("Priority < 3.0000"));
     await find("Work").onclick();
@@ -2623,6 +2707,7 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
       const root = new Element("section");
       const find = (text) => root.all.find((el) => el.textContent === text);
       const data = fixture();
+      data.info.contractOptions = 2;
       data.info.scoreEntropy = .72;
       data.notes.push({ ...data.notes[1], id: 3, tags: ["hidden"] });
       data.info.count = data.notes.length;
@@ -2695,6 +2780,7 @@ Deno.test("Touch with note records the selected Contract item’s own Score", as
   try {
     for (const [k, letter] of ["A", "B"].entries()) {
       const data = fixture();
+      data.info.contractOptions = 2;
       data.notes[1].title = "Second";
       const index = indexLibrary(data);
       let saved;
@@ -2736,6 +2822,7 @@ Deno.test("Contract recomputes a recurring item's score when confirming a delaye
   globalThis.scrollTo = () => {};
   try {
     const data = fixture();
+    data.info.contractOptions = 2;
     data.info.scoreEntropy = .7;
     data.notes[0].recurring = true;
     data.notes[0].title = "First";
@@ -2980,6 +3067,7 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
     const data = fixture();
+    data.info.contractOptions = 2;
     for (const note of data.notes) {
       note.title = "Task " + note.id;
       note.fields.Url = "https://example.org/" + note.id;
@@ -3065,7 +3153,7 @@ Deno.test("Home counts only unlocked Live cards and clears the table with the li
     contractView(root, {})(index);
     const find = (text) => root.all.find((el) => el.textContent === text);
     await find("Strong priority").onclick();
-    assert.ok(!find("Set live") && !find("Choose A"));
+    assert.ok(!find("Set live") && !find("Choose") && !find("Choose A"));
     assert.ok(root.all.some((el) => el.textContent?.startsWith("No eligible cards.")));
     renderLiveCards(count, list, null, {});
     assert.equal(count.textContent, "0");
@@ -4135,6 +4223,7 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
   globalThis.scrollTo = () => {};
   try {
     const data = fixture();
+    data.info.contractOptions = 2;
     data.notes.push({ ...data.notes[1], id: 3 });
     data.info.count = data.notes.length;
     for (const note of data.notes) note.title = "Task " + note.id;
@@ -4633,10 +4722,11 @@ Deno.test("each settings page shows only its own editor and never offers a file 
   try {
     const data = fixture();
     const root = new Element("section");
-    for (const route of ["#requirements", "#presets"]) {
-      settingsPage(root, indexLibrary(data), {}, route);
-      assert.ok(!root.all.some((el) => el.tag === "input" || el.tag === "button"));
-    }
+    settingsPage(root, indexLibrary(data), {}, "#requirements");
+    assert.ok(!root.all.some((el) => el.tag === "input" || el.tag === "button"));
+    settingsPage(root, indexLibrary(data), {}, "#presets");
+    assert.ok(root.all.some((el) => el.name === "contractOptions"));
+    assert.ok(!root.all.some((el) => el.textContent === "New preset"));
     data.info.settings = {
       rules: [{
         name: "Rule A",
