@@ -18,7 +18,6 @@ type Entry = { item: Item; child?: Table; log: number };
 export type Table = { folder: Folder; entries: Entry[] };
 export interface Session {
   overrides: Context;
-  priorityBelow?: number;
   laptop: boolean;
   nearHome?: boolean;
 }
@@ -292,9 +291,6 @@ export function distribution(
   function allows(item: Item) {
     if (item.needs.some((n) => states.get(n) === false)) return false;
     const competes = !item.isFolder || index.priority.tournamentForFolder.has(item.folder.id);
-    if (competes && session.priorityBelow !== undefined && item.priority >= session.priorityBelow) {
-      return false;
-    }
     for (const b of bounds) {
       // Mint applies at the card, even when a folder supplies its duration.
       const duration = "minutes" in b;

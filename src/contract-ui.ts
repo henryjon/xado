@@ -1,4 +1,4 @@
-import { bar, button, details, message, modal, panel, toggle } from "./actions.ts";
+import { bar, button, details, message, modal, panel } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import type { Folder, Index } from "./storage.ts";
 import {
@@ -11,7 +11,7 @@ import {
   requirementStates,
   unlockedLiveCards,
 } from "./contract.ts";
-import type { Distribution, Item, Selection, Session } from "./contract.ts";
+import type { Distribution, Selection, Session } from "./contract.ts";
 import { atHome } from "./rules.ts";
 import type { Context, Rule } from "./rules.ts";
 import { claimButton, edit, lockoutButton, touchWithNoteButton } from "./edit-ui.ts";
@@ -141,23 +141,18 @@ function requirementSummary(rules: Rule[], states: Context, filters: Session, re
   return summary;
 }
 
-function excuses(items: Item[], filters: Session, refresh: () => void) {
-  const names = [...new Set(items.flatMap((i) => i.needs))];
-  const needs = names.map((name) => ({ name, ...toggle(name, false) }));
-  const value = Math.min(...items.map((i) => i.priority));
-  const limit = toggle("Priority ≥ " + value.toFixed(4), false);
-  modal("Excuses", [
-    node("p", "Exclude any matches for the rest of this session."),
-    ...needs.map((n) => n.control),
-    node("p", "Exclude this value and higher"),
-    limit.control,
-  ], () => {
-    for (const n of needs) if (n.el.checked) filters.overrides.set(n.name, false);
-    if (limit.el.checked) {
-      filters.priorityBelow = Math.min(value, filters.priorityBelow ?? Infinity);
-    }
-    refresh();
-  }, "Apply exclusions");
+function choiceRequirements(needs: string[], filters: Session, refresh: () => void) {
+  const list = node("p", needs.length ? "" : "No discrete requirements", "sub");
+  for (const [i, name] of needs.entries()) {
+    const mark = button(name, () => {
+      filters.overrides.set(name, false);
+      refresh();
+    }, "contract-requirement");
+    mark.setAttribute("aria-label", "Mark " + name + " unsatisfied for this session");
+    if (i) list.append(" · ");
+    list.append(mark);
+  }
+  return list;
 }
 
 function folderCell(index: Index, source: Folder) {
@@ -397,9 +392,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
       const states = metrics.get(selected)?.states ?? requirementStates(s, filters);
       root.append(requirementSummary(s.rules, states, filters, refresh));
     }
-    if (filters.priorityBelow !== undefined) {
-      root.append(node("p", "Priority < " + filters.priorityBelow.toFixed(4), "sub"));
-    }
     const stats = (d: Distribution) => [
       String(d.leaves.length),
       d.beta.toFixed(3),
@@ -483,7 +475,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         );
         const body = itemNotes(note);
         if (body) box.append(node("p", body, "body-text"));
-        box.append(node("p", needs.join(" · ") || "No discrete requirements", "sub"));
+        box.append(choiceRequirements(needs, filters, refresh));
         const choose = async (action: "touch" | "live", text?: string) => {
           if (choosing) return;
           choosing = true;
@@ -522,7 +514,6 @@ export function contractView(root: HTMLElement, actions: Actions) {
             touchWithNoteButton(note, (text) => choose("touch", text), letter),
           ),
           bar(
-            button("Excuses", () => excuses([item], filters, refresh)),
             button("Edit", () => edit(index, actions, folder, note)),
             claimButton(index, actions, note.id),
             lockoutButton(index, actions, note),
@@ -544,20 +535,13 @@ export function contractView(root: HTMLElement, actions: Actions) {
         );
       }
       root.append(choices);
-      if (items.length > 1) {
-        const label = items.length === 2 ? "Excuses for both" : "Excuses for all";
-        root.append(bar(button(label, () => excuses(items, filters, refresh))));
-      }
       if (result.betas.length) {
         root.append(
           node("div", "Draw β · " + result.betas.map((b) => b.toFixed(4)).join(" → "), "sub"),
         );
       }
     }
-    if (
-      selected || filters.overrides.size || filters.priorityBelow !== undefined ||
-      filters.nearHome !== undefined
-    ) {
+    if (selected || filters.overrides.size || filters.nearHome !== undefined) {
       lastContract.set(index, { filters, selected });
     }
     if (s.locked.length) {

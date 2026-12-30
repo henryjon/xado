@@ -276,9 +276,6 @@ Deno.test("Contract reaches target entropy, recalibrates after a draw and keeps 
   assert.equal(again.items[1].note.id, 2);
   assert.ok(!again.items.some((i) => i.note.id === 1));
   p.overrides.clear();
-  p.priorityBelow = 3;
-  assert.equal(distribution(s, preset, p).leaves.length, 2);
-  delete p.priorityBelow;
   const bounds = [{ op: "<=", nid: 2 }];
   assert.equal(distribution(s, { ...preset, bounds }, p).leaves.length, 2);
   assert.throws(
@@ -453,9 +450,7 @@ Deno.test("recursive siblings share their root score regardless of the other cho
   close(other.scores[1], expected);
   close(other.scores[0], Math.exp(-baseline.beta * reference));
   // A filter on the branch removes the whole subtree from the actual draw only.
-  const session = filters();
-  session.priorityBelow = 1;
-  const limited = offer(s, preset, session);
+  const limited = offer(s, { ...preset, bounds: [{ op: "<=", nid: direct }] }, filters());
   assert.deepEqual(limited.items.map((item) => item.note.id), [direct]);
   close(limited.scores[0], Math.exp(-baseline.beta * reference));
   // With only one root branch, changes within its subtournaments cannot change the expectation.
@@ -479,8 +474,8 @@ Deno.test("the Score baseline applies lockouts and ignores limits and requiremen
   assert.deepEqual(offer(prepare(index, now + 1), preset, filters()).scores, [1]);
   const s = prepare(index, now + 5);
   const session = filters();
-  session.priorityBelow = 3;
-  const limited = offer(s, preset, session, [2, direct]);
+  session.overrides.set("Tools", false);
+  const overridden = offer(s, preset, session, [2, direct]);
   const restricted = offer(s, { ...preset, unavailable: ["Tools"] }, filters(), [2, direct]);
   const bounded = offer(
     s,
@@ -488,18 +483,18 @@ Deno.test("the Score baseline applies lockouts and ignores limits and requiremen
     filters(),
     [2, direct],
   );
-  assert.deepEqual(limited.scores, restricted.scores);
+  assert.deepEqual(overridden.scores, restricted.scores);
   assert.deepEqual(bounded.scores, restricted.scores);
-  assert.ok(limited.scores.every((score) => score > 0 && score < 1));
+  assert.ok(overridden.scores.every((score) => score > 0 && score < 1));
   const scores = presetScores(
     s,
     new Map([
-      ["Limit", limited.base],
+      ["Override", overridden.base],
       ["Requirements", restricted.base],
       ["Bound", bounded.base],
     ]),
   );
-  assert.deepEqual([...scores.values()], Array(3).fill(limited.scores[0]));
+  assert.deepEqual([...scores.values()], Array(3).fill(overridden.scores[0]));
 });
 
 Deno.test("a claim for an earlier touch uses the current score and credits the earlier time", () => {

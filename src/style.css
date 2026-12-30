@@ -832,6 +832,10 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 }
 .requirement-summary .sub { margin-top: .2rem; line-height: 1.4; }
 .requirement-edit [aria-pressed=true] { color: white; background: var(--primary); }
+.contract-requirement {
+  color: var(--action-text); text-decoration: underline; text-underline-offset: .18em;
+  min-width: 44px; max-width: 100%; overflow-wrap: anywhere;
+}
 .choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin-block: 1rem; }
 .contract-meta { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .8rem; }
 .card-score { display: block; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
@@ -890,6 +894,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .choices .tools { margin-bottom: 0; }
 @media (max-width: 56rem) {
   .choices .tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .choices .tools + .tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .choices .touch-with-note { grid-column: 1 / -1; }
 }
 .body-text { white-space: pre-wrap; max-height: 14rem; overflow: auto; }

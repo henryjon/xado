@@ -2828,7 +2828,8 @@ Deno.test("Contract offers one card by default and can choose any of many distin
       contractView(root, { save: (_, apply) => saved = apply() })(indexLibrary(data));
       await find("Weak priority").onclick();
       assert.equal(boxes().length, count);
-      assert.equal(!!find("Excuses for all"), count > 1);
+      assert.ok(find("No discrete requirements"));
+      assert.ok(!root.all.some((el) => el.textContent?.startsWith("Excuses")));
       const titles = boxes().map((box) => box.all.find((el) => el.tag === "h2").textContent);
       assert.equal(new Set(titles).size, count);
       const choose = count === 1 ? "Choose" : count === 3 ? "Choose C" : "Choose AA";
@@ -2863,7 +2864,7 @@ Deno.test("New contract draws fresh choices with the same preset after a touch",
     await click("Strong priority");
     assert.ok(drew() && find("Choose A") && find("Choose B"));
     assert.equal(root.all.filter((el) => el.className === "recurring-mark").length, 1);
-    assert.ok(!find("Resample") && find("Excuses for both"));
+    assert.ok(!find("Resample") && !find("Excuses for both"));
     assert.ok(!find("Reset session") && !find("Change preset") && !find("Weak priority"));
     render(index);
     assert.ok(!drew() && find("Choose A") && find("Choose B"));
@@ -2879,33 +2880,42 @@ Deno.test("New contract draws fresh choices with the same preset after a touch",
   }
 });
 
-Deno.test("New contract retains exclusions from Excuses until leaving Contract", async () => {
+Deno.test("tapping one requirement marks it unsatisfied through New contract until leaving Contract", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
-  const dialog = new Element("dialog");
-  dialog.showModal = dialog.close = () => {};
-  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
   try {
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
     const { data } = requirementFixture();
     data.info.contractOptions = 2;
-    data.notes[0].tags = ["Tools"];
+    data.notes[0].tags = ["Tools", "Outdoors"];
     data.notes[0].title = "Needs tools";
+    data.notes[1].tags = ["Outdoors"];
+    data.notes[1].title = "Walk";
     let index = indexLibrary(data);
-    contractView(root, { save: (_, change) => index = change() })(index);
+    let saves = 0;
+    contractView(root, {
+      save: (_, change) => {
+        saves++;
+        return index = change();
+      },
+    })(index);
     await find("Work").onclick();
     const boxes = root.all.find((el) => el.className === "choices").children;
     const task = boxes.find((box) => box.all.includes(find("Needs tools")));
-    await task.all.find((el) => el.textContent === "Excuses").onclick();
-    for (const el of dialog.all.filter((el) => el.type === "checkbox")) el.checked = true;
-    await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+    const names = task.all.filter((el) => el.className === "contract-requirement");
+    assert.deepEqual(names.map((el) => el.textContent), ["Tools", "Outdoors"]);
+    assert.equal(names[0].tag, "button");
+    await names[0].onclick();
+    assert.equal(saves, 0);
+    assert.ok(find("Tools, Quiet") && find("Walk") && !find("Needs tools"));
     await find("Choose").onclick();
     await find("New contract").onclick();
-    assert.ok(find("Work") && find("Tools, Quiet") && find("Priority < 3.0000"));
+    assert.ok(find("Work") && find("Tools, Quiet") && find("Walk"));
     assert.ok(find("Choose") && !find("Choose B") && !find("Needs tools"));
     contractView(root, {})(index);
-    assert.ok(find("Choose a preset") && !find("Priority < 3.0000"));
+    assert.ok(find("Choose a preset") && !find("Tools, Quiet"));
     await find("Work").onclick();
     assert.ok(find("Choose B") && find("Needs tools"));
   } finally {
