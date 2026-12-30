@@ -1,11 +1,13 @@
-import { button, label, modal, select } from "./actions.ts";
+import { bar, button, label, modal, panel, select } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { editCard, setFolderMint } from "./editor.ts";
 import { isMint, mintMinutes, mintOwner } from "./parameters.ts";
 import type { Mint } from "./parameters.ts";
 import type { Folder, Index, Note } from "./storage.ts";
-import { folderLabel, folderName } from "./tree.ts";
+import { folderLabel, folderName, itemNotes, itemTitle } from "./tree.ts";
 import { cardTable, markTitle, node, pair } from "./ui.ts";
+
+export const mintRateRoute = "#competitions/mint";
 
 export function mintText(value?: Mint) {
   return value == null ? "Not set" : value + " min";
@@ -23,6 +25,13 @@ export function mintPicker(value?: Mint) {
     return minutes;
   }
   return { el, read };
+}
+
+function saveMint(index: Index, actions: Actions, mint: Mint, folder: Folder, card?: Note) {
+  return actions.save(
+    index,
+    () => card ? editCard(index, card.id, { mint }) : setFolderMint(index, folder.id, mint),
+  );
 }
 
 export function mintDetails(index: Index, actions: Actions, folder: Folder, card?: Note) {
@@ -43,17 +52,14 @@ export function mintDetails(index: Index, actions: Actions, folder: Folder, card
     modal("Edit Mint", [label("Mint", picker.el)], () => {
       const mint = picker.read();
       if (mint === current) return;
-      return actions.save(
-        index,
-        () => card ? editCard(index, card.id, { mint }) : setFolderMint(index, folder.id, mint),
-      );
+      return saveMint(index, actions, mint, folder, card);
     });
   });
 }
 
 // Each row represents one editable value. A shared folder replaces its entire
 // subtree, including nested sharing folders, regardless of Rate eligibility.
-export function mintPage(root: HTMLElement, index: Index, actions: Actions) {
+function mintEntries(index: Index) {
   const rows: { folder: Folder; card?: Note; title: string; mint: Mint }[] = [];
   for (const current of index.tree.byId.values()) {
     const folder = index.folders.get(current.id);
@@ -69,6 +75,69 @@ export function mintPage(root: HTMLElement, index: Index, actions: Actions) {
       rows.push({ folder, card, title: card.title || "Untitled", mint: card.mint });
     }
   }
+  return rows;
+}
+
+export function missingMint(index: Index) {
+  return mintEntries(index).filter((row) => row.mint === null);
+}
+
+export function mintRateView(root: HTMLElement, actions: Actions) {
+  let position = 0;
+  return function render(index: Index) {
+    // A successful save or sync redraws this view from the latest library.
+    const pending = missingMint(index);
+    const heading = node("div", undefined, "rate-heading");
+    heading.append(node("h1", "Mint"));
+    root.replaceChildren(heading);
+    if (!pending.length) {
+      root.append(node("p", "All Mint values are set.", "sub"));
+      return;
+    }
+    position %= pending.length;
+    const { folder, card, title } = pending[position];
+    const note = card ?? folder.metadata;
+    const block = panel();
+    const name = (note && itemTitle(index, note)) || title;
+    const path = (card ? "Card · " : "Shared folder · ") + folderLabel(index, folder);
+    block.append(
+      node("span", path, "sub"),
+      markTitle(node("h2", name), index, card ?? folder),
+    );
+    const maction = note?.fields.Maction?.trim();
+    if (maction) block.append(node("p", maction, "rate-maction"));
+    const notes = itemNotes(note);
+    if (notes) block.append(node("p", notes, "body-text sub"));
+
+    const choices = node("fieldset", undefined, "mint-choices");
+    choices.setAttribute("aria-label", "Set Mint duration");
+    for (const minutes of mintMinutes) {
+      choices.append(button(mintText(minutes), async () => {
+        if (choices.disabled) return;
+        choices.disabled = true;
+        try {
+          await saveMint(index, actions, minutes, folder, card);
+        } finally {
+          choices.disabled = false;
+        }
+      }));
+    }
+    block.append(choices);
+    const progress = bar(node("span", pending.length + " remaining", "sub"));
+    if (pending.length > 1) {
+      progress.append(button("Skip", () => {
+        if (choices.disabled) return;
+        position++;
+        render(index);
+      }));
+    }
+    heading.append(progress);
+    root.append(block);
+  };
+}
+
+export function mintPage(root: HTMLElement, index: Index, actions: Actions) {
+  const rows = mintEntries(index);
   rows.sort((a, b) =>
     (a.mint ?? Infinity) - (b.mint ?? Infinity) ||
     a.title.localeCompare(b.title)

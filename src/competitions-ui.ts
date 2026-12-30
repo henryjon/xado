@@ -28,6 +28,7 @@ import { ageLabel } from "./questions.ts";
 import type { Question } from "./questions.ts";
 import { edit, lockoutButton } from "./edit-ui.ts";
 import { home } from "./editor.ts";
+import { mintRateRoute, missingMint } from "./mint-ui.ts";
 import { modelTables } from "./tables.ts";
 import { varianceChart } from "./rate-chart.ts";
 import type { Index, Note } from "./storage.ts";
@@ -464,8 +465,17 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       return;
     }
     if (!active) {
-      if (requiredNid === undefined) return showTournaments(index);
-      else if (target) showFields(index, target);
+      if (requiredNid === undefined) {
+        const missing = missingMint(index).length;
+        if (missing) {
+          heading.append(bar(
+            button("Mint", () => actions.go(mintRateRoute)),
+            node("span", missing + " missing", "sub"),
+          ));
+        }
+        return showTournaments(index);
+      }
+      if (target) showFields(index, target);
       else root.append(node("p", "This card no longer exists."));
       return;
     }

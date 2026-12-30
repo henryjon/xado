@@ -140,6 +140,8 @@ Each choice shows the card’s own **Score**, calculated the same way as on the 
 
 Open **Rate** to rank all field and tournament combinations with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
 
+When durations are missing, **Mint** appears beside the **Rate** heading with a count. Tap it and choose a duration to save it and advance to the next item. **Skip** leaves the value blank and moves on. Each **One Mint** folder appears once for its whole subtree. Live and locked cards are included. Once all durations are set, the button disappears from Rate. These edits leave comparisons and total variance unchanged.
+
 The **Total variance** chart sums every tournament in the list at full precision. Under the current total, **Badge clears at** shows the threshold for the Home dot. It updates when the tournament card counts or the **Variance per card** setting change.
 
 The chart opens on **Today** (from local midnight). Choose **2d** for 48 hours, **7d** for seven days or **1m** for one calendar month. The signed change compares the current total with the value just before the first recorded rating in that period. Eligible cards and touch ages can change between ratings.

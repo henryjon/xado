@@ -4,7 +4,7 @@ import type { Fit, Folder, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, openSyncedLibrary, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
 import { gapOwner, itemRecurrence, mintOwner, startsPriorityTournament } from "./parameters.ts";
-import { mintDetails, mintPage } from "./mint-ui.ts";
+import { mintDetails, mintPage, mintRateRoute, mintRateView } from "./mint-ui.ts";
 import type { Parameters } from "./parameters.ts";
 import {
   folderParameters,
@@ -726,6 +726,11 @@ function showPath(current?: FolderNode) {
     parameters.onclick = () => backTo("#parameters");
     path.append(parameters);
   }
+  if (location.hash === mintRateRoute) {
+    const rate = node("button", "Rate");
+    rate.onclick = () => backTo("#competitions");
+    path.append(rate);
+  }
   if (current) path.append(...folderBreadcrumbs(current.parent, backTo));
   return path;
 }
@@ -741,6 +746,7 @@ const workflows = [
   "#contract",
   "#claim",
   "#competitions",
+  mintRateRoute,
   "#tables",
   "#mint",
   "#statistics",
@@ -764,6 +770,8 @@ function showWorkspace(route: string, index: Index) {
       ? claimView(root, actions)
       : rate
       ? competitionsView(root, actions, rate.nid)
+      : route === mintRateRoute
+      ? mintRateView(root, actions)
       : route === "#tables"
       ? (i: Index) => tournamentTablesPage(root, i, actions)
       : route === "#mint"

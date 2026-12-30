@@ -4,7 +4,7 @@ import { answer } from "../dist/competitions.js";
 import { setFitLog, tournamentRankings, withTotalVariance } from "../dist/actions.js";
 import { renderActivity } from "../dist/activity.js";
 import { itemScore } from "../dist/contract.js";
-import { mintDetails, mintPage } from "../dist/mint-ui.js";
+import { mintDetails, mintPage, mintRateView } from "../dist/mint-ui.js";
 import { contractView, renderLiveCards, tournamentTablesPage } from "../dist/contract-ui.js";
 import {
   cardActions,
@@ -700,6 +700,58 @@ Deno.test("One gap is independent of Branch and shows which ancestor groups a su
     ]);
     set(2, false);
     assert.equal(toggle(3).checked, true);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+Deno.test("Rate fills missing Mint once per shared folder and keeps skipped cards pending", async () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  try {
+    const data = fixture();
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+    data.folders[1].parameters.oneMint = true;
+    data.folders[2].parameters.oneMint = true;
+    data.notes[0].schedules[0].folderId = 3;
+    data.notes[1].schedules[0].folderId = 1;
+    data.notes[1].fields.Maction = "First step";
+    data.notes[1].live = true;
+    let index = indexLibrary(data);
+    const root = new Element("section");
+    const find = (text) => root.all.find((el) => el.textContent === text);
+    let saves = 0;
+    const render = mintRateView(root, {
+      save: async (from, apply, fields = []) => {
+        assert.equal(from, index);
+        assert.deepEqual(fields, []);
+        saves++;
+        index = await apply();
+        render(index);
+        return index;
+      },
+    });
+    render(index);
+    assert.ok(find("2 remaining") && find("First step"));
+    assert.ok(root.all.some((el) => el.className === "live-mark"));
+    assert.deepEqual(
+      root.all.find((el) => el.tag === "fieldset").children.map((el) => el.textContent),
+      ["1 min", "5 min", "15 min", "30 min", "60 min", "120 min"],
+    );
+    await find("Skip").onclick();
+    assert.ok(find("Shared folder · Child") && find("2 remaining"));
+    assert.equal(saves, 0);
+    await Promise.all([find("60 min").onclick(), find("5 min").onclick()]);
+    assert.equal(saves, 1);
+    assert.equal(index.folders.get(2).metadata.mint, 60);
+    assert.equal(index.folders.get(3).metadata, undefined);
+    assert.equal(index.notes.get(1).mint, null);
+    assert.ok(find("1 remaining") && find("First step") && !find("Skip"));
+    await find("1 min").onclick();
+    assert.equal(index.notes.get(2).mint, 1);
+    assert.equal(index.notes.get(2).live, true);
+    assert.ok(find("All Mint values are set."));
+    assert.equal(index.comparisons.size, 0);
   } finally {
     globalThis.document = previous;
   }

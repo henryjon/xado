@@ -202,6 +202,35 @@ async function moveInBrowse(get, paths) {
   assert.equal(library.tree.root.cards.length, 0);
 }
 
+async function fillMissingMint(get) {
+  const page = get("workspace");
+  const find = (text) => page.all.find((el) => el.textContent === text);
+  get("brand").onclick();
+  get("competitions").onclick();
+  // There is only one active card, so no pair is possible.
+  assert.ok(find("1 missing"));
+  await find("Mint").onclick();
+  assert.equal(location.hash, "#competitions/mint");
+  assert.deepEqual(get("path").children.map((el) => el.textContent), ["Home", "Rate"]);
+  assert.ok(find("Card · Child/Nested"));
+  assert.ok(find("1 remaining"));
+  await find("30 min").onclick();
+  assert.ok(find("All Mint values are set."));
+  get("path").children[1].onclick();
+  assert.equal(location.hash, "#competitions");
+  for (let i = 0; i < 250 && !find("Tournament uncertainty"); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok(find("No tournament has two eligible participants."));
+  assert.ok(!find("Mint"));
+  const db = await openLibrary();
+  const { library } = await loadLocal(db);
+  db.close();
+  assert.equal(library.notes.get(1).mint, 15);
+  assert.equal(library.notes.get(2).mint, 30);
+  assert.equal(library.comparisons.size, 0);
+}
+
 Deno.test("the built HTML entry opens saved cards and supports individual and group edits offline", async () => {
   using env = browser();
   const data = fixture();
@@ -330,6 +359,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.deepEqual(entries.map((row) => row.children.at(-1).textContent), ["15 min", "Not set"]);
   entries[0].onclick();
   assert.equal(location.hash, "#card/1");
+  await fillMissingMint(get);
 });
 
 Deno.test("a missing export leaves offline repair and private diagnostics working", async () => {

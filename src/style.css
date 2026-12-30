@@ -843,6 +843,14 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 }
 .recent-touches .card-score { margin-top: .25rem; }
 .rate-heading { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.mint-choices {
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: .5rem; border: 0; padding: 0; margin: 1rem 0 0; min-width: 0;
+}
+.mint-choices .action { padding-inline: .25rem; }
+@media (max-width: 680px) {
+  .mint-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .rate-variance { text-align: right; font-variant-numeric: tabular-nums; margin-bottom: .65rem; }
 .rate-variance span:first-child { display: block; font-size: .8rem; }
 .rate-variance strong { color: var(--action-text); }
