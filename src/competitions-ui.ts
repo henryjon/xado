@@ -134,23 +134,25 @@ function rankedList(
 ) {
   const list = node("div", undefined, "paper uncertainty-list");
   const header = node("div", undefined, "uncertainty-row uncertainty-head");
-  for (const title of ["Field", "Tournament", "Total variance", "Cards"]) {
+  for (const title of ["Field", "Tournament", "Total variance", "Variance per card", "Cards"]) {
     header.append(node("span", title));
   }
   list.append(header);
   for (const row of rows) {
     const name = tournamentLabel(index, row.tournament);
     const score = row.score.toFixed(1);
+    const perCard = (row.score / row.cards).toFixed(1);
     const choice = button("", () => start(row), "uncertainty-row");
     choice.setAttribute(
       "aria-label",
-      "Start " + row.field + " in " + name + ", total variance " + score + ", " +
-        row.cards + " cards",
+      "Start " + row.field + " in " + name + ", total variance " + score +
+        ", variance per card " + perCard + ", " + row.cards + " cards",
     );
     choice.append(
       node("span", row.field),
       node("span", name),
       node("span", score),
+      node("span", perCard),
       node("span", String(row.cards)),
     );
     list.append(choice);

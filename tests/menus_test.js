@@ -1746,7 +1746,7 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
     terminate() {}
     postMessage({ field }) {
       calls.push(field);
-      const scores = field === "Priority" ? [[12, 16], [20.54, 0], [25, 0]] : [[4, 5, 6, 4]];
+      const scores = field === "Priority" ? [[12, 16.04], [20.46, 0], [25.04, 0]] : [[4, 5, 6, 4]];
       const summaries = scores.map((variances, i) => ({
         tournament: i ? "xado::Group" + i : "xado",
         entries: variances.map((v) => ({
@@ -1800,14 +1800,26 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
     const firstScore = () =>
       root.all.find((el) => el.className === "uncertainty-row").children[2].textContent;
     const rows = root.all.filter((el) => el.className === "uncertainty-row");
-    assert.deepEqual(rows.map((row) => row.children[3].textContent), ["2", "2", "2", "4"]);
+    const header = root.all.find((el) => el.className === "uncertainty-row uncertainty-head");
+    assert.deepEqual(
+      header.children.map((el) => el.textContent),
+      ["Field", "Tournament", "Total variance", "Variance per card", "Cards"],
+    );
+    assert.deepEqual(rows.map((row) => row.children[4].textContent), ["2", "2", "2", "4"]);
     assert.deepEqual(rows.map((row) => row.children[2].textContent), [
       "28.0",
       "25.0",
       "20.5",
       "19.0",
     ]);
-    assert.match(rows[2]["aria-label"], /total variance 20\.5,/);
+    // Use 20.46 / 2, since dividing the rounded 20.5 would give 10.3.
+    assert.deepEqual(rows.map((row) => row.children[3].textContent), [
+      "14.0",
+      "12.5",
+      "10.2",
+      "4.8",
+    ]);
+    assert.match(rows[2]["aria-label"], /total variance 20\.5, variance per card 10\.2, 2 cards/);
     const changePower = async (power) => {
       show();
       await save(power, root.all.find((el) => el.name === "ratingPower"));
