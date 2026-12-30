@@ -978,6 +978,26 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .table-view td, .table-view th { padding: .7rem; border-bottom: 1px solid var(--line); }
 .table-view td { white-space: normal; min-width: 5rem; }
 .table-view td:first-child, .table-view td:last-child { min-width: 8rem; }
+.table-view:has(> .rule-table) { max-height: none; overflow: visible; }
+.rule-table { width: 100%; table-layout: fixed; }
+.rule-table th { top: var(--bar); }
+.rule-table th:first-child { width: 26%; border-top-left-radius: .75rem; }
+.rule-table th:last-child { width: 8rem; border-top-right-radius: .75rem; }
+.rule-table :is(th, td):nth-child(3) { width: 5rem; text-align: right; }
+.table-view .rule-row td { min-width: 0; padding-block: 0; }
+.rule-row { cursor: pointer; }
+.rule-row:is(:hover, :focus-within) { background: var(--hover); }
+.rule-name {
+  display: flex; align-items: center; gap: .4rem; width: 100%;
+  text-align: left; color: var(--action-text); overflow-wrap: anywhere;
+}
+.rule-name::before { content: "▸"; }
+.rule-name[aria-expanded=true]::before { transform: rotate(90deg); }
+.rule-row .rule-description {
+  white-space: nowrap; text-overflow: ellipsis; overflow: hidden; color: var(--muted);
+}
+.rule-details { background: var(--heading); }
+.rule-details .tools { margin-bottom: 0; align-items: start; }
 .preset-table { width: 100%; }
 .table-view .preset-table :is(th, td) { min-width: 0; padding: .6rem .75rem; }
 .preset-table :is(th, td):not(:first-child, .notice) { text-align: right; white-space: nowrap; }
@@ -1028,6 +1048,11 @@ dd .mint-controls { max-width: 13rem; }
 .recent-touches th:last-child { width: 13rem; }
 .recent-touches :is(th, td):last-child { text-align: right; }
 @media (max-width: 680px) {
+  .table-view .rule-table :is(th, td) { padding-inline: .3rem; font-size: .8rem; }
+  .rule-table th:first-child { width: 30%; }
+  .rule-table th:last-child { width: 4.5rem; }
+  .rule-table :is(th, td):nth-child(3) { width: 3.2rem; }
+  .rule-name { gap: .2rem; }
   .table-view .preset-table :is(th, td) { padding-inline: .3rem; font-size: .79rem; }
   .preset-table .match { font-size: .88rem; }
   .preset-table .card-score { font-size: .85rem; padding-inline: .3rem; }

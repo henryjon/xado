@@ -3994,6 +3994,70 @@ Deno.test("direct card edits keep unrelated values, validate input and refit onl
   }
 });
 
+Deno.test("Requirements shows one compact row per rule and keeps matching folders out of Cards", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = requirementFixture().data;
+    const [workshop, tools, quiet, outdoors] = data.info.settings.rules;
+    workshop.folders = ["Child"];
+    workshop.description = "A long description that can be read in full by opening this row.";
+    tools.detector = "laptop";
+    quiet.detector = "hours";
+    outdoors.detector = "location";
+    data.folders[1].metadata = { ...structuredClone(data.notes[1]), id: 8 };
+    const root = new Element("section"), visits = [];
+    settingsPage(root, indexLibrary(data), { go: (route) => visits.push(route) }, "#requirements");
+    const table = root.all.find((el) => el.tag === "table");
+    assert.deepEqual(table.all.filter((el) => el.tag === "th").map((el) => el.textContent), [
+      "Name",
+      "Description",
+      "Cards",
+      "Method",
+    ]);
+    const body = table.children[1];
+    const rows = body.children.filter((row) => !row.hidden);
+    assert.deepEqual(
+      rows.map(({ children: [name, description, cards, method] }) => [
+        name.children[0].textContent,
+        description.textContent,
+        cards.textContent,
+        method.textContent,
+      ]),
+      [
+        ["Workshop", workshop.description, "2", "Manual"],
+        ["Tools", "", "0", "Laptop"],
+        ["Quiet", "", "1", "Schedule"],
+        ["Outdoors", "", "0", "Location"],
+      ],
+    );
+    assert.ok(!table.all.some((el) => el.className === "match"));
+    const toggle = rows[0].children[0].children[0];
+    assert.equal(toggle["aria-expanded"], "false");
+    rows[0].onclick();
+    assert.equal(toggle["aria-expanded"], "true");
+    const detail = body.children[1];
+    assert.ok(!detail.hidden);
+    const texts = detail.all.map((el) => el.textContent);
+    assert.ok(texts.includes(workshop.description));
+    assert.ok(texts.includes("Set manually · Also satisfies Tools, Quiet"));
+    assert.ok(texts.includes("2 cards · 1 folder"));
+    const matches = detail.all.find((el) => el.tag === "details");
+    matches.open = true;
+    matches.ontoggle();
+    for (const link of matches.children.slice(1)) await link.onclick();
+    assert.deepEqual(visits, ["#card/1", "#card/2", "#tree/2"]);
+    await detail.all.find((el) => el.textContent === "Edit").onclick();
+    assert.equal(dialog.all.find((el) => el.textContent === "Name").children[0].value, "Workshop");
+    rows[0].onclick();
+    assert.ok(detail.hidden);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("adding a folder from the tree keeps typed requirement paths and skips duplicates", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");

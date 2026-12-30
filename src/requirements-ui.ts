@@ -36,7 +36,7 @@ import {
   toggle,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { markActivity, markTitle, node } from "./ui.ts";
+import { cardTable, markActivity, markTitle, node } from "./ui.ts";
 
 function save(index: Index, actions: Actions, changes: Partial<Settings>) {
   const info = index.data.info;
@@ -458,6 +458,13 @@ function presetList(index: Index, actions: Actions) {
 }
 
 function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rule[]) {
+  if (!rules.length) return;
+  const { wrap, body } = cardTable("Requirements", "rule-table", [
+    "Name",
+    "Description",
+    "Cards",
+    "Method",
+  ]);
   const records = index.data.notes.map((note) => ({
     folder: home(index, note),
     note,
@@ -475,15 +482,34 @@ function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rul
       matches(predicate, r.folder.name, r.note.tags, r.note.live)
     );
     const folders = matched.filter((r) => r.isFolder).length;
-    const box = panel(rule.name);
-    const detector = {
-      manual: "Set manually",
-      location: "Location within 1 km of home",
-      laptop: "Detected on a laptop",
-      hours: "Weekends and outside 08–18",
+    const cards = matched.length - folders;
+    const [method, detector] = {
+      manual: ["Manual", "Set manually"],
+      location: ["Location", "Location within 1 km of home"],
+      laptop: ["Laptop", "Detected on a laptop"],
+      hours: ["Schedule", "Weekends and outside 08–18"],
     }[rule.detector];
+    const description = rule.description.trim();
+    const row = node("tr", undefined, "rule-row"), detail = node("tr");
+    detail.hidden = true;
+    const name = node("td"), toggle = node("button", rule.name, "rule-name");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    row.onclick = () => {
+      detail.hidden = !detail.hidden;
+      toggle.setAttribute("aria-expanded", String(!detail.hidden));
+    };
+    name.append(toggle);
+    const preview = node("td", description, "rule-description");
+    preview.title = description;
+    const source = node("td", method);
+    source.title = detector;
+    row.append(name, preview, node("td", String(cards)), source);
+
+    const box = node("td", undefined, "rule-details");
+    box.colSpan = 4;
+    if (description) box.append(node("p", description));
     box.append(node("p", explain(index, rule)));
-    if (rule.description) box.append(node("div", rule.description, "sub"));
     box.append(
       node(
         "div",
@@ -491,9 +517,12 @@ function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rul
         "sub",
       ),
     );
-    const list = details((matched.length - folders) + " cards · " + folders + " folders");
+    const list = details(
+      cards + (cards === 1 ? " card" : " cards") + " · " +
+        folders + (folders === 1 ? " folder" : " folders"),
+    );
     list.ontoggle = () => {
-      if (!list.open || list.childElementCount > 1) return;
+      if (!list.open || list.children.length > 1) return;
       for (const r of matched) {
         const row = button(
           r.isFolder ? "Folder · " + folderLabel(index, r.folder) : r.note.title || "Untitled",
@@ -506,6 +535,8 @@ function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rul
       }
     };
     box.append(bar(list, button("Edit", () => editRule(index, actions, rule))));
-    root.append(box);
+    detail.append(box);
+    body.append(row, detail);
   }
+  root.append(wrap);
 }
