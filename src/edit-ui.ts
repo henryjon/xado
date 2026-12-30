@@ -34,7 +34,8 @@ import type { Actions } from "./actions.ts";
 import { claimFields } from "./claim-ui.ts";
 import { cardLockouts, itemScore } from "./contract.ts";
 import type { Touch } from "./history.ts";
-import { itemRecurrence, recurrenceAt } from "./parameters.ts";
+import { itemRecurrence, mintOwner, recurrenceAt } from "./parameters.ts";
+import { mintPicker } from "./mint-ui.ts";
 import { recurringSwitch } from "./parameters-ui.ts";
 import type { Lockout } from "./rules.ts";
 import {
@@ -217,9 +218,28 @@ function recurringField(
     input = el;
     field.append(control);
   }
-  destination.onchange = refresh;
   refresh();
-  return { field, value };
+  return { field, value, refresh };
+}
+
+// Show the destination's shared value while keeping the private draft intact
+// if the user changes the destination again before saving.
+function mintField(index: Index, destination: FolderPicker, note?: Note) {
+  const picker = mintPicker(note?.mint);
+  const field = label("Mint", picker.el);
+  const origin = node("span", undefined, "sub");
+  field.append(origin);
+  let draft = note?.mint ?? null;
+  function refresh() {
+    if (!picker.el.disabled) draft = picker.read();
+    const folder = index.folders.get(Number(destination.value));
+    const owner = folder && mintOwner(index, folder);
+    picker.el.disabled = !!owner;
+    picker.el.value = String((owner ? owner.metadata?.mint : draft) ?? "");
+    origin.textContent = owner ? "Inherited from " + folderLabel(index, owner) : "";
+  }
+  refresh();
+  return { field, refresh, value: () => picker.el.disabled ? undefined : picker.read() };
 }
 
 function tagList(text: string) {
@@ -296,9 +316,17 @@ export function edit(
   const live = isFolder ? undefined : switchControl("Live", !!note?.live);
   const destination = isFolder ? parentPicker(index, folder) : cardDestination(index, selected);
   const recurring = recurringField(index, destination, note, isFolder ? folder : undefined);
+  const mint = !isFolder || folder.parameters.oneMint
+    ? mintField(index, destination, note)
+    : undefined;
+  destination.onchange = () => {
+    recurring.refresh();
+    mint?.refresh();
+  };
   const metadata = [
     ...(maction ? [label("Maction", maction)] : []),
     label("Notes", notes),
+    ...(mint ? [mint.field] : []),
     label("URL", url),
     label("Domain", domain),
     label("Tags · separate with spaces", tags),
@@ -332,6 +360,7 @@ export function edit(
     () => {
       const values = {
         notes: notes.value,
+        mint: mint?.value(),
         url: url.value,
         domain: domain.value,
         tags: tagList(tags.value),

@@ -189,6 +189,7 @@ header {
   #home { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(100%, 55rem); }
   #home :is(#add, #claim) { grid-column: span 2; }
   .submenu .tiles { width: min(100%, 55rem); }
+  #data-menu .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 900px) {
   #settings-menu .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -979,8 +980,13 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
 .preset-table .match { white-space: normal; font-size: 1rem; }
 .preset-table th:last-child { color: var(--action-text); }
 .preset-table .card-score { display: inline-block; width: 100%; max-width: 9ch; min-width: max-content; }
-.preset-choice, .claim-list tbody tr, .tournament-entry { cursor: pointer; }
-:is(.preset-choice, .claim-list tbody tr, .tournament-entry):is(:hover, :focus-within) { background: var(--hover); }
+.preset-choice, .claim-list tbody tr, .tournament-entry, .mint-table tbody tr { cursor: pointer; }
+:is(.preset-choice, .claim-list tbody tr, .tournament-entry, .mint-table tbody tr):is(:hover, :focus-within) { background: var(--hover); }
+.mint-table { width: 100%; table-layout: fixed; }
+.table-view .mint-table td { min-width: 0; overflow-wrap: anywhere; }
+.mint-table th:nth-child(2) { width: 32%; }
+.mint-table td:nth-child(2) { color: var(--muted); }
+.mint-table :is(th,td):last-child { width: 5.6rem; text-align: right; white-space: nowrap; }
 .table-view .entry-title { padding-block: 0; }
 .entry-title .match { padding-block: .5rem; color: var(--action-text); white-space: normal; }
 .claim-list { width: 100%; table-layout: fixed; }
@@ -1006,7 +1012,7 @@ dialog summary { padding-block: .85rem; font-weight: 550; }
   .table-view .preset-table :is(th, td) { padding-inline: .3rem; font-size: .79rem; }
   .preset-table .match { font-size: .88rem; }
   .preset-table .card-score { font-size: .85rem; padding-inline: .3rem; }
-  :is(.live-cards, .recent-touches, .claim-list) :is(th, td) { padding: .6rem .4rem; }
+  :is(.live-cards, .recent-touches, .claim-list, .mint-table) :is(th, td) { padding: .6rem .4rem; }
   .recent-touches th:last-child { width: 6.5rem; }
   .choices { grid-template-columns: minmax(0,1fr); gap: .7rem; }
   .panel { padding: 1rem; }

@@ -32,7 +32,7 @@ export async function fit(request: Request, signal?: AbortSignal): Promise<Resul
 
   function report(status: string, issue = false) {
     // Field names can come from the library. Only log built-in names and timings.
-    const field = ["Mint", "Frog", "Capacity", "Priority"].includes(request.field)
+    const field = ["Frog", "Capacity", "Priority"].includes(request.field)
       ? request.field
       : "model";
     const ms = Math.round(performance.now() - started);

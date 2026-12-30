@@ -2,8 +2,16 @@ import type { Fit, Folder, Index, Note } from "./storage.ts";
 import type { FolderNode } from "./tree.ts";
 
 export type Branch = false | "one" | "recursive";
+export const mintMinutes = [1, 5, 15, 30, 60, 120] as const;
+export type Mint = typeof mintMinutes[number] | null;
+
+export function isMint(value: unknown): value is Mint {
+  return value === null || mintMinutes.some((minutes) => minutes === value);
+}
+
 export interface Parameters {
   one: Record<string, boolean>;
+  oneMint?: boolean;
   branch: Branch;
   allRecurring: boolean;
   shareDecay: boolean;
@@ -17,22 +25,32 @@ export function checkParameters(folder: Folder, fields: string[], root: string) 
   if (typeof p.allRecurring !== "boolean" || typeof p.shareDecay !== "boolean") {
     return false;
   }
-  if (p.oneGap !== undefined && typeof p.oneGap !== "boolean") return false;
-  if (folder.name === root && p.oneGap) return false;
+  for (const flag of [p.oneGap, p.oneMint]) {
+    if (flag !== undefined && typeof flag !== "boolean") return false;
+    if (folder.name === root && flag) return false;
+  }
   const others = fields.filter((f) => f !== "Priority");
   return Object.keys(p.one).length === others.length &&
     others.every((f) => typeof p.one[f] === "boolean" && (folder.name !== root || !p.one[f]));
 }
 
-// A gap group spans the whole subtree, even across Priority tournament boundaries.
+// Manual sharing spans the whole subtree, even across Priority tournament boundaries.
 // The outermost switch wins without overwriting any nested preferences.
-export function gapOwner(index: Index, folder: Folder) {
+function sharingFolder(index: Index, folder: Folder, key: "oneGap" | "oneMint") {
   let owner: Folder | undefined;
   for (let node = index.tree.byId.get(folder.id); node?.parent; node = node.parent) {
     const current = index.folders.get(node.id)!;
-    if (current.parameters.oneGap) owner = current;
+    if (current.parameters[key]) owner = current;
   }
   return owner;
+}
+
+export function gapOwner(index: Index, folder: Folder) {
+  return sharingFolder(index, folder, "oneGap");
+}
+
+export function mintOwner(index: Index, folder: Folder) {
+  return sharingFolder(index, folder, "oneMint");
 }
 
 // The saved mode applies only if the destination allows a separate entry.

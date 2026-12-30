@@ -44,7 +44,7 @@ Deno.test("a clean phone that missed an upgrade pulls a verified copy, then open
       return host.fetch(path, init);
     });
     assert.deepEqual(calls, ["GET"]);
-    assert.equal(db.version, 10);
+    assert.equal(db.version, 11);
     db.close();
     const cold = await openSyncedLibrary(() => {}, () => assert.fail("Unexpected network access"));
     const local = await loadLocal(cold);
@@ -66,7 +66,7 @@ Deno.test("pending, unlinked and newer databases stay intact without contacting 
         [9, { ...link, pending: true }, /unsynced/],
         [9, null, /confirm a synced library/],
         [9, { ...link, revision: 0 }, /confirm a synced library/],
-        [11, link, /app is older/],
+        [12, link, /app is older/],
       ]
     ) {
       const state = { ...old, sync: [{ ...old.sync[0], link: saved }] };
@@ -74,7 +74,7 @@ Deno.test("pending, unlinked and newer databases stay intact without contacting 
       await assert.rejects(
         openSyncedLibrary(() => {}, () => assert.fail("Unexpected request")),
         (error) => {
-          assert.ok(error.message.includes("Device database " + version + " · App database 10"));
+          assert.ok(error.message.includes("Device database " + version + " · App database 11"));
           assert.match(error.message, reason);
           assert.ok(!error.message.includes(secret));
           return true;
@@ -134,7 +134,7 @@ Deno.test("a failed upgrade commit rolls back both the old rows and the sync che
     assert.deepEqual(indexedDB.rows("sync"), old.sync);
     indexedDB.failUpgradeCommit = false;
     const db = await openSyncedLibrary(() => {}, host.fetch);
-    assert.equal(db.version, 10);
+    assert.equal(db.version, 11);
     assert.deepEqual((await loadLocal(db)).library.data, fixture());
     db.close();
   } finally {

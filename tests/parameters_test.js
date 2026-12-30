@@ -29,7 +29,7 @@ import { fixture, fixtureFolder } from "./fixture.js";
 
 function folders() {
   const data = fixture();
-  const fields = ["Frog", "Capacity", "Mint", "Priority"];
+  const fields = ["Frog", "Capacity", "Priority"];
   const rating = (source) => ({ source, atExport: null });
   data.info.fields = Object.fromEntries(fields.map((field) => [field, {}]));
   data.folders.push(
@@ -38,7 +38,7 @@ function folders() {
   );
   for (const d of data.folders) {
     d.parameters = {
-      one: { Frog: d.id === 2, Capacity: false, Mint: false },
+      one: { Frog: d.id === 2, Capacity: false },
       branch: [2, 3].includes(d.id) ? "recursive" : false,
       allRecurring: d.id === 3,
       shareDecay: d.id === 3,
@@ -49,7 +49,6 @@ function folders() {
     note.ratings = {
       Frog: rating(10),
       Capacity: rating(note.id),
-      Mint: rating(note.id),
       Priority: rating(note.id),
     };
   }
@@ -61,7 +60,7 @@ function folders() {
       title: "Folder " + id,
       states: [],
       schedules: [{ ...data.notes[0].schedules[0], folderId: id === 10 ? 2 : 3 }],
-      ratings: { Frog: frog, Capacity: rating(null), Mint: rating(null), Priority: rating(id) },
+      ratings: { Frog: frog, Capacity: rating(null), Priority: rating(id) },
     };
   }
   data.folders[1].metadata = metadata(10, [], rating(10));
@@ -77,7 +76,6 @@ Deno.test("Rate excludes Live cards and only drops a shared folder once all desc
   assert.deepEqual(active(mixed, "Priority"), [1, 10]);
   assert.deepEqual(active(mixed, "Frog"), [10]);
   assert.deepEqual(active(mixed, "Capacity"), [1]);
-  assert.deepEqual(active(mixed, "Mint"), [1]);
   const allLive = setLive(mixed, 1, true);
   for (const field of Object.keys(allLive.data.info.fields)) {
     assert.deepEqual(active(allLive, field), []);
@@ -113,10 +111,10 @@ Deno.test("Rate applies direct and inherited lockouts to shared parameters and r
   }
   assert.deepEqual(active(index, "Priority", now), [1, 10]);
   assert.deepEqual(active(index, "Frog", now), [10]);
-  assert.deepEqual(active(index, "Mint", now), [1]);
+  assert.deepEqual(active(index, "Capacity", now), [1]);
   assert.deepEqual(active(index, "Capacity", now + day - 1), [1]);
   const match = (id, at) =>
-    cardTournament(index, index.notes.get(id), "Mint", ratingPool(index, at));
+    cardTournament(index, index.notes.get(id), "Capacity", ratingPool(index, at));
   assert.equal(match(2, now), undefined);
   assert.equal(match(1, now).opponents, 0);
   assert.equal(match(2, now + day).opponents, 1);
@@ -139,20 +137,19 @@ Deno.test("One settings use local applicability, keep descendants' choices and r
   assert.deepEqual(base.folders.get(2).parameters.one, {
     Frog: true,
     Capacity: false,
-    Mint: false,
   });
   assert.equal(base.folders.get(3).parameters.one.Frog, false);
   const inherited = resolveParameter(base, base.folders.get(3), "Frog");
   assert.equal(inherited.source.id, 10);
   assert.equal(inherited.inherited, true);
   assert.equal(card(base, 2, "Frog").source.id, 10);
-  assert.throws(() => set(base, 3, { one: { Frog: true, Mint: true } }), /Frog is inherited/);
+  assert.throws(() => set(base, 3, { one: { Frog: true, Capacity: true } }), /Frog is inherited/);
   const released = set(base, 2, { one: { Frog: false } });
-  const selected = set(released, 3, { one: { Frog: true, Mint: true } });
+  const selected = set(released, 3, { one: { Frog: true, Capacity: true } });
   const child = set(selected, 2, { one: { Frog: true } });
   assert.equal(card(child, 2, "Frog").source.id, 10);
   assert.throws(() => set(child, 3, { one: { Frog: false } }), /Frog is inherited/);
-  assert.equal(card(child, 2, "Mint").source.id, 20);
+  assert.equal(card(child, 2, "Capacity").source.id, 20);
   const parent = set(child, 2, { one: { Frog: false, Capacity: true } });
   assert.equal(card(parent, 1, "Frog").source.id, 1);
   assert.equal(card(parent, 2, "Frog").source.id, 20);
@@ -161,14 +158,14 @@ Deno.test("One settings use local applicability, keep descendants' choices and r
   assert.equal(resolveParameter(parent, parent.folders.get(2), "Frog").source, undefined);
   assert.equal(parent.folders.get(2).parameters.branch, "recursive");
   assert.equal(base.folders.get(2).parameters.one.Frog, true);
-  assert.throws(() => set(base, 1, { one: { Mint: true } }), /root/);
+  assert.throws(() => set(base, 1, { one: { Capacity: true } }), /root/);
   assert.throws(() => set(base, 2, { branch: "bogus" }));
   assert.throws(() => set(base, 2, { one: { Priority: true } }));
 });
 
 Deno.test("only the folder providing a shared field can change it, including after reload", () => {
   const base = folders();
-  for (const field of ["Frog", "Capacity", "Mint"]) {
+  for (const field of ["Frog", "Capacity"]) {
     const shared = set(base, 2, { one: { [field]: true } });
     const loaded = indexLibrary(structuredClone(shared.data));
     assert.equal(modeFor(loaded, loaded.folders.get(2), field), "one");
@@ -188,9 +185,9 @@ Deno.test("only the folder providing a shared field can change it, including aft
   const independent = set(uniform, 3, {
     allRecurring: false,
     shareDecay: false,
-    one: { Mint: true },
+    one: { Capacity: true },
   });
-  assert.equal(modeFor(independent, independent.folders.get(3), "Mint"), "one");
+  assert.equal(modeFor(independent, independent.folders.get(3), "Capacity"), "one");
   const released = set(independent, 2, { branch: "recursive" });
   assert.equal(modeFor(released, released.folders.get(3), "Priority"), "recursive");
   assert.equal(card(released, 2, "Priority").sourceRecurring, false);
@@ -350,7 +347,7 @@ Deno.test("recurrence and decay switches are independent and stop at tournament 
 Deno.test("flat siblings have independent decay groups in the same Priority tournament", () => {
   const data = folders().data;
   const sibling = fixtureFolder(5, 1, "xado::Other");
-  sibling.parameters.one = { Frog: false, Mint: false, Capacity: false };
+  sibling.parameters.one = { Frog: false, Capacity: false };
   sibling.parameters.shareDecay = true;
   data.folders.push(sibling);
   for (const id of [3, 4, 5]) {

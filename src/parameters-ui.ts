@@ -1,5 +1,6 @@
 import { segmentedOptions, switchControl } from "./actions.ts";
-import { gapOwner, resolveParameter } from "./parameters.ts";
+import { gapOwner, mintOwner, resolveParameter } from "./parameters.ts";
+import { mintText } from "./mint-ui.ts";
 import type { Parameters, recurrenceAt } from "./parameters.ts";
 import { estimate } from "./storage.ts";
 import { touchAgeDays } from "./model.ts";
@@ -128,7 +129,23 @@ export function folderParameters(
       ),
     );
   }
-  if (Object.keys(p.one).length) controls.append(switches);
+  const shared = mintOwner(index, folder);
+  if (shared && shared.id !== folder.id) {
+    const row = node("div", undefined, "inherited");
+    row.append(
+      node("span", "One Mint"),
+      node("span", "N/A", "not-applicable"),
+      node(
+        "small",
+        mintText(shared.metadata?.mint) + " · Inherited from " + folderLabel(index, shared),
+        "inherited-score",
+      ),
+    );
+    switches.append(row);
+  } else {
+    switches.append(toggle("One Mint", "one-Mint", !!p.oneMint, (on) => ({ ...p, oneMint: on })));
+  }
+  controls.append(switches);
 
   const layout = index.layouts.get("Priority");
   const choices = node("div", undefined, "one-switches");

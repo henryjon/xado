@@ -9,7 +9,7 @@ export function fixtureFolder(id, parentId, name) {
 
 export function fixture() {
   return {
-    format: "xado-cards-v10",
+    format: "xado-cards-v11",
     info: {
       id: "sample",
       profile: "Example",
@@ -35,6 +35,7 @@ export function fixture() {
       tags: [],
       recurring: false,
       live: false,
+      mint: null,
       touches: id === 1 ? [86400000] : [],
       ratings: { Priority: { source: 1, atExport: 2 } },
     })),

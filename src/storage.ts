@@ -1,5 +1,13 @@
-import { checkParameters, decayShapes, gapOwner, modeFor, parameterLayout } from "./parameters.ts";
-import type { Parameters } from "./parameters.ts";
+import {
+  checkParameters,
+  decayShapes,
+  gapOwner,
+  isMint,
+  mintOwner,
+  modeFor,
+  parameterLayout,
+} from "./parameters.ts";
+import type { Mint, Parameters } from "./parameters.ts";
 import { checkHistory } from "./history.ts";
 import type { HistoryData } from "./history.ts";
 import { checkSettings } from "./rules.ts";
@@ -35,6 +43,7 @@ export interface Note {
   fields: Record<string, string>;
   tags: string[];
   recurring: boolean;
+  mint: Mint;
   live?: boolean;
   touches: number[];
   ratings: Record<string, Rating>;
@@ -66,7 +75,7 @@ export interface FolderMetadata extends Note {
   titleMode?: "name" | "path" | "custom";
 }
 
-export const currentFormat = "xado-cards-v10";
+export const currentFormat = "xado-cards-v11";
 export interface Library extends HistoryData {
   format: typeof currentFormat;
   info: {
@@ -156,7 +165,8 @@ function validate(data: Library) {
       folders.size === data.folders.length && fits.size === data.states.length,
   );
   const names = Object.keys(data.info.fields);
-  check(names.length > 0);
+  check(names.length > 0 && !names.includes("Mint"));
+  check(!data.comparisons.some((c) => c.field === "Mint"));
   if (data.info.settings !== undefined) checkSettings(data.info.settings, names);
   check(data.info.theme === undefined || data.info.theme === "light" || data.info.theme === "dark");
   const {
@@ -250,6 +260,7 @@ function validate(data: Library) {
     check(n.body === undefined || typeof n.body === "string");
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
     check(typeof n.recurring === "boolean");
+    check(isMint(n.mint));
     check(typeof n.live === "boolean" || (folderSources.has(n.id) && n.live === undefined));
     check(
       Object.values(n.fields).every((v) => typeof v === "string") &&
@@ -311,6 +322,7 @@ const itemKeys = new Set([
   "fields",
   "tags",
   "recurring",
+  "mint",
   "live",
   "touches",
   "ratings",
@@ -348,6 +360,10 @@ export function updateParameters(library: Index, id: number, parameters: Paramet
     throw new Error("Cannot change the root tournament.");
   }
   const saved = folder.parameters;
+  const mint = mintOwner(library, folder);
+  if (mint && mint.id !== id && !!parameters.oneMint !== !!saved.oneMint) {
+    throw new Error("Mint is inherited and cannot be changed here.");
+  }
   const owner = gapOwner(library, folder);
   if (owner && owner.id !== id && !!parameters.oneGap !== !!saved.oneGap) {
     throw new Error("One gap is inherited and cannot be changed here.");
@@ -408,7 +424,7 @@ export interface Local {
 }
 
 const stores = ["sync", "info", ...tables];
-export const databaseVersion = 10;
+export const databaseVersion = 11;
 
 interface Recovery {
   version: number;

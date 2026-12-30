@@ -27,7 +27,7 @@ Deno.test("rank by total current variance and count each entry once", () => {
       { tournament: "A", entries: entries(3, 4) },
       { tournament: "B", entries: entries(3, 4, 0, 0) },
     ]],
-    ["Mint", [{ tournament: "C", entries: entries(1, 5) }]],
+    ["Capacity", [{ tournament: "C", entries: entries(1, 5) }]],
   ]);
   const rows = rankTournaments(fields);
   assert.deepEqual(rows.map((t) => [t.tournament, t.score, t.cards]), [

@@ -64,7 +64,7 @@ Deno.test("each note appears once and preserves the reviews from all its templat
 Deno.test("restore rejects unsupported formats", () => {
   const data = fixture();
   assert.deepEqual(readBackup(JSON.stringify(data)).data, data);
-  for (const format of ["xado-cards-v9", "unknown", undefined]) {
+  for (const format of ["xado-cards-v9", "xado-cards-v10", "unknown", undefined]) {
     assert.throws(() => readBackup(JSON.stringify({ ...data, format })), /complete xado backup/);
   }
 });

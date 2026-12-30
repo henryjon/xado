@@ -3,7 +3,14 @@ import { indexLibrary } from "./storage.ts";
 import { itemTouchTimes, needsClaim, validBounty } from "./history.ts";
 import type { Touch } from "./history.ts";
 import type { Folder, Index, Note, Schedule } from "./storage.ts";
-import { itemRecurrence, modeFor, recurrenceAt, resolveParameter } from "./parameters.ts";
+import {
+  itemRecurrence,
+  mintOwner,
+  modeFor,
+  recurrenceAt,
+  resolveParameter,
+} from "./parameters.ts";
+import type { Mint } from "./parameters.ts";
 import { folderLocation, relocateFolder, withFolderTitle } from "./folders.ts";
 import type { FolderLocation } from "./folders.ts";
 import {
@@ -27,6 +34,7 @@ export function home(index: Index, note: Note) {
   return index.folders.get(homeId(index, note.schedules[0]))!;
 }
 interface Details {
+  mint?: Mint;
   notes: string;
   url: string;
   domain?: string;
@@ -65,6 +73,7 @@ function fresh(index: Index, id: number, folderId: number, title: string): Note 
     body: "",
     fields: { Title: title, Notes: "", Url: "" },
     live: false,
+    mint: null,
     tags: [],
     recurring: false,
     touches: [],
@@ -123,6 +132,9 @@ export function editCard(index: Index, nid: number | undefined, edit: Partial<Ca
   const note = old ?? fresh(index, newId(index), folder, title);
   const moved = old && previous !== folder;
   const changed = editNote(note, title, edit);
+  if (edit.mint !== undefined && mintOwner(index, index.folders.get(folder)!)) {
+    throw new Error("Mint is inherited. Edit it on the sharing folder.");
+  }
   if (recurrenceAt(index, folder, note.recurring).forcedBy !== undefined) {
     changed.recurring = note.recurring;
   }
@@ -145,6 +157,7 @@ function editNote<T extends Note>(note: T, title: string, edit: Partial<Details>
   return {
     ...note,
     title,
+    mint: edit.mint === undefined ? note.mint : edit.mint,
     ...(edit.notes === undefined ? {} : { body: edit.notes }),
     fields,
     tags: edit.tags ? [...new Set(edit.tags.filter(Boolean))] : note.tags,
@@ -157,6 +170,18 @@ export function setLive(index: Index, nid: number, live: boolean) {
   if (note.live === live) return index;
   const notes = index.data.notes.map((n) => n.id === nid ? { ...n, live } : n);
   return indexLibrary({ ...index.data, notes });
+}
+
+export function setFolderMint(index: Index, id: number, mint: Mint) {
+  const folder = index.folders.get(id);
+  if (!folder || mintOwner(index, folder)?.id !== id) {
+    throw new Error("Only the folder sharing Mint can set its duration.");
+  }
+  const metadata = folder.metadata ?? newFolderMetadata(index, folder);
+  const folders = index.data.folders.map((f) =>
+    f.id === id ? { ...f, metadata: { ...metadata, mint } } : f
+  );
+  return indexLibrary({ ...index.data, folders });
 }
 
 // Change just the saved preference. All recurring and inherited Priority
@@ -191,6 +216,12 @@ export function editFolder(index: Index, folder: Folder, edit: FolderEdit) {
   const data = relocateFolder(index, folder.id, edit);
   const current = index.folders.get(folder.id)!;
   const updated = data.folders.find((f) => f.id === folder.id)!;
+  if (
+    edit.mint !== undefined && (!updated.parameters.oneMint ||
+      mintOwner(index, index.folders.get(edit.parentId)!))
+  ) {
+    throw new Error("Only the folder sharing Mint can set its duration.");
+  }
   const m = updated.metadata ?? newFolderMetadata(index, updated);
   const title = edit.itemTitle?.trim();
   const mode = title === undefined ? folderTitleMode(index, current) : title ? "custom" : "name";

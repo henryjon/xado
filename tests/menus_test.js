@@ -4,6 +4,7 @@ import { answer } from "../dist/competitions.js";
 import { setFitLog, tournamentRankings, withTotalVariance } from "../dist/actions.js";
 import { renderActivity } from "../dist/activity.js";
 import { itemScore } from "../dist/contract.js";
+import { mintDetails, mintPage } from "../dist/mint-ui.js";
 import { contractView, renderLiveCards, tournamentTablesPage } from "../dist/contract-ui.js";
 import {
   cardActions,
@@ -76,7 +77,7 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
   assert.ok(!html.includes('id="back"'));
   assert.match(html, /<button id="competitions"[^>]*>\s*<img [^>]+>Rate\s*<span id="rate-badge"/);
   assert.match(home, /Claim\s*<span id="claim-badge" aria-hidden="true" hidden>/);
-  assert.deepEqual(buttons("Data"), ["tables", "comparisons"]);
+  assert.deepEqual(buttons("Data"), ["tables", "comparisons", "mint"]);
   assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters", "appearance"]);
   assert.match(html, /<button id="presets" class="paper">\s*<img [^>]+>Contract\s*<\/button>/);
   assert.match(html, /src="\.\/settings\.svg"/);
@@ -704,6 +705,95 @@ Deno.test("One gap is independent of Branch and shows which ancestor groups a su
   }
 });
 
+Deno.test("Mint lists shared folders once, sorts by minutes then empty, and edits the owning item", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+    data.folders[1].parameters.oneMint = true;
+    data.folders[2].parameters.oneMint = true;
+    data.notes[0].schedules[0].folderId = 3;
+    data.notes[1].schedules[0].folderId = 1;
+    data.notes[1].mint = 5;
+    data.notes[1].live = true;
+    let index = indexLibrary(data);
+    index = editCard(index, undefined, {
+      title: "Third",
+      folder: 1,
+      tags: [],
+      recurring: false,
+      url: "",
+      notes: "",
+      mint: 120,
+    });
+    const routes = [];
+    const actions = {
+      save: (from, apply, fields = []) => {
+        assert.equal(from, index);
+        assert.deepEqual(fields, []);
+        index = apply();
+      },
+      go: (route) => routes.push(route),
+    };
+    const root = new Element("section");
+    const rows = () => {
+      mintPage(root, index, actions);
+      return root.all.find((el) => el.tag === "tbody").children;
+    };
+    const values = () => rows().map((row) => row.children.at(-1).textContent);
+    assert.deepEqual(values(), ["5 min", "120 min", "Not set"]);
+    const open = (folder, id) => {
+      const line = mintDetails(index, actions, index.folders.get(folder), index.notes.get(id));
+      line.all.find((el) => el["aria-label"] === "Edit Mint").onclick();
+    };
+    const picker = () => dialog.all.find((el) => el.name === "mint");
+    const save = async (minutes) => {
+      picker().value = minutes;
+      await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    };
+    open(2);
+    assert.deepEqual(picker().children.map((el) => el.value), [
+      "",
+      "1",
+      "5",
+      "15",
+      "30",
+      "60",
+      "120",
+    ]);
+    await save("15");
+    assert.deepEqual(values(), ["5 min", "15 min", "120 min"]);
+    rows()[0].onclick();
+    rows()[1].onclick();
+    assert.deepEqual(routes, ["#card/2", "#tree/2"]);
+    const inherited = mintDetails(index, actions, index.folders.get(3), index.notes.get(1));
+    assert.ok(!inherited.all.some((el) => el["aria-label"] === "Edit Mint"));
+    assert.ok(inherited.all.some((el) => el.textContent?.includes("15 min · Inherited from")));
+    const controls =
+      folderParameters(index, index.folders.get(3), () => {}, folderRecurring).controls;
+    assert.ok(!controls.all.some((el) => el.id === "one-Mint"));
+    assert.ok(controls.all.some((el) => el.textContent === "15 min · Inherited from Child"));
+    edit(index, actions, index.folders.get(1), index.notes.get(2));
+    picker().value = "60";
+    chooseFolder(dialog, 2);
+    assert.ok(picker().disabled);
+    assert.equal(picker().value, "15");
+    chooseFolder(dialog, 1);
+    assert.ok(!picker().disabled);
+    assert.equal(picker().value, "60");
+    await save("60");
+    assert.deepEqual(values(), ["15 min", "60 min", "120 min"]);
+    open(1, 2);
+    await save("");
+    assert.deepEqual(values(), ["15 min", "120 min", "Not set"]);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("inherited settings show N/A and the ancestor's score regardless of saved choices", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -713,7 +803,7 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
       fixtureFolder(3, 2, "xado::Child::Middle"),
       fixtureFolder(4, 3, "xado::Child::Middle::End"),
     );
-    for (const field of ["Frog", "Capacity", "Mint"]) {
+    for (const field of ["Frog", "Capacity"]) {
       data.info.fields[field] = {};
       for (const note of data.notes) note.ratings[field] = { source: null, atExport: null };
       for (const folder of data.folders) folder.parameters.one[field] = false;
@@ -798,7 +888,7 @@ Deno.test("inherited settings show N/A and the ancestor's score regardless of sa
     mint.onchange();
     assert.deepEqual(changes[0], [3, {
       ...middle.parameters,
-      one: { ...middle.parameters.one, Mint: true },
+      oneMint: true,
     }, "one-Mint"]);
     index = updateParameters(index, 2, {
       ...parent.parameters,
@@ -988,13 +1078,14 @@ Deno.test("tournament fields share Rate's grouping and sum Contract probabilitie
     });
     data.states = [];
     data.info.count = data.notes.length;
-    for (const field of ["Frog", "Capacity", "Mint"]) {
+    for (const field of ["Frog", "Capacity"]) {
       data.info.fields[field] = {};
       for (const folder of data.folders) folder.parameters.one[field] = false;
       for (const note of data.notes) note.ratings[field] = { source: null, atExport: null };
     }
     data.folders[1].parameters.one.Frog = true;
-    data.folders[3].parameters.one.Mint = true;
+    data.folders[3].parameters.one.Capacity = true;
+    data.folders[3].parameters.oneMint = true;
     let index = indexLibrary(data);
     for (const id of [2, 3, 4]) index = ensureFolder(index, index.folders.get(id));
     for (const page of ["Data", "Rate"]) {
@@ -1006,6 +1097,7 @@ Deno.test("tournament fields share Rate's grouping and sum Contract probabilitie
         control.value = value;
         control.onchange();
       };
+      assert.ok(!picker("Field").children.some((el) => el.value === "Mint"));
       const tournaments = () => picker("Tournament").children.map((el) => el.textContent);
       const rows = () => root.all.filter((el) => el.className === "tournament-entry");
       const title = (row) => row.all.find((el) => el.tag === "button").textContent;
@@ -1017,8 +1109,7 @@ Deno.test("tournament fields share Rate's grouping and sum Contract probabilitie
       for (
         const [field, expected] of [
           ["Frog", ["Child", "D"]],
-          ["Capacity", ["A", "B", "C", "D"]],
-          ["Mint", ["C", "D", "Shared"]],
+          ["Capacity", ["C", "D", "Shared"]],
         ]
       ) {
         choose("Field", field);

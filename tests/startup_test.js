@@ -198,6 +198,7 @@ async function moveInBrowse(get, paths) {
   assert.equal(library.tree.byId.get(3).total, 2);
   assert.equal(library.notes.get(1).live, true);
   assert.equal(library.notes.get(1).body, "Changed offline");
+  assert.equal(library.notes.get(1).mint, 15);
   assert.equal(library.tree.root.cards.length, 0);
 }
 
@@ -232,7 +233,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(get("claim-badge").hidden, false);
   assert.equal(get("today-score").textContent, "0.0000");
   assert.equal(get("result").previous, get("diagnostics"));
-  assert.match(log, /database 10/);
+  assert.match(log, /database 11/);
   assert.match(log, /Ready/);
   assert.ok(!log.includes("Private card"));
 
@@ -281,9 +282,15 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(get("detail").hidden, false);
   assert.deepEqual(
     get("metadata").all.filter((el) => el.className === "edit-label").map((el) => el.textContent),
-    ["Folder", "Tags", "Maction", "Notes", "URL", "Domain"],
+    ["Folder", "Tags", "Mint", "Maction", "Notes", "URL", "Domain"],
   );
   assert.equal(get("title").children[0]["aria-description"], "Inactive · Live");
+  field("Mint").onclick();
+  const minutes = dialog.all.find((el) => el.name === "mint");
+  assert.equal(minutes.value, "");
+  minutes.value = "15";
+  await save();
+  assert.ok(get("metadata").all.some((el) => el.children.includes("15 min")));
   get("title").children[0].onclick();
   assert.equal(dialog.all.find((el) => el.autofocus).value, "Private card");
   await dialog.all.find((el) => el.textContent === "Cancel").onclick();
@@ -315,6 +322,14 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(saved.schedules[0].folderId, 1);
   assert.equal(saved.schedules[0].originalFolderId, 0);
   await moveInBrowse(get, paths);
+  get("data").onclick();
+  get("mint").onclick();
+  assert.equal(location.hash, "#mint");
+  const mint = get("workspace").all.find((el) => el.className === "mint-table");
+  const entries = mint.all.filter((el) => typeof el.onclick === "function" && !el.type);
+  assert.deepEqual(entries.map((row) => row.children.at(-1).textContent), ["15 min", "Not set"]);
+  entries[0].onclick();
+  assert.equal(location.hash, "#card/1");
 });
 
 Deno.test("a missing export leaves offline repair and private diagnostics working", async () => {

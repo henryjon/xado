@@ -3,7 +3,8 @@ import type { StartupLog } from "./startup.ts";
 import type { Fit, Folder, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, openSyncedLibrary, SyncError, syncOnce } from "./sync.ts";
 import type { Choice, Conflict } from "./sync.ts";
-import { gapOwner, itemRecurrence, startsPriorityTournament } from "./parameters.ts";
+import { gapOwner, itemRecurrence, mintOwner, startsPriorityTournament } from "./parameters.ts";
+import { mintDetails, mintPage } from "./mint-ui.ts";
 import type { Parameters } from "./parameters.ts";
 import {
   folderParameters,
@@ -385,6 +386,9 @@ function metadataSections(
   const tags = node("div");
   for (const tag of note.tags) tags.append(node("span", tag, "tag"));
   fields.append(pair("Tags", note.tags.length ? tags : "", editField && (() => editField("Tags"))));
+  if (!isFolder || mintOwner(index, folder)) {
+    fields.append(mintDetails(index, actions, folder, isFolder ? undefined : note));
+  }
   fields.append(...detailFields(note, isFolder, editField));
   const score = node("span");
   if (!isFolder) {
@@ -567,8 +571,8 @@ async function editParameters(folderId: number, parameters: Parameters, control:
   if (busy || conflict || !local.library) return;
   const index = local.library;
   try {
-    // Grouping touches is independent of every fitted model.
-    if (control === "one-gap") {
+    // Grouping touches or manual durations does not change any fitted model.
+    if (control === "one-gap" || control === "one-Mint") {
       await saveEdit(index, () => updateParameters(index, folderId, parameters));
       return;
     }
@@ -628,6 +632,9 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
     panel.append(group);
   }
   panel.append(controls);
+  if (mintOwner(index, folder)?.id === folder.id) {
+    scores.append(mintDetails(index, actions, folder));
+  }
   if (gapOwner(index, folder)?.id === folder.id) {
     refreshVisiblePage = gapFields(scores, folderGapHistory(index, folder));
     refreshVisiblePage();
@@ -728,13 +735,14 @@ const updateRateBadge = rateBadge(element("competitions"), element("rate-badge")
 const settingsSections = ["#requirements", "#presets", "#parameters", "#appearance"];
 const menus = [
   { route: "#settings", title: "Settings", pages: settingsSections },
-  { route: "#data", title: "Data", pages: ["#tables", "#comparisons"] },
+  { route: "#data", title: "Data", pages: ["#tables", "#comparisons", "#mint"] },
 ];
 const workflows = [
   "#contract",
   "#claim",
   "#competitions",
   "#tables",
+  "#mint",
   "#statistics",
   ...settingsSections,
   rateParametersRoute,
@@ -758,6 +766,8 @@ function showWorkspace(route: string, index: Index) {
       ? competitionsView(root, actions, rate.nid)
       : route === "#tables"
       ? (i: Index) => tournamentTablesPage(root, i, actions)
+      : route === "#mint"
+      ? (i: Index) => mintPage(root, i, actions)
       : route === "#statistics"
       ? statisticsView(root, actions)
       : (i: Index) => settingsPage(root, i, actions, route);

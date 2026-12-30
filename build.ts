@@ -12,6 +12,8 @@ const files = [
   "folder-picker.ts",
   "claim-ui.ts",
   "tables.ts",
+  "mint-ui.ts",
+  "mint.svg",
   "charts.ts",
   "rate-chart.ts",
   "statistics.ts",

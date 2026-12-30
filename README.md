@@ -11,7 +11,7 @@ On Home, tap **Live cards** beside the orange dot to see titles and folder paths
 - **Rate** ranks tournaments by total variance, runs A/B comparisons and refits a model after each answer.
 - **Tree** opens your folders and any cards with no folder. Purple folders start their own Priority tournament. Other folders are gold. Counts include all cards in nested folders. Blue icons mark cards in the current folder. Search filters the visible folders and cards. Use the path above the list to return to a parent folder, **Tree** or **Home**.
 - **Browse** lists every card with its title, folder path and creation date, newest first. Top-level cards show **No folder**. Use **Search titles** to filter the list or tap **Created** to change the date order.
-- **Data** opens **Tournament tables** and **Comparisons**.
+- **Data** opens **Tournament tables**, **Comparisons** and **Mint**.
 - **Statistics** plots daily Score totals and a running total that starts at local midnight by default. Expand **Touches** below the charts for the full touch history.
 - **Settings** opens separate screens for **Requirements**, **Contract**, **Parameters** and **Appearance**.
 
@@ -74,7 +74,8 @@ Choose **View touches** for that card’s touch times or **View comparisons** fo
 
 Tap **Data** on the home screen. Use **Data** above any of these views to return to the menu. The database icon in the header still opens **Data & sync** for backups and device sync.
 
-- **Tournament tables** opens on **Priority**. Choose **Overall** or the tournament for a Recursive folder. Uniform folders appear once in their parent tournament. **Frog**, **Capacity** and **Mint** each have one Overall tournament. A folder that shares the selected field represents its cards in one row. Tap any row to open that card or folder.
+- **Tournament tables** opens on **Priority**. Choose **Overall** or the tournament for a Recursive folder. Uniform folders appear once in their parent tournament. **Frog** and **Capacity** each have one Overall tournament. A folder that shares the selected field represents its cards in one row. Tap any row to open that card or folder.
+- **Mint** lists durations from shortest to longest, with **Not set** last. A folder sharing Mint replaces all its descendants in this list. Live and locked items stay visible. Tap a row to open the card or folder.
 - **Comparisons** shows the result and the touch age used for each participant. **Just touched** means zero days and **Constant** means the question used no touch age. Filter by field or choose **Current model** or **Archived**. Tap a row for the exact values in days, both note IDs, the original timestamp and any earlier rating details.
 
 In **Tournament tables**, the selected field appears beside the title. Each **ln P** column shows the natural log of the entry’s overall sampling probability for that preset. A folder’s probability is the sum for its eligible cards. **Export all as CSV** exports all tournaments for the selected field. If you just left Contract, the tables use its temporary filters and sort by the selected preset. **Reset table view** clears those choices. They also clear when the library changes or you restart xado.
@@ -159,7 +160,7 @@ Every fit weights each unarchived comparison by `2^(-age in days / half-life in 
 
 For recurring Priority entries, Rate evaluates uncertainty at the actual time since the entry’s last touch, using the same seven-day estimate as Contract for an untouched entry. Other ratings use their constant value. Rate recomputes these variances from the cached covariance matrices when you revisit the list, so touch ages can change without another model fit.
 
-Recurring participants show the hypothetical days since touch above the title. Each item shows its **Maction** below the title when filled in. Tap either card to answer the field’s question, or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. A choice indicates higher Priority, or a lower value for Frog, Capacity and Mint. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
+Recurring participants show the hypothetical days since touch above the title. Each item shows its **Maction** below the title when filled in. Tap either card to answer the field’s question, or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. A choice indicates higher Priority, or a lower value for Frog and Capacity. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
 
 After every answer a local worker refits the full field using its comparison history. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters → Rate**. Tap **Continue** for another round. When you started from Home, **End session** returns to the updated tournament list.
 
@@ -252,9 +253,15 @@ The new ancestors determine inherited parameters, requirements and lockouts. A m
 
 Folder metadata has its own Note ID so inherited scores stay linked to the right history. Backups retain scheduling details and reviews.
 
+### Mint
+
+Mint is a manual duration. New cards start with **Not set**. Tap **Mint** on a card, pick **1**, **5**, **15**, **30**, **60** or **120** minutes and tap **Save**. Choose **Not set** to clear the value. You can also choose the duration while adding or editing a card.
+
+Turn on **One Mint** in a folder to share a single duration throughout its subtree. Tap **Mint** in the folder summary to set it. Cards display the inherited value and link to the folder where you can change it. Turning sharing off restores each card’s or nested folder’s own saved value. Mint is independent of Priority, Rate and Contract filters.
+
 ### Folder parameters
 
-Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mint** to show that score in the folder summary and **All folder details**. All cards below it share the score. Each switch is independent. **Uniform** and **Recursive** give the folder a Priority score in its parent tournament.
+Open a subfolder in **Tree**. Turn on **One Frog** or **One Capacity** to show that score in the folder summary and **All folder details**. All cards below it share the score. Each switch is independent. **Uniform** and **Recursive** give the folder a Priority score in its parent tournament.
 
 | Branch | How Priority works |
 | --- | --- |
@@ -262,7 +269,7 @@ Open a subfolder in **Tree**. Turn on **One Frog**, **One Capacity** or **One Mi
 | **Uniform** | The folder competes as one entry. All descendants share its Priority. |
 | **Recursive** | The folder competes as one entry in its parent tournament and runs a separate tournament for its contents. |
 
-When an ancestor shares Frog, Capacity or Mint, the corresponding setting shows **N/A** with the inherited score and the name of the folder providing it. Only that folder can change the setting. The child's saved preference takes effect again if the ancestor stops sharing or the child moves outside that branch.
+When an ancestor shares Frog, Capacity or Mint, the corresponding setting shows **N/A** with the inherited value and the name of the folder providing it. Only that folder can change the setting. The child's saved preference takes effect again if the ancestor stops sharing or the child moves outside that branch.
 
 Under **Uniform**, subfolders show **Branch** as **N/A** and hide their own **Recurring** switch. Contract draws all eligible cards in the Uniform folder together, even across nested subfolders. Under **Recursive**, subfolders can choose their own Branch.
 
@@ -355,7 +362,7 @@ For other questions, Codex can call `readSnapshot()` from `tools/snapshot.ts` in
 
 Open the database icon → **Backups & local storage**. **Save backup** exports a plain JSON file with the cards, folder metadata, switch settings, touches, comparisons, fitted scores, private requirements, home coordinates and timed lockouts. It excludes the sync key. Keep backups private and separate from the key.
 
-**Restore backup** accepts complete `xado-cards-v10` backups with current card, folder and parameter metadata and both history tables. Older formats and backups with obsolete metadata are rejected without changing your library.
+**Restore backup** accepts complete `xado-cards-v11` backups with current card, folder and parameter metadata and both history tables. Older formats and backups with obsolete metadata are rejected without changing your library.
 
 Check the card, touch and comparison counts before confirming. Restoring replaces the entire library, including settings, and syncs to linked devices. If the backup lacks private settings, restoring it removes existing requirements, presets and saved home locations. To view a backup separately, disconnect that device first.
 
@@ -369,7 +376,7 @@ The Note ID identifies each task in Tree, Browse, Contract, Rate, Requirements a
 
 ## Sync design
 
-Xado opens IndexedDB version 10 and uses `xado-cards-v10` for backups and synced copies. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores reference Note IDs and retain history after deletion. Each folder stores its switches in `parameters.one`, its Gaps grouping in `parameters.oneGap` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Each note and folder's metadata includes `recurring`. The database keeps the `info`, `notes`, `folders` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
+Xado opens IndexedDB version 11 and uses `xado-cards-v11` for backups and synced copies. Rules, presets, lockouts, home coordinates, model summaries and retired participant metadata live alongside each library in `info`. The `touches` and `comparisons` stores reference Note IDs and retain history after deletion. Each folder stores its shared ratings in `parameters.one`, manual Mint sharing in `parameters.oneMint`, its Gaps grouping in `parameters.oneGap` and its Priority options in `parameters.branch`, `parameters.allRecurring` and `parameters.shareDecay`. Card and folder metadata include `recurring` and `mint`. Mint is a number of minutes or null. The database keeps the `info`, `notes`, `folders` and `states` stores. The separate `sync` store holds the key, pending status, revision and a local write stamp. Each edit, restore or download commits the data and its checkpoint together. A stale window cannot overwrite a newer local transaction.
 
 This deployment serves one private library. The browser uses [HKDF](https://developer.mozilla.org/en-US/docs/Web/API/HkdfParams) to derive separate authentication and encryption keys from a 192-bit random secret. It compresses the library and [encrypts it with AES-GCM](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/encrypt), using a fresh 12-byte nonce and authenticating the revision. The Worker checks a bearer token against its one-way SHA-256 verifier. The raw secret, token and card contents stay out of Git and the app bundle. The Worker receives the token, ciphertext, size and revision. Trust the code deployed to this origin and protect the accounts that can change it.
 
