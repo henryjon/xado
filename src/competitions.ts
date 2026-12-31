@@ -1,8 +1,8 @@
 import type { Fit, Index, Note } from "./storage.ts";
-import { indexLibrary } from "./storage.ts";
+import { indexLibrary, varianceAtAge } from "./storage.ts";
 import type { Comparison } from "./history.ts";
 import type { Answer, Player, Problem, TournamentSummary } from "./model.ts";
-import { currentFeatures, defaultRatingPower, mixed } from "./model.ts";
+import { currentFeatures, defaultRatingPower, mixed, touchAgeDays } from "./model.ts";
 import type { Question } from "./questions.ts";
 import { inactiveUntil, nextUnlockAt } from "./contract.ts";
 import { home } from "./editor.ts";
@@ -65,6 +65,37 @@ export function* participants(index: Index, eligible: Set<number>) {
       yield { nid: folder.metadata.id, folder, tournament };
     }
   }
+}
+
+// Keep the previous estimates usable until the next visit to Rate.
+// The flag travels with the edit through offline restarts, backups and sync.
+export function deferPriority(index: Index): Index {
+  const { data } = index;
+  if (data.info.priorityPending) return index;
+  return { ...index, data: { ...data, info: { ...data.info, priorityPending: true } } };
+}
+
+// Home reads the last fitted covariance at today's touch ages. Only Rate
+// may start a worker. Check even singletons for missing parameters, but use
+// the same two-entry minimum as the tournament table for variance totals.
+export function savedPriority(index: Index, now = Date.now()) {
+  const groups = new Map<number, RankedTournament>();
+  let missing = 0;
+  for (const { nid, folder, tournament } of participants(index, ratingPool(index, now))) {
+    const { fit, source } = resolvePriority(index, folder, index.notes.get(nid));
+    const value = fit && source && varianceAtAge(fit.state, touchAgeDays(source.touches[0], now));
+    if (value == null) {
+      missing++;
+      continue;
+    }
+    const group = groups.get(tournament) ??
+      { tournament: index.folders.get(tournament)!.name, cards: 0, score: 0 };
+    group.cards++;
+    group.score += value;
+    groups.set(tournament, group);
+  }
+  const rows = [...groups.values()].filter((row) => row.cards >= 2).sort(byUncertainty);
+  return { missing, rows, at: now, total: tournamentTotals(index, rows) };
 }
 
 export function cardTournament(
@@ -200,6 +231,16 @@ export type TournamentTotals = {
   threshold: number;
 };
 
+function byUncertainty(a: RankedTournament, b: RankedTournament) {
+  return b.score - a.score || a.tournament.localeCompare(b.tournament);
+}
+
+export function tournamentTotals(index: Index, rows: RankedTournament[]): TournamentTotals {
+  const cards = rows.reduce((sum, row) => sum + row.cards, 0);
+  const variance = rows.reduce((sum, row) => sum + row.score, 0);
+  return { cards, variance, threshold: cards * variancePerCard(index) };
+}
+
 // Count each competing card or folder once, at its actual touch age.
 export function totalVariance(entries: TournamentSummary["entries"], now: number) {
   return entries.reduce((sum, entry) => {
@@ -216,11 +257,10 @@ export function rankTournaments(
     tournament,
     cards: entries.length,
     score: totalVariance(entries, now),
-  })).sort((a, b) => b.score - a.score || a.tournament.localeCompare(b.tournament));
+  })).sort(byUncertainty);
 }
 
-// Home and Rate cache fits only. Re-evaluate the current touch ages
-// each time the list or badge is requested.
+// Cache joint fits for the before/after comparison at answer time.
 type RankingCache = {
   until: number;
   summaries?: Promise<TournamentSummary[]>;
@@ -235,6 +275,30 @@ export function tournamentCache(index: Index, now: number) {
   const fresh: RankingCache = { until };
   rankings.set(index, fresh);
   return fresh;
+}
+
+// A text, tag or Mint edit during a question should redraw that same question.
+// A sync, move, eligibility change or model update must choose a fresh pair.
+export function retainQuestion(from: Index, next: Index) {
+  const cached = rankings.get(from);
+  const a = from.data, b = next.data;
+  if (
+    !cached || Date.now() >= cached.until || a.folders !== b.folders ||
+    a.states !== b.states || a.comparisons !== b.comparisons || a.touches !== b.touches ||
+    a.info.lockouts !== b.info.lockouts || a.notes.length !== b.notes.length ||
+    a.info.comparisonHalfLifeDays !== b.info.comparisonHalfLifeDays ||
+    a.info.ratingPower !== b.info.ratingPower
+  ) return false;
+  for (const note of b.notes) {
+    const before = from.notes.get(note.id);
+    if (before === note) continue;
+    if (
+      !before || note.live !== before.live || note.recurring !== before.recurring ||
+      home(from, before).id !== home(next, note).id
+    ) return false;
+  }
+  rankings.set(next, cached);
+  return true;
 }
 
 // Ranking and question preferences can reuse the same fitted model.
@@ -277,11 +341,13 @@ export function applyFit(
   const { data } = index;
   const { draw, count, loss } = result;
   const model = { draw, count, loss, at: Date.now() };
+  const info = { ...data.info, model };
+  delete info.priorityPending;
   const fits = new Map(index.fits);
   for (const fit of result.fits) fits.set(fit.id, fit);
   const next = indexLibrary({
     ...data,
-    info: { ...data.info, model },
+    info,
     states: [...fits.values()],
     comparisons: entry ? [...data.comparisons, entry] : data.comparisons,
   });

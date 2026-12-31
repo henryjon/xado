@@ -1,7 +1,6 @@
 import { databaseVersion, inspectDatabase, openLibrary, readLibrary } from "./storage.ts";
 import type { Index, Link } from "./storage.ts";
 import { importCaptures } from "./captures.ts";
-import { refit } from "./actions.ts";
 
 const encoder = new TextEncoder();
 const endpoint = "/api/sync";
@@ -264,9 +263,6 @@ export async function syncOnce(
         const batch = await importCaptures(local, normalizeKey(link.secret), await response.json());
         receipts = batch.ids;
         local = batch.index;
-        if (local.data.info.settings) {
-          local = await refit(local);
-        }
       } catch {
         throw new SyncError("Could not add captured links. They are still queued for retry.");
       }

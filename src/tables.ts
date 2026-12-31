@@ -123,7 +123,7 @@ export function priorityTable(
         const i = items.get(note.id)!;
         return [
           note,
-          i.priority,
+          i.priority ?? "—",
           ...columns.map((c) => Number.isFinite(value(note, c)) ? value(note, c) : "−∞"),
         ];
       }),

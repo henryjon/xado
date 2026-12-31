@@ -55,7 +55,7 @@ Deno.test("capture credentials are upload-only and the queue holds no plaintext"
   await assert.rejects(sealCapture({ ...sample, url: "file:///etc/hosts" }, key, "1"), /Invalid/);
 });
 
-Deno.test("clean sync adds typed cards, reuses folders, refits Priority and survives restart", async () => {
+Deno.test("clean sync adds typed cards, reuses folders, leaves Priority to Rate and survives restart", async () => {
   using host = await server(secret);
   const data = fixture();
   data.info.settings = { rules: [], presets: [], historical: [], homes: [] };
@@ -86,7 +86,8 @@ Deno.test("clean sync adds typed cards, reuses folders, refits Priority and surv
   assert.equal(initial.notes.size, 2);
   assert.deepEqual(next.library.data.touches, data.touches);
   assert.deepEqual(next.library.data.comparisons, []);
-  assert.equal(next.library.data.info.model.count, 0);
+  assert.equal(next.library.data.info.model, undefined);
+  assert.deepEqual(next.library.data.states, data.states);
   assert.equal(next.library.folders.size, 6);
   for (const [i, note] of next.library.data.notes.slice(2).entries()) {
     assert.equal(
@@ -149,7 +150,7 @@ Deno.test("synced links stay one-off in existing recurring Uniform inboxes", asy
     const priority = resolvePriority(library, folder, note);
     assert.equal(priority.source, folder.metadata);
     assert.equal(priority.sourceRecurring, true);
-    assert.equal(priority.fit.state.freshness_independent, false);
+    assert.equal(priority.fit, undefined);
     assert.equal(players.some((p) => p.nid === note.id), false);
     assert.equal(players.find((p) => p.nid === folder.metadata.id).recurring, true);
   }

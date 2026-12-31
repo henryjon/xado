@@ -16,6 +16,8 @@ import {
   problem,
   ratingPool,
   ratingsPerRound,
+  retainQuestion,
+  savedPriority,
   totalVariance,
   tournamentCache,
 } from "./competitions.ts";
@@ -41,21 +43,16 @@ export function ratePage(route: string) {
 }
 
 export function rateBadge(tile: HTMLElement, badge: HTMLElement) {
-  let generation = 0;
-  return async (index: Index | null) => {
-    const token = ++generation;
-    function show(visible: boolean, description = "") {
-      badge.hidden = !visible;
-      tile.title = description;
-      tile.setAttribute("aria-label", description ? "Rate, " + description : "Rate");
-    }
-    if (!index) return show(false);
-    show(false, "Calculating total variance");
-    const total = await tournamentRankings(index).then((r) => r.total, () => undefined);
-    if (token !== generation) return;
-    if (!total) return show(false, "Could not calculate total variance. Open Rate to retry.");
-    const above = total.variance > total.threshold;
-    show(above, above ? "Total variance is above the threshold" : "");
+  return (index: Index | null) => {
+    const saved = index && savedPriority(index);
+    const description = saved?.missing
+      ? "Open Rate to fit missing Priority parameters"
+      : saved && saved.total.variance > saved.total.threshold
+      ? "Total variance is above the threshold"
+      : "";
+    badge.hidden = !description;
+    tile.title = description;
+    tile.setAttribute("aria-label", description ? "Rate, " + description : "Rate");
   };
 }
 
@@ -391,7 +388,9 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
   }
   function render(index: Index): void | Promise<void> {
     const target = requiredNid === undefined ? undefined : index.notes.get(requiredNid);
-    if (tournamentId && !saving && current !== index) {
+    if (
+      tournamentId && !saving && current !== index && !(question && retainQuestion(current, index))
+    ) {
       // Editing or syncing can move the card to another tournament, make its
       // rating inherited, mark it Live, or remove it entirely.
       if (requiredNid !== undefined) {

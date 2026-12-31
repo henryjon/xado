@@ -5,7 +5,7 @@ import { mintMinutes, mintOwner } from "../dist/parameters.js";
 import { defaultPresets, distribution, offer, prepare } from "../dist/contract.js";
 import { server } from "./server.js";
 import { syncOnce } from "../dist/sync.js";
-import { fixture, fixtureFolder } from "./fixture.js";
+import { fixture, fixtureFolder, withPriorities } from "./fixture.js";
 
 const details = { notes: "", url: "", tags: [], recurring: false };
 const share = (index, id, oneMint) =>
@@ -31,7 +31,7 @@ Deno.test("Mint defaults to zero minutes with no tournament or fitted parameter"
 });
 
 Deno.test("Contract applies inclusive Mint limits to effective durations before drawing", () => {
-  const data = fixture();
+  const data = withPriorities();
   data.info.contractOptions = 2;
   data.folders.push(fixtureFolder(3, 2, "xado::Child::Nested"));
   data.notes[0].schedules[0].originalFolderId = 3;
@@ -53,6 +53,7 @@ Deno.test("Contract applies inclusive Mint limits to effective durations before 
   assert.deepEqual(eligible(atLeast, atMost), []);
   index = setFolderMint(share(index, 3, true), 3, 15);
   index = updateParameters(index, 3, { ...index.folders.get(3).parameters, branch: "recursive" });
+  index = indexLibrary(withPriorities(index.data));
   assert.deepEqual(eligible(atLeast, atMost), [1]);
   index = share(index, 2, true);
   assert.deepEqual(eligible({ ...atMost, minutes: 0 }), [1, 2]);

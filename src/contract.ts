@@ -11,10 +11,26 @@ export type Item = {
   folder: Folder;
   isFolder: boolean;
   mint: Mint;
-  priority: number;
+  priority: number | undefined;
   needs: string[];
 };
-type Entry = { item: Item; child?: Table; log: number };
+export class MissingPriority extends Error {
+  constructor(inactive = false) {
+    super(
+      inactive
+        ? "Priority is missing. Make the item active, then open Rate to fit missing parameters."
+        : "Priority is missing. Open Rate to fit missing parameters.",
+    );
+  }
+}
+
+type RatedItem = Item & { priority: number };
+function rated(item: Item): RatedItem {
+  if (item.priority === undefined) throw new MissingPriority();
+  return item as RatedItem;
+}
+
+type Entry = { item: RatedItem; child?: Table; log: number };
 export type Table = { folder: Folder; entries: Entry[] };
 export interface Session {
   overrides: Context;
@@ -139,7 +155,7 @@ export function prepare(index: Index, now = Date.now()) {
   const rootBranches = new Map<number, Item>();
   function add(folder: Folder, note: Note, isFolder = false, mint = note.mint) {
     const { fit, source } = resolvePriority(index, folder, isFolder ? undefined : note);
-    const priority = fit && source ? score(fit, source, now) : 0;
+    const priority = fit && source ? score(fit, source, now) : undefined;
     const item = {
       folder,
       note,
@@ -284,7 +300,19 @@ export function distribution(
           ". Update this preset in Settings → Contract → Presets.",
       );
     }
-    return { ...b, value: ref.priority, title: itemTitle(index, ref.note) };
+    if (ref.priority === undefined && s.inactive.has(ref.note.id)) {
+      // A bad reference affects just this preset, not the other draws.
+      throw new Error(
+        "This preset needs an inactive item's Priority. Make it active, then open Rate.",
+      );
+    }
+    if (
+      ref.priority === undefined && ref.isFolder &&
+      !index.priority.tournamentForFolder.has(ref.folder.id)
+    ) {
+      throw new Error("Choose a preset reference with its own Priority in Settings → Contract.");
+    }
+    return { ...b, value: rated(ref).priority, title: itemTitle(index, ref.note) };
   });
   function allows(item: Item) {
     if (item.needs.some((n) => states.get(n) === false)) return false;
@@ -293,7 +321,7 @@ export function distribution(
       // Mint applies at the card, even when a folder supplies its duration.
       const duration = "minutes" in b;
       if (duration ? item.isFolder : !competes) continue;
-      const v = duration ? item.mint : item.priority;
+      const v = duration ? item.mint : rated(item).priority;
       if (b.op === "<=" ? v > b.value : v < b.value) return false;
     }
     return true;
@@ -323,12 +351,14 @@ function priorityDistribution(
       if (inactive.has(note.id) || excluded?.has(note.id)) continue;
       const item = items.get(note.id)!;
       if (!allows(item)) continue;
-      const entry = { item, log: 0 };
+      const entry = { item: rated(item), log: 0 };
       t.entries.push(entry);
       leaves.push(entry);
     }
     for (const child of node.children) walk(child, t);
-    if (group && t.entries.length) parent!.entries.push({ item: folderItem!, child: t, log: 0 });
+    if (group && t.entries.length) {
+      parent!.entries.push({ item: rated(folderItem!), child: t, log: 0 });
+    }
   }
   walk(index.tree.root);
   const result = tables.length ? fitBeta(tables[0], tables, target) : { beta: 0, entropy: 0 };
@@ -361,13 +391,27 @@ function itemScorer(s: Selection) {
   const evaluateScore = scoreAgainstBaseline(s);
   return (item: Item) => {
     const root = s.rootBranches.get(item.folder.id) ?? item;
-    return evaluateScore(root.priority);
+    if (root.priority === undefined && s.inactive.has(item.note.id)) {
+      throw new MissingPriority(true);
+    }
+    return evaluateScore(rated(root).priority);
   };
 }
 
 export function itemScore(index: Index, note: Note, now = Date.now()) {
   const s = prepare(index, now);
   return itemScorer(s)(s.items.get(note.id)!);
+}
+
+// Browsing and unscored claims remain available even when a scored touch
+// would fail. Keep the strict check in itemScore at the point of recording.
+export function scorePreview(index: Index, note: Note) {
+  try {
+    return itemScore(index, note);
+  } catch (error) {
+    if (error instanceof MissingPriority) return error;
+    throw error;
+  }
 }
 
 export function presetScores(s: Selection, distributions: ReadonlyMap<string, Distribution>) {
@@ -391,12 +435,12 @@ export function offer(
   // Reserve every still-eligible choice before drawing into the vacant slots.
   const eligible = new Set(base.leaves.map((e) => e.item.note.id));
   const chosen = new Set<number>();
-  const slots: (Item | undefined)[] = [];
+  const slots: (RatedItem | undefined)[] = [];
   for (const id of keep) {
     if (chosen.size === count) break;
     if (eligible.has(id) && !chosen.has(id)) {
       chosen.add(id);
-      slots.push(s.items.get(id));
+      slots.push(rated(s.items.get(id)!));
     } else slots.push(undefined);
   }
   const betas: number[] = [];

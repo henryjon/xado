@@ -43,7 +43,7 @@ import type { CardField } from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
 import { button, details, message, refit, setFitLog, switchControl } from "./actions.ts";
-import type { Actions } from "./actions.ts";
+import type { Actions, SaveStep } from "./actions.ts";
 import {
   cardActions,
   cardViews,
@@ -61,8 +61,9 @@ import { rateParametersRoute, settingsPage } from "./requirements-ui.ts";
 import { contractView, priorityTablePage, renderLiveCards } from "./contract-ui.ts";
 import { claimView } from "./claim-ui.ts";
 import { needsClaim } from "./history.ts";
-import { itemScore, nextUnlockAt } from "./contract.ts";
+import { nextUnlockAt, scorePreview } from "./contract.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
+import { deferPriority, savedPriority } from "./competitions.ts";
 import { statisticsView, todayScoreLabel } from "./statistics.ts";
 import {
   cardGapHistory,
@@ -282,7 +283,12 @@ function bindDetailSwitch(
     const route = location.hash;
     const checked = el.checked;
     try {
-      await saveEdit(index, () => change(checked), needsRefit);
+      await saveEdit(
+        index,
+        () => change(checked),
+        needsRefit,
+        el.id.startsWith("card-") ? "Edit card" : "Edit folder",
+      );
       if (location.hash === route) {
         document.getElementById(el.id)?.focus({ preventScroll: true });
       }
@@ -399,7 +405,12 @@ function metadataSections(
 
   let refreshPriority: ((now: number) => void) | undefined;
   const refresh = () => {
-    score.textContent = cardScoreFormat.format(itemScore(index, note));
+    if (!isFolder) {
+      const preview = scorePreview(index, note);
+      if (typeof preview === "number") score.textContent = cardScoreFormat.format(preview);
+      else {score.replaceChildren(button(preview.message, () =>
+          openPage("#competitions"), "edit-label"));}
+    }
     refreshGaps?.();
     refreshPriority?.(Date.now());
   };
@@ -515,14 +526,64 @@ function refreshOnUnlock(index: Index, update?: () => void) {
 }
 
 let uploadTimer: number | undefined;
-const actions: Actions = { go: openPage, save: saveEdit };
 let syncFinished: Promise<void> | undefined;
-async function saveEdit(
+let diagnostics: StartupLog;
+
+function newCard(index: Index, folder?: Folder) {
+  const started = performance.now();
+  edit(index, actions, folder);
+  const source = !folder ? "Home" : location.hash === "#browse" ? "Browse" : "Tree";
+  diagnostics(`Add card · ${source} · open editor ${Math.round(performance.now() - started)} ms`);
+}
+
+// Time each submission separately, excluding typing and the later background upload.
+// Only fixed stage names, durations and aggregate counts belong in the shareable log.
+async function timedSave(label: string, run: (step: SaveStep) => Promise<Index>) {
+  const start = performance.now();
+  let last = start, phase = "checks";
+  const parts: string[] = [];
+  const step: SaveStep = (next, details) => {
+    const now = performance.now();
+    const extra = details?.length ? " [" + details.join(", ") + "]" : "";
+    parts.push(`${phase} ${Math.round(now - last)} ms${extra}`);
+    last = now;
+    phase = next;
+  };
+  const slow = setTimeout(() => {
+    diagnostics(
+      `${label} · still saving · ${phase} after ${Math.round(performance.now() - start)} ms`,
+    );
+  }, 2000);
+  let saved = false;
+  try {
+    const next = await run(step);
+    saved = true;
+    return next;
+  } finally {
+    clearTimeout(slow);
+    const status = saved ? "saved" : "failed during " + phase;
+    step("done");
+    diagnostics(`${label} · ${status} in ${Math.round(last - start)} ms · ${parts.join(" · ")}`);
+  }
+}
+
+const saveEdit: Actions["save"] = (from, change, invalidatesPriority, action) => {
+  const save = (step?: SaveStep) => commit(from, change, invalidatesPriority, step);
+  return action ? timedSave(action, save) : save();
+};
+const actions: Actions = { go: openPage, save: saveEdit };
+
+async function commit(
   from: Index,
   change: () => Index | Promise<Index>,
-  needsRefit = false,
+  invalidatesPriority = false,
+  step?: SaveStep,
 ): Promise<Index> {
-  if (syncFinished) await syncFinished;
+  if (syncFinished) {
+    step?.("sync wait");
+    await syncFinished;
+    step?.("recheck");
+  }
   if (conflict) throw new Error("Resolve the conflict in Data & sync before editing.");
   if (busy) throw new Error("Another change is in progress. Retry in a moment.");
   if (from !== local.library) {
@@ -532,10 +593,13 @@ async function saveEdit(
   busy = true;
   updateControls();
   try {
+    step?.("update library");
     let next = await change();
-    if (next.data.info.settings && needsRefit) next = await refit(next);
+    if (invalidatesPriority) next = deferPriority(next);
     const link = local.link && { ...local.link, pending: true };
-    const saved = await writeLocal(db, local, next, link);
+    step?.("IndexedDB wait");
+    const saved = await writeLocal(db, local, next, link, step);
+    step?.("redraw");
     if (location.hash.startsWith("#card/") && !next.notes.has(Number(location.hash.slice(6)))) {
       history.replaceState(history.state, "", trail().at(-1) || "#browse");
     }
@@ -740,6 +804,35 @@ let view: { route: string; id: string; render: WorkspaceRenderer } | undefined;
 document.addEventListener("keydown", (event) => {
   if (view && ratePage(view.route)) rateShortcut(work, event);
 });
+
+// Complete deferred changes on entry to Rate. A successful commit redraws the
+// page with the saved index. Edits within an open round belong to that round.
+function rateWorkspace(root: HTMLElement, nid?: number): WorkspaceRenderer {
+  const render = competitionsView(root, actions, nid);
+  let pending: Index | undefined;
+  let opened = false;
+  function open(index: Index) {
+    if (pending === index) return;
+    if (opened || !(index.data.info.priorityPending || savedPriority(index).missing)) {
+      pending = undefined;
+      opened = true;
+      return render(index);
+    }
+    pending = index;
+    const status = node("p", "Fitting Priority…");
+    status.setAttribute("role", "status");
+    root.replaceChildren(node("h1", "Rate"), status);
+    void timedSave("Rate", (step) => commit(index, () => refit(index, step), false, step))
+      .catch((error) => {
+        if (pending !== index) return;
+        pending = undefined;
+        status.textContent = message(error);
+        root.append(button("Retry", () => open(index)));
+      });
+  }
+  return Object.assign(open, { dispose: render.dispose });
+}
+
 function showWorkspace(route: string, index: Index) {
   if (view?.route !== route || view.id !== index.data.info.id) {
     view?.render.dispose?.();
@@ -751,7 +844,7 @@ function showWorkspace(route: string, index: Index) {
       : route === "#claim"
       ? claimView(root, actions)
       : rate
-      ? competitionsView(root, actions, rate.nid)
+      ? rateWorkspace(root, rate.nid)
       : route === mintRateRoute
       ? mintRateView(root, actions)
       : route === "#tables"
@@ -904,7 +997,7 @@ function navigate() {
       element("cancel-selection").focus({ preventScroll: true });
     });
     select.id = "select-cards";
-    tools.append(select, button("New card", () => edit(library, actions, folder)));
+    tools.append(select, button("New card", () => newCard(library, folder)));
     if (currentFolder) {
       tools.append(button("New folder", () => newFolder(library, actions, folder)));
       if (currentFolder.parent) {
@@ -972,7 +1065,7 @@ globalThis.addEventListener("popstate", navigate);
 element("brand").onclick = goHome;
 element("add").onclick = () => {
   if (!local.library) return openData();
-  edit(local.library, actions);
+  newCard(local.library);
 };
 const menuRoutes = menus.flatMap((m) => [m.route, ...m.pages]);
 for (
@@ -1341,6 +1434,7 @@ remove.onclick = () => {
 };
 
 export async function main(log: StartupLog) {
+  diagnostics = log;
   setFitLog(log);
   const loading = element("loading");
   function progress(text: string) {

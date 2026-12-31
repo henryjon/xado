@@ -94,6 +94,8 @@ function saveMint(index: Index, actions: Actions, mint: Mint, folder: Folder, ca
   return actions.save(
     index,
     () => card ? editCard(index, card.id, { mint }) : setFolderMint(index, folder.id, mint),
+    false,
+    card ? "Edit card" : "Edit folder",
   );
 }
 

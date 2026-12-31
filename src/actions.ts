@@ -4,17 +4,24 @@ import { indexLibrary } from "./storage.ts";
 import type { RankedTournament, Request, Result, TournamentTotals } from "./competitions.ts";
 import {
   applyFit,
+  deferPriority,
   problem,
   rankTournaments,
+  savedPriority,
   totalVariance,
   tournamentCache,
-  variancePerCard,
+  tournamentTotals,
 } from "./competitions.ts";
 import { element, node } from "./ui.ts";
 
 export interface Actions {
   go: (route: string) => void;
-  save: (from: Index, change: () => Index | Promise<Index>, refit?: boolean) => Promise<Index>;
+  save: (
+    from: Index,
+    change: () => Index | Promise<Index>,
+    invalidatesPriority?: boolean,
+    action?: "Add card" | "Edit card" | "Move cards" | "Delete card" | "Edit folder",
+  ) => Promise<Index>;
 }
 
 let fitLog: ((line: string, issue: boolean) => void) | undefined;
@@ -22,7 +29,13 @@ export function setFitLog(log: typeof fitLog) {
   fitLog = log;
 }
 
-export async function fit(request: Request, signal?: AbortSignal): Promise<Result> {
+export type SaveStep = (stage: string, previousDetails?: string[]) => void;
+
+export async function fit(
+  request: Request,
+  signal?: AbortSignal,
+  step?: SaveStep,
+): Promise<Result> {
   signal?.throwIfAborted();
   const started = performance.now();
   let stage = "starting the worker", failure = "failed";
@@ -52,15 +65,18 @@ export async function fit(request: Request, signal?: AbortSignal): Promise<Resul
       worker.onmessage = ({ data }) => {
         if (data?.phase === "fitting" || data?.phase === "choosing") {
           stage = data.phase === "fitting" ? "fitting the model" : "choosing a pair";
+          step?.("Priority fit");
           waitForStep(60000);
-        } else if (data?.result) resolve(data.result);
-        else reject(new Error(data?.error || "No fitting result received. Try again."));
+        } else if (data?.result) {
+          step?.("apply fit", data.timing);
+          resolve(data.result);
+        } else reject(new Error(data?.error || "No fitting result received. Try again."));
       };
       worker.onerror = worker.onmessageerror = () => {
         reject(new Error("The fitting worker could not run. Check Ready offline and reopen xado."));
       };
       waitForStep(10000);
-      worker.postMessage(request);
+      worker.postMessage(step ? { ...request, measure: true } : request);
     });
     if (request.ask) report("pair search complete");
     return result;
@@ -75,7 +91,7 @@ export async function fit(request: Request, signal?: AbortSignal): Promise<Resul
   }
 }
 
-// Reuse the worker's joint fit for Home and Rate until the next change
+// Reuse the worker's joint fit inside Rate until the next change
 // in eligibility. Recompute the variances at the current touch ages.
 async function tournamentSummaries(index: Index, now: number) {
   const cache = tournamentCache(index, now);
@@ -98,17 +114,15 @@ export async function tournamentRankings(index: Index): Promise<{
   total: TournamentTotals;
 }> {
   const at = Date.now();
+  if (index.data.info.model && !index.data.info.priorityPending) {
+    const saved = savedPriority(index, at);
+    if (!saved.missing) return saved;
+  }
   const { until } = tournamentCache(index, at);
   const summaries = await tournamentSummaries(index, at);
   if (Date.now() >= until) return tournamentRankings(index);
   const rows = rankTournaments(summaries, at);
-  const cards = rows.reduce((sum, row) => sum + row.cards, 0);
-  const total = {
-    variance: rows.reduce((sum, row) => sum + row.score, 0),
-    cards,
-    threshold: cards * variancePerCard(index),
-  };
-  return { rows, at, total };
+  return { rows, at, total: tournamentTotals(index, rows) };
 }
 
 // Compare both fits at the same instant, across every Priority tournament.
@@ -120,24 +134,21 @@ export async function withTotalVariance(index: Index, entry: Comparison, result:
   return { ...entry, totalVariance: { before, after } };
 }
 
-export async function refit(index: Index) {
+export async function refit(index: Index, step?: SaveStep) {
+  step?.("prepare Priority");
   const now = Date.now();
-  const result = await fit({
-    input: problem(index, undefined, now),
-    exclude: [],
-    ask: false,
-  });
+  const input = problem(index, undefined, now);
+  step?.("worker start", [`${input.answers.length} comparisons`]);
+  const result = await fit({ input, exclude: [], ask: false }, undefined, step);
   return applyFit(index, result, undefined, now);
 }
 
-// Build the replacement library before save commits it. A failed model fit
-// must leave both the old comparison and its fitted parameters in place.
-export async function deleteComparison(index: Index, id: string) {
+export function deleteComparison(index: Index, id: string) {
   const entry = index.comparisons.get(id);
   if (!entry) throw new Error("This comparison no longer exists.");
   const comparisons = index.data.comparisons.filter((c) => c.id !== id);
   const next = indexLibrary({ ...index.data, comparisons });
-  return entry.archived ? next : await refit(next);
+  return entry.archived ? next : deferPriority(next);
 }
 
 export function message(error: unknown) {

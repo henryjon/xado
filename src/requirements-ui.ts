@@ -2,6 +2,7 @@ import { indexLibrary } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import {
   comparisonHalfLifeDays,
+  deferPriority,
   ratingPower,
   ratingsPerRound,
   setRatePreference,
@@ -31,7 +32,6 @@ import {
   message,
   modal,
   panel,
-  refit,
   select,
   toggle,
 } from "./actions.ts";
@@ -252,14 +252,14 @@ const parameters = {
     label: "Variance per card",
     read: variancePerCard,
     description:
-      "Home shows a dot when total variance across all tournaments exceeds this value × the sum of the Cards column. The default is 1.",
+      "Home shows a dot if any active entry needs a fit, or if the last fitted variance exceeds this value × the sum of the Cards column. The default is 1.",
   },
   comparisonHalfLifeDays: {
     title: "Comparison half-life",
     label: "Half-life in days",
     read: comparisonHalfLifeDays,
     description:
-      "Each comparison’s weight halves after this many days. Saving refits Priority and keeps your comparison history intact.",
+      "Each comparison’s weight halves after this many days. Open Rate after saving to apply the change to Priority.",
   },
   scoreEntropy: {
     title: "Score",
@@ -284,17 +284,15 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
   amount.min = whole || key === "ratingPower" ? "1" : "0";
   amount.step = whole ? "1" : "any";
   const form = node("form", undefined, "tools parameter-form");
-  const action = needsRefit ? "Save and refit" : "Save";
-  const submit = node("button", action, "action primary");
+  const submit = node("button", "Save", "action primary");
   submit.type = "submit";
   const error = node("p", undefined, "notice");
   error.setAttribute("role", "alert");
   const info = index.data.info;
   const value = () => amount.value.trim() ? Number(amount.value) : NaN;
   function updateButton() {
-    // Let an existing library apply the default to its saved fits immediately.
-    submit.disabled = value() === current && !(needsRefit && info[key] === undefined);
-    submit.textContent = submit.disabled && info[key] !== undefined ? "Saved" : action;
+    submit.disabled = value() === current;
+    submit.textContent = submit.disabled && info[key] !== undefined ? "Saved" : "Save";
     error.textContent = "";
   }
   updateButton();
@@ -303,7 +301,6 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
     event.preventDefault();
     if (submit.disabled) return;
     submit.disabled = amount.disabled = true;
-    if (needsRefit) submit.textContent = "Refitting…";
     const setting = value();
     try {
       await actions.save(index, () => {
@@ -311,11 +308,11 @@ function parameterPanel(index: Index, actions: Actions, key: keyof typeof parame
           return setRatePreference(index, key, setting);
         }
         const updated = indexLibrary({ ...index.data, info: { ...info, [key]: setting } });
-        return needsRefit ? refit(updated) : updated;
+        return needsRefit ? deferPriority(updated) : updated;
       });
     } catch (e) {
       submit.disabled = amount.disabled = false;
-      submit.textContent = action;
+      submit.textContent = "Save";
       error.textContent = message(e);
     }
   };

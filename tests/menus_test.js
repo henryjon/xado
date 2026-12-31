@@ -38,7 +38,7 @@ import {
   webLink,
 } from "../dist/ui.js";
 import { cardFolder } from "../dist/tree.js";
-import { fixture, fixtureFolder } from "./fixture.js";
+import { fixture, fixtureFolder, withPriorities } from "./fixture.js";
 
 Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icons", async () => {
   const html = await Deno.readTextFile("dist/index.html");
@@ -1077,6 +1077,7 @@ Deno.test("All recurring stops at a Uniform participant, including nested folder
       index = ensureFolder(index, index.folders.get(id));
       if (id === 4) index = setRecurring(index, index.folders.get(id), true);
     }
+    index = indexLibrary(withPriorities(index.data));
     const marked = (note) => markTitle(new Element("span"), index, note).children.length;
     const folder = (id) => index.folders.get(id).metadata;
     assert.equal(marked(folder(2)), 0);
@@ -1122,7 +1123,7 @@ Deno.test("Data and Rate tournament rows open their folder or card after switchi
     // The folder and one card share ID 2. Both cards have the same title.
     data.folders[1].parameters.branch = "recursive";
     const base = indexLibrary(data);
-    const index = ensureFolder(base, base.folders.get(2));
+    const index = indexLibrary(withPriorities(ensureFolder(base, base.folders.get(2)).data));
     assert.notEqual(index.folders.get(2).metadata.id, 2);
     for (const page of ["Data", "Rate"]) {
       const { root, visited } = await openPriorityTable(page, index);
@@ -1173,6 +1174,7 @@ Deno.test("Priority table and Rate use the same tournaments and grouped probabil
     data.folders[3].parameters.oneMint = true;
     let index = indexLibrary(data);
     for (const id of [2, 3, 4]) index = ensureFolder(index, index.folders.get(id));
+    index = indexLibrary(withPriorities(index.data));
     for (const page of ["Data", "Rate"]) {
       const { root, visited } = await openPriorityTable(page, index);
       const picker = (name) =>
@@ -1210,7 +1212,7 @@ Deno.test("Data shows sampling probabilities and CSV export without starting a C
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
-    const data = fixture();
+    const data = withPriorities();
     data.notes[0].recurring = true;
     const preset = { label: "Normal", entropy: 2, available: [], unavailable: [], bounds: [] };
     data.info.settings = {
@@ -1237,7 +1239,7 @@ Deno.test("Data shows sampling probabilities and CSV export without starting a C
     contractView(root, {})(index);
     assert.ok(labels().includes("Choose a preset"));
     assert.ok(!labels().includes("Priority table"));
-    priorityTablePage(root, indexLibrary(fixture()), {});
+    priorityTablePage(root, indexLibrary(withPriorities()), {});
     assert.ok(labels().includes("ln P · Strong priority"));
     assert.ok(labels().includes("ln P · Weak priority"));
   } finally {
@@ -1246,7 +1248,7 @@ Deno.test("Data shows sampling probabilities and CSV export without starting a C
 });
 
 function requirementFixture() {
-  const data = fixture();
+  const data = withPriorities();
   data.info.settings = {
     rules: ["Workshop", "Tools", "Quiet", "Outdoors"].map((name) => ({
       name,
@@ -1539,7 +1541,7 @@ Deno.test("tables follow the last Contract's filters and preset only for the sam
   const scroll = globalThis.scrollTo;
   globalThis.scrollTo = () => {};
   try {
-    const data = fixture();
+    const data = withPriorities();
     data.notes[0].title = "A";
     data.notes[0].tags = ["tools"];
     data.notes[1].title = "B";
@@ -1742,11 +1744,11 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
   const previous = globalThis.document, worker = globalThis.Worker;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   const calls = [];
+  const scores = [[12, 16.04], [20.46, 0], [25.04, 0], [4, 5, 6, 4]];
   globalThis.Worker = class {
     terminate() {}
     postMessage(request) {
       calls.push(request);
-      const scores = [[12, 16.04], [20.46, 0], [25.04, 0], [4, 5, 6, 4]];
       const summaries = scores.map((variances, i) => ({
         tournament: i ? "xado::Group" + i : "xado",
         entries: variances.map((v) => ({
@@ -1759,14 +1761,24 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
   };
   try {
     const data = fixture();
+    const sample = data.notes[1];
+    data.notes = scores.flat().map((_, i) => ({ ...sample, id: i + 1 }));
+    data.info.count = data.notes.length;
+    data.states = scores.flat().map((variance, i) => ({
+      id: i + 1,
+      state: {
+        baseline_mean: 0,
+        freshness_independent: true,
+        covariance_by_parameter: { baseline: { baseline: variance } },
+      },
+    }));
     let index = indexLibrary(data);
     const tile = new Element("button"), badge = new Element("span");
     const update = rateBadge(tile, badge);
     const root = new Element("section");
-    const loading = update(index);
-    assert.ok(badge.hidden);
-    competitionsView(root, {})(index);
-    await loading;
+    update(index);
+    assert.equal(calls.length, 0);
+    await competitionsView(root, {})(index);
     assert.ok(!badge.textContent);
     assert.equal(badge.hidden, false);
     assert.match(tile["aria-label"], /Total variance is above/);
@@ -1818,7 +1830,7 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
     const changePower = async (power) => {
       show();
       await save(power, root.all.find((el) => el.name === "ratingPower"));
-      competitionsView(root, {})(index);
+      await competitionsView(root, {})(index);
       await update(index);
     };
     await changePower("1");
@@ -1862,37 +1874,30 @@ Deno.test("Home compares total variance with the sum of the Cards column and reu
   }
 });
 
-Deno.test("Rate badge retries a failed fit and constant ratings stay unchanged across midnight", async () => {
-  const worker = globalThis.Worker, clock = Date.now;
-  const midnight = new Date(2026, 11, 16).getTime();
-  let now = midnight - 1, attempts = 0;
-  Date.now = () => now;
+Deno.test("Home marks missing parameters without fitting, even below the variance threshold", () => {
+  const worker = globalThis.Worker;
+  let attempts = 0;
   globalThis.Worker = class {
-    terminate() {}
-    postMessage() {
+    constructor() {
       attempts++;
-      const entries = Array(2).fill({ recurring: false, cov: [[14]] });
-      const summaries = [{ tournament: "xado", entries }];
-      const data = attempts === 1 ? { error: "Fit failed" } : { result: { summaries } };
-      queueMicrotask(() => this.onmessage({ data }));
+      throw new Error("Unexpected worker");
     }
   };
   try {
-    const index = indexLibrary(fixture());
+    const data = fixture();
+    data.info.variancePerCard = 100000;
     const tile = new Element("button"), badge = new Element("span");
     const update = rateBadge(tile, badge);
-    await update(index);
+    update(indexLibrary(data));
+    assert.equal(badge.hidden, false);
+    assert.match(tile.title, /fit missing Priority/);
+    data.notes[0].live = true;
+    data.notes[1].live = true;
+    update(indexLibrary(data));
     assert.ok(badge.hidden);
-    assert.match(tile.title, /retry/);
-    await update(index);
-    assert.equal(badge.hidden, false);
-    now = midnight;
-    await update(index);
-    assert.equal(badge.hidden, false);
-    assert.equal(attempts, 2);
+    assert.equal(attempts, 0);
   } finally {
     globalThis.Worker = worker;
-    Date.now = clock;
   }
 });
 
@@ -1932,7 +1937,7 @@ Deno.test("Rate measures both totals at answer time and never saves a partial su
   }
 });
 
-Deno.test("Comparison half-life starts at 50 days, validates changes and refits Priority before saving", async () => {
+Deno.test("Comparison half-life starts at 50 days, validates changes and defers fitting to Rate", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
@@ -1959,10 +1964,7 @@ Deno.test("Comparison half-life starts at 50 days, validates changes and refits 
     };
     show();
     assert.equal(amount().value, "50");
-    assert.ok(form().all.some((el) => el.textContent === "Save and refit" && !el.disabled));
-    await submit();
-    assert.equal(index.data.info.comparisonHalfLifeDays, 50);
-    assert.equal(index.data.info.model.count, 1);
+    assert.ok(form().all.some((el) => el.textContent === "Save" && el.disabled));
     const saved = index;
     show();
     for (const value of ["", "0", "-1", "Infinity", "invalid"]) {
@@ -1973,7 +1975,8 @@ Deno.test("Comparison half-life starts at 50 days, validates changes and refits 
     await set("12.5");
     show();
     assert.equal(amount().value, "12.5");
-    assert.ok(index.fits.get(1).state.baseline_mean < saved.fits.get(1).state.baseline_mean);
+    assert.equal(index.data.states, saved.data.states);
+    assert.ok(index.data.info.priorityPending);
     assert.equal(index.data.info.ratingsPerRound, 7);
     assert.equal(index.data.info.scoreEntropy, 2.5);
     assert.equal(index.data.comparisons, initial.data.comparisons);
@@ -2257,7 +2260,10 @@ Deno.test("Rate refreshes cached rankings and card rounds at lockout expiry", as
   let now = clock();
   Date.now = () => now;
   try {
-    const data = fixture();
+    const data = withPriorities();
+    for (const { state } of data.states) {
+      state.covariance_by_parameter = { baseline: { baseline: 10 } };
+    }
     data.info.lockouts = [{ kind: "note", id: 2, until: now + 1 }];
     const index = indexLibrary(data);
     const page = (nid) => {
@@ -2340,6 +2346,16 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
       },
     }, ratePage(route).nid);
     await render(index);
+    const originalPair = root.all.filter((el) => el.className === "rate-title").map((el) =>
+      el.textContent
+    );
+    index = editCard(index, 4, { notes: "Edited during Rate" });
+    render(index);
+    assert.ok(find("Edited during Rate"));
+    assert.deepEqual(
+      root.all.filter((el) => el.className === "rate-title").map((el) => el.textContent),
+      originalPair,
+    );
     const seen = new Set();
     const checkPair = () => {
       const copies = root.all.filter((el) => el.className === "rate-copy");
@@ -2348,7 +2364,7 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
         const [title, maction, notes] = copy.children;
         const id = Number(title.textContent.split(" ")[1]);
         assert.equal(maction.textContent, "Do " + id);
-        assert.equal(notes.textContent, "Notes " + id);
+        assert.equal(notes.textContent, id === 4 ? "Edited during Rate" : "Notes " + id);
         return id;
       });
       assert.ok(pair.includes(4));
@@ -2759,7 +2775,7 @@ Deno.test("Contract lists recent touches in a table, newest first, before and af
   globalThis.scrollTo = () => {};
   try {
     const root = new Element("section");
-    const data = fixture();
+    const data = withPriorities();
     const now = Date.now();
     const add = (nid, hoursAgo, title) => {
       const at = now - hoursAgo * 3600000;
@@ -2825,7 +2841,9 @@ Deno.test("Contract offers one card by default and can choose any of many distin
       if (count > 1) data.info.contractOptions = count;
       for (const note of data.notes) note.title = "Task " + note.id;
       let saved;
-      contractView(root, { save: (_, apply) => saved = apply() })(indexLibrary(data));
+      contractView(root, { save: (_, apply) => saved = apply() })(
+        indexLibrary(withPriorities(data)),
+      );
       await find("Weak priority").onclick();
       assert.equal(boxes().length, count);
       assert.ok(find("No discrete requirements"));
@@ -2854,7 +2872,7 @@ Deno.test("New contract draws fresh choices with the same preset after a touch",
     const find = (text) => root.all.find((el) => el.textContent === text);
     const click = (text) => find(text).onclick();
     const drew = () => root.all.some((el) => el.textContent?.startsWith("Draw β"));
-    const data = fixture();
+    const data = withPriorities();
     data.info.contractOptions = 2;
     data.notes[0].recurring = true;
     const index = indexLibrary(data);
@@ -2957,7 +2975,7 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
         historical: [],
         homes: [],
       };
-      const index = indexLibrary(data);
+      const index = indexLibrary(withPriorities(data));
       const routes = [];
       let saved;
       const render = contractView(root, {
@@ -3005,7 +3023,7 @@ Deno.test("Touch with note records the selected Contract item’s own Score", as
   globalThis.scrollTo = () => {};
   try {
     for (const [k, letter] of ["A", "B"].entries()) {
-      const data = fixture();
+      const data = withPriorities();
       data.info.contractOptions = 2;
       data.notes[1].title = "Second";
       const index = indexLibrary(data);
@@ -3047,7 +3065,7 @@ Deno.test("Contract recomputes a recurring item's score when confirming a delaye
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   globalThis.scrollTo = () => {};
   try {
-    const data = fixture();
+    const data = withPriorities();
     data.info.contractOptions = 2;
     data.info.scoreEntropy = .7;
     data.notes[0].recurring = true;
@@ -3136,7 +3154,8 @@ Deno.test("comparison lists show both question ages before expansion and confirm
           return true;
         };
         await remove.onclick();
-        assert.equal(index.data.info.model.count, 0);
+        assert.equal(index.data.info.model, undefined);
+        assert.ok(index.data.info.priorityPending);
         assert.deepEqual(index.data.comparisons, remaining);
         assert.equal(index.data.touches, data.touches);
         renderActivity(index, page, "", true, actions);
@@ -3291,7 +3310,7 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
   try {
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
-    const data = fixture();
+    const data = withPriorities();
     data.info.contractOptions = 2;
     for (const note of data.notes) {
       note.title = "Task " + note.id;
@@ -3912,7 +3931,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
   }
 });
 
-Deno.test("direct card edits keep unrelated values, validate input and refit only after a move", async () => {
+Deno.test("direct card edits keep unrelated values and mark Priority stale only after a move", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
   dialog.showModal = () => dialog.open = true;
@@ -4392,6 +4411,7 @@ Deno.test("Tree offers Touch now and Claim only to active branch folders", async
       const data = fixture();
       data.folders[1].parameters.branch = branch;
       index = indexLibrary(data);
+      index = indexLibrary(withPriorities(ensureFolder(index, index.folders.get(2)).data));
       assert.deepEqual(buttons(2).map((el) => el.textContent), ["Touch now", "Claim"]);
       await buttons(2)[0].onclick();
       const pending = index.data.touches.at(-1);
@@ -4419,7 +4439,7 @@ Deno.test("Claim on a card records one new touch and claim together, or cancels 
   dialog.close = () => dialog.open = false;
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   try {
-    const data = fixture();
+    const data = withPriorities();
     data.notes[0].live = true;
     data.notes[0].fields.Notes = "Permanent card notes";
     let index = indexLibrary(data);
@@ -4612,7 +4632,7 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
     data.notes.push({ ...data.notes[1], id: 3 });
     data.info.count = data.notes.length;
     for (const note of data.notes) note.title = "Task " + note.id;
-    let index = indexLibrary(data);
+    let index = indexLibrary(withPriorities(data));
     const root = new Element("section");
     const render = contractView(root, {
       save: (_, change) => {
@@ -4670,7 +4690,7 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
   }
 });
 
-Deno.test("a mixed selection requires a destination and saves one change with a single refit", async () => {
+Deno.test("a mixed selection requires a destination and saves one change with a deferred refit", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
   dialog.showModal = () => dialog.open = true;
@@ -4810,7 +4830,7 @@ Deno.test("flat folders expose both rules and card and folder editors follow the
   }
 });
 
-Deno.test("Editing Recurring only refits an item that controls its own Priority", async () => {
+Deno.test("Editing Recurring only invalidates the fit for an item that controls its own Priority", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
   dialog.showModal = dialog.close = () => {};
@@ -4934,6 +4954,7 @@ Deno.test("inherited tags appear in Requirements and can be tapped on Contract c
     const rows = root.all.filter((el) => el.className === "rule-row");
     assert.equal(rows[1].children[2].textContent, "1");
     assert.ok(root.all.some((el) => el.textContent === "1 card · 2 folders"));
+    index = indexLibrary(withPriorities(index.data));
     contractView(root, actions)(index);
     await root.all.find((el) => el.textContent === "Work").onclick();
     const options = () => root.all.find((el) => el.className === "choices");
@@ -5028,7 +5049,7 @@ Deno.test("the folder editor renames the Tree entry and the card picker, indepen
   }
 });
 
-Deno.test("Edit folder offers valid parents, remembers the parent and refits only when needed", async () => {
+Deno.test("Edit folder offers valid parents, remembers the parent and invalidates Priority only when needed", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
   dialog.showModal = dialog.close = () => {};

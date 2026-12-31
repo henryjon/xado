@@ -7,7 +7,7 @@ import type { Touch } from "./history.ts";
 import type { Index } from "./storage.ts";
 import { cardTable, homeScoreFormat, markActivity, node, scoreLabel, timestamp } from "./ui.ts";
 
-export function claimFields(score: number, onNoBounty?: (checked: boolean) => void) {
+export function claimFields(score: number | Error, onNoBounty?: (checked: boolean) => void) {
   const { control, el: none } = switchControl("No bounty", false);
   const amount = node("fieldset");
   const factor = input("", "0 to 1");
@@ -23,11 +23,11 @@ export function claimFields(score: number, onNoBounty?: (checked: boolean) => vo
   const shortcuts = node("div", undefined, "bounty-options");
   const value = () => factor.value.trim() ? Number(factor.value) : NaN;
   function update() {
-    amount.hidden = amount.disabled = none.checked;
+    amount.hidden = amount.disabled = none.checked || typeof score !== "number";
     const bounty = value();
     preview.textContent = none.checked
       ? "No score will be saved."
-      : validBounty(bounty)
+      : typeof score === "number" && validBounty(bounty)
       ? "Points · " + homeScoreFormat.format(score * bounty)
       : "";
     for (const choice of choices) {
@@ -51,8 +51,11 @@ export function claimFields(score: number, onNoBounty?: (checked: boolean) => vo
   update();
   return {
     controls: [control, amount, preview, label("Note (optional)", note)],
-    read: (): Claim =>
-      none.checked ? { noBounty: true, note: note.value } : { bounty: value(), note: note.value },
+    read: (): Claim => {
+      if (none.checked) return { noBounty: true, note: note.value };
+      if (typeof score !== "number") throw score;
+      return { bounty: value(), note: note.value };
+    },
   };
 }
 

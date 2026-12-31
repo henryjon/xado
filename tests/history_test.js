@@ -15,7 +15,7 @@ import { cardGapHistory, gapsAt } from "../dist/gaps.js";
 import { scoreHistory, todayScoreLabel } from "../dist/statistics.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
-import { fixture } from "./fixture.js";
+import { fixture, withPriorities } from "./fixture.js";
 import { server } from "./server.js";
 
 function exampleBackup() {
@@ -106,7 +106,7 @@ Deno.test("the claim cutoff uses Vienna midnight even for earlier versions of th
 });
 
 Deno.test("No bounty closes a pending touch with no score and keeps both notes after restore", () => {
-  const pending = touch(indexLibrary(fixture()), 1, "Planned");
+  const pending = touch(indexLibrary(withPriorities()), 1, "Planned");
   const { id } = pending.data.touches.at(-1);
   const closed = claimTouch(pending, id, { noBounty: true, note: "Cancelled" });
   const restored = readBackup(JSON.stringify(closed.data));
@@ -127,7 +127,7 @@ Deno.test("claiming credits the original touch day and survives restart, backup 
   globalThis.indexedDB = database();
   try {
     Date.now = () => monday;
-    const pending = touch(indexLibrary(fixture()), 1, "Plan");
+    const pending = touch(indexLibrary(withPriorities()), 1, "Plan");
     const event = pending.data.touches.at(-1);
     assert.equal(event.bounty, null);
     assert.equal(event.claimedAt, undefined);
@@ -393,7 +393,7 @@ Deno.test("restore rejects standalone card and history files, invalid events and
   }
 });
 
-Deno.test("a failed comparison refit leaves the original library intact", async () => {
+Deno.test("deleting a comparison needs no worker and leaves the original library intact", () => {
   const data = exampleBackup();
   data.info.settings = { rules: [], historical: [], presets: [], homes: [] };
   const index = indexLibrary(data);
@@ -405,32 +405,34 @@ Deno.test("a failed comparison refit leaves the original library intact", async 
         throw new Error("Fit failed");
       }
     };
-    await assert.rejects(deleteComparison(index, data.comparisons[0].id), /Fit failed/);
+    const next = deleteComparison(index, data.comparisons[0].id);
+    assert.ok(next.data.info.priorityPending);
+    assert.equal(next.data.states, index.data.states);
     assert.deepEqual(index.data, before);
   } finally {
     globalThis.Worker = worker;
   }
 });
 
-Deno.test("deleting by comparison ID refits Priority, survives restart and syncs", async () => {
+Deno.test("deleting by comparison ID defers the refit through restart and sync", async () => {
   const data = exampleBackup();
   data.info.settings = { rules: [], historical: [], presets: [], homes: [] };
   data.info.variancePerCard = 21.75;
   data.info.ratingPower = 1.75;
   const base = await refit(indexLibrary(data));
   const [first, second, archived] = data.comparisons;
-  const sent = await deleteComparison(base, archived.id);
+  const sent = deleteComparison(base, archived.id);
   assert.equal(sent.data.info.model, base.data.info.model);
   assert.equal(sent.data.states, base.data.states);
   assert.deepEqual(sent.data.comparisons, [first, second]);
   assert.equal(sent.data.info.model.count, 2);
-  const next = await deleteComparison(sent, second.id);
-  assert.equal(next.data.info.model.count, 1);
-  assert.notEqual(next.fits.get(1), sent.fits.get(1));
+  const next = deleteComparison(sent, second.id);
+  assert.ok(next.data.info.priorityPending);
+  assert.equal(next.fits.get(1), sent.fits.get(1));
   assert.equal(next.data.touches, base.data.touches);
   assert.deepEqual(next.data.comparisons, [first]);
   assert.deepEqual(base.data.comparisons, [first, second, archived]);
-  await assert.rejects(deleteComparison(next, second.id), /no longer exists/);
+  assert.throws(() => deleteComparison(next, second.id), /no longer exists/);
   const secret = "1b".repeat(24);
   using host = await server(secret);
   const old = await syncOnce(
@@ -454,8 +456,11 @@ Deno.test("deleting by comparison ID refits Priority, survives restart and syncs
     assert.equal(phone.library.data.info.variancePerCard, 21.75);
     assert.equal(phone.library.data.info.ratingPower, 1.75);
     assert.deepEqual(selectEvents(phone.library, "#comparisons/45", "", true, ""), []);
-    const empty = await deleteComparison(phone.library, first.id);
-    assert.equal(empty.data.info.model.count, 0);
+    const fitted = await refit(phone.library);
+    assert.equal(fitted.data.info.model.count, 1);
+    assert.equal(fitted.data.info.priorityPending, undefined);
+    const empty = deleteComparison(fitted, first.id);
+    assert.equal((await refit(empty)).data.info.model.count, 0);
     assert.equal(empty.comparisons.size, 0);
   } finally {
     globalThis.indexedDB = previous;

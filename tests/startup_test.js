@@ -80,6 +80,10 @@ function browser() {
     navigator: { onLine: false },
     location: { hash: "", reload: () => state.reloads++ },
     history: {
+      replaceState(state, _, route) {
+        this.state = state;
+        location.hash = route || "";
+      },
       pushState(state, _, route) {
         this.state = state;
         location.hash = route;
@@ -278,6 +282,9 @@ async function fillMissingMint(get) {
   const find = (text) => page.all.find((el) => el.textContent === text);
   get("brand").onclick();
   get("competitions").onclick();
+  for (let i = 0; i < 250 && !find("1 to set"); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
   // There is only one active card, so no pair is possible.
   assert.ok(find("1 to set"));
   await find("Mint").onclick();
@@ -302,9 +309,105 @@ async function fillMissingMint(get) {
   assert.equal(library.comparisons.size, 0);
 }
 
+async function deferredCardSaves(get) {
+  const dialog = get("edit-dialog");
+  const submit = () => dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+  const find = (text) => get("workspace").all.find((el) => el.textContent === text);
+  const log = () => get("startup-log").textContent;
+  const db = await openLibrary();
+  const original = (await loadLocal(db)).library;
+  const Worker = globalThis.Worker;
+  let starts = 0;
+  globalThis.Worker = class extends Worker {
+    constructor(...args) {
+      starts++;
+      super(...args);
+    }
+  };
+  try {
+    get("brand").onclick();
+    assert.ok(get("rate-badge").hidden);
+    get("add").onclick();
+    const title = dialog.all.find((el) => el.autofocus);
+    title.value = " ";
+    await submit();
+    assert.ok(dialog.open);
+    assert.match(log(), /Add card · failed during update library/);
+    title.value = "Secret example";
+    await submit();
+    assert.ok(!dialog.open);
+    assert.ok(!get("rate-badge").hidden);
+    const saved = (await loadLocal(db)).library;
+    const id = saved.data.notes.find((n) => n.title === title.value).id;
+    assert.ok(saved.data.info.priorityPending);
+    assert.deepEqual(saved.data.states, original.data.states);
+    assert.match(
+      log(),
+      /Add card · saved in \d+ ms .*IndexedDB wait .*queue writes .*commit .*redraw/,
+    );
+    get("browse").onclick();
+    clickRow(get, "nid", id);
+    assert.ok(get("metadata").all.some((el) => /Open Rate/.test(el.textContent)));
+    get("title").children[0].onclick();
+    dialog.all.find((el) => el.autofocus).value = "Edited private title";
+    await submit();
+    assert.match(log(), /Edit card · saved in \d+ ms/);
+    assert.ok(!log().includes("Secret example") && !log().includes("Edited private title"));
+    await get("card-actions").all.find((el) => el.textContent === "Claim").onclick();
+    assert.ok(dialog.all.some((el) => /Open Rate/.test(el.textContent)));
+    await submit();
+    assert.ok(dialog.open);
+    const unscored = dialog.all.find((el) => el.className === "switch").children[1];
+    unscored.checked = true;
+    unscored.onchange();
+    await submit();
+    assert.ok(!dialog.open);
+    const touch = (await loadLocal(db)).library.data.touches.find((t) => t.nid === id);
+    assert.equal(touch.score, undefined);
+    get("brand").onclick();
+    get("contract").onclick();
+    assert.ok(!find("Choose a preset"));
+    assert.ok(find("Open Rate"));
+    assert.equal(starts, 0);
+    await find("Open Rate").onclick();
+    for (let i = 0; i < 250 && !find("Tournament uncertainty"); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.ok(find("Tournament uncertainty"), log());
+    assert.equal(starts, 1);
+    const after = (await loadLocal(db)).library;
+    assert.ok(after.fits.has(id));
+    assert.equal(after.data.info.priorityPending, undefined);
+    assert.equal(after.comparisons.size, original.comparisons.size);
+    assert.match(log(), /Rate · saved in .*Priority fit .*optimise .*factor .*project/);
+    get("brand").onclick();
+    assert.ok(get("rate-badge").hidden);
+    get("contract").onclick();
+    assert.ok(find("Choose a preset"));
+    get("brand").onclick();
+    get("competitions").onclick();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.ok(find("Tournament uncertainty"));
+    assert.equal(starts, 1);
+  } finally {
+    globalThis.Worker = Worker;
+    db.close();
+  }
+}
+
 Deno.test("the built HTML entry opens saved cards and supports individual and group edits offline", async () => {
   using env = browser();
   const data = fixture();
+  data.info.settings = { rules: [], presets: [], historical: [], homes: [] };
+  data.info.variancePerCard = 100000;
+  data.states.push({
+    id: 2,
+    state: {
+      baseline_mean: 0,
+      freshness_independent: true,
+      covariance_by_parameter: { baseline: { baseline: 1 } },
+    },
+  });
   data.folders.push(fixtureFolder(3, 2, "xado::Child::Nested"));
   data.notes[0].live = true;
   data.notes[0].title = "Private card";
@@ -467,6 +570,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   table.children[1].children[0].onclick();
   assert.equal(location.hash, "#card/1");
   await fillMissingMint(get);
+  await deferredCardSaves(get);
 });
 
 Deno.test("a missing export leaves offline repair and private diagnostics working", async () => {

@@ -3,7 +3,7 @@ import { indexLibrary, readBackup, score } from "../dist/storage.js";
 import { prepare } from "../dist/contract.js";
 import { changeTouch, claimTouch, setRecurring, touch, touchAndClaim } from "../dist/editor.js";
 import { folderGapHistory } from "../dist/gaps.js";
-import { fixture, fixtureFolder } from "./fixture.js";
+import { fixture, fixtureFolder, withPriorities } from "./fixture.js";
 
 function folderLibrary() {
   const data = fixture();
@@ -55,7 +55,7 @@ Deno.test("folder metadata stays separate from active notes and supplies scores 
 
 Deno.test("folder touches update the branch entry, never a card with the same numeric ID", () => {
   for (const branch of ["one", "recursive"]) {
-    const data = folderLibrary();
+    const data = withPriorities(folderLibrary());
     const folder = data.folders[1];
     folder.parameters.branch = branch;
     folder.parameters.oneGap = true;
@@ -103,17 +103,17 @@ Deno.test("new folder touches require an active Priority branch, even when addre
   assert.throws(() => touch(indexLibrary(nested), inside), /active Uniform or Recursive/);
 });
 
-Deno.test("a first direct claim can create folder metadata without creating a card", () => {
+Deno.test("a first unscored claim can create folder metadata without creating a card", () => {
   const data = fixture();
   data.folders[1].parameters.branch = "recursive";
   const index = indexLibrary(data);
   const at = Date.now() - 7200000;
-  const saved = touchAndClaim(index, index.folders.get(2), { bounty: .25 }, at);
+  const saved = touchAndClaim(index, index.folders.get(2), { noBounty: true }, at);
   const restored = readBackup(JSON.stringify(saved.data));
   const metadata = restored.folders.get(2).metadata;
   const event = restored.touches.get(metadata.id + "/" + at);
   assert.equal(event.title, "Child");
-  assert.equal(event.bounty, .25);
+  assert.equal(event.score, undefined);
   assert.deepEqual(metadata.touches, [at]);
   assert.deepEqual(restored.data.notes, data.notes);
   assert.equal(index.folders.get(2).metadata, undefined);

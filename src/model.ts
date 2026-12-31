@@ -154,7 +154,9 @@ function groups(players: Player[], key: (p: Player) => string) {
   });
   return Array.from(map.values());
 }
-export function fitModel(input: Problem) {
+export type FitCheckpoint = (step: "optimise" | "factor" | "project", count: number) => void;
+
+export function fitModel(input: Problem, checkpoint?: FitCheckpoint) {
   const { players, answers } = input;
   const n = players.length;
   const pos = new Map(players.map((p, i) => [p.nid, i]));
@@ -296,6 +298,7 @@ export function fitModel(input: Problem) {
     return loss;
   }
   const fitted = minimize(new Float64Array(start), positive, evaluate);
+  checkpoint?.("optimise", fitted.iter);
   const { x, g } = fitted;
   evaluate(x, g);
   const means = players.map((p, i) =>
@@ -327,6 +330,7 @@ export function fitModel(input: Problem) {
     if (!(row[i] > 0)) throw new Error("Could not estimate model uncertainty.");
     L.push(row);
   }
+  checkpoint?.("factor", free.length);
   // For H=LL', dot(L^-1 a, L^-1 b) = a' H^-1 b. Keep only the
   // projections needed by the current question, never sync the dense H.
   function whiten(at: number) {
@@ -352,6 +356,7 @@ export function fitModel(input: Problem) {
     const cov = vectors.map((v) => vectors.map((w) => dot(v, w)));
     return { ...p, mean: means[i], vectors, cov, last: latest[i] };
   });
+  checkpoint?.("project", curves.length);
   // Keep the small marginal covariance matrices for the ranking cache.
   // Time changes the projection of each matrix without requiring another fit.
   const summaries: TournamentSummary[] = [];

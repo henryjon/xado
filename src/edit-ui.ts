@@ -32,7 +32,7 @@ import {
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
 import { claimFields } from "./claim-ui.ts";
-import { itemLockouts, itemScore, lockoutScope } from "./contract.ts";
+import { itemLockouts, lockoutScope, scorePreview } from "./contract.ts";
 import type { Touch } from "./history.ts";
 import { itemRecurrence, mintOwner, recurrenceAt } from "./parameters.ts";
 import { mintPicker } from "./mint-ui.ts";
@@ -74,6 +74,7 @@ function deleteCardButton(index: Index, actions: Actions, note: Note) {
         index,
         () => deleteCard(index, note.id),
         true,
+        "Delete card",
       );
       dialog?.close();
     } finally {
@@ -173,6 +174,7 @@ export function moveCardsDialog(index: Index, actions: Actions, selected: Readon
       index,
       () => moveCards(index, ids, Number(destination.value)),
       true,
+      "Move cards",
     ), caption);
   destination.onchange = () => {
     submit.disabled = !destination.value || (sameFolder && Number(destination.value) === first.id);
@@ -303,7 +305,7 @@ export function editCardField(index: Index, actions: Actions, note: Note, field:
     const change: Partial<CardEdit> = field === "Tags"
       ? { tags: tagList(control.value) }
       : { [textKeys[field]]: control.value };
-    return actions.save(index, () => editCard(index, note.id, change));
+    return actions.save(index, () => editCard(index, note.id, change), false, "Edit card");
   });
 }
 
@@ -395,7 +397,12 @@ export function edit(
           parentId: destinationId,
           itemTitle: folderInputs.itemTitle(),
         };
-        return actions.save(index, () => editFolder(index, folder, data), needsRefit);
+        return actions.save(
+          index,
+          () => editFolder(index, folder, data),
+          needsRefit,
+          "Edit folder",
+        );
       }
       const data = {
         ...values,
@@ -404,14 +411,19 @@ export function edit(
         live: live?.el.checked,
         folder: destinationId,
       };
-      return actions.save(index, () => {
-        // Create a missing inbox and its first card in the same local transaction.
-        if (destination.value === "inbox") {
-          const next = addFolder(index, folder, "inbox");
-          return editCard(next, undefined, { ...data, folder: next.data.folders.at(-1)!.id });
-        }
-        return editCard(index, existing?.id, data);
-      }, needsRefit);
+      return actions.save(
+        index,
+        () => {
+          // Create a missing inbox and its first card in the same local transaction.
+          if (destination.value === "inbox") {
+            const next = addFolder(index, folder, "inbox");
+            return editCard(next, undefined, { ...data, folder: next.data.folders.at(-1)!.id });
+          }
+          return editCard(index, existing?.id, data);
+        },
+        needsRefit,
+        existing ? "Edit card" : "Add card",
+      );
     },
     "Save",
     remove,
@@ -582,14 +594,16 @@ export function touchWithNoteButton(
 export function claimButton(index: Index, actions: Actions, target: TouchTarget) {
   const open = button("Claim", () => {
     const { index: ready, note } = touchTarget(index, target);
-    const score = itemScore(ready, note);
+    const score = scorePreview(ready, note);
     const warning = node(
       "p",
       "This uses the score at claim time. Points go to the earlier touch time.",
       "notice",
     );
     const timing = timingInput("touch", { hint: warning });
-    const currentScore = scoreLabel(score, "Current score");
+    const currentScore = typeof score === "number"
+      ? scoreLabel(score, "Current score")
+      : node("p", score.message + " You can still choose No bounty.", "notice");
     const fields = claimFields(score, (noBounty) => {
       warning.hidden = currentScore.hidden = noBounty;
     });

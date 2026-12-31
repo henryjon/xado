@@ -33,14 +33,20 @@ import {
   prepare,
   presetScores,
 } from "../dist/contract.js";
-import { answer, applyFit, comparisonHalfLifeDays, problem } from "../dist/competitions.js";
-import { fit } from "../dist/actions.js";
+import {
+  answer,
+  applyFit,
+  comparisonHalfLifeDays,
+  problem,
+  savedPriority,
+} from "../dist/competitions.js";
+import { fit, refit } from "../dist/actions.js";
 import { fitModel } from "../dist/model.js";
 import { runFit } from "../dist/fitting.js";
 import { scoreHistory } from "../dist/statistics.js";
 import { syncOnce } from "../dist/sync.js";
 import { server } from "./server.js";
-import { fixture } from "./fixture.js";
+import { fixture, withPriorities } from "./fixture.js";
 import { database } from "./indexed_db.js";
 
 const rule = {
@@ -64,7 +70,7 @@ const edit = {
   folder: 1,
 };
 const configured = (options) => {
-  const data = fixture();
+  const data = withPriorities();
   if (options !== undefined) data.info.contractOptions = options;
   data.notes[0].tags = ["tools"];
   data.states[0].state.freshness_independent = true;
@@ -72,6 +78,50 @@ const configured = (options) => {
   return indexLibrary(data);
 };
 const close = (a, b, tolerance = 1e-7) => assert.ok(Math.abs(a - b) < tolerance, a + " vs " + b);
+
+Deno.test("missing Priority prevents a draw and a scored touch until Rate fits it", async () => {
+  const initial = await refit(configured());
+  const next = editCard(initial, undefined, edit);
+  const note = next.data.notes.at(-1);
+  assert.equal(savedPriority(next).missing, 1);
+  assert.equal(next.data.states, initial.data.states);
+  const missing = /Open Rate to fit missing parameters/;
+  assert.throws(() => offer(prepare(next), preset, filters()), missing);
+  assert.throws(() => touch(next, note.id), missing);
+  assert.throws(() => touchAndClaim(next, note.id, { bounty: 1 }), missing);
+  assert.equal(next.data.touches, initial.data.touches);
+  const unscored = touchAndClaim(next, note.id, { noBounty: true });
+  assert.equal(unscored.data.touches.at(-1).score, undefined);
+  const fitted = await refit(next);
+  assert.equal(savedPriority(fitted).missing, 0);
+  assert.equal(fitted.fits.get(note.id).state.baseline_mean, 0);
+  assert.ok(Number.isFinite(touch(fitted, note.id).data.touches.at(-1).score));
+  assert.equal(offer(prepare(fitted), preset, filters()).base.leaves.length, 3);
+});
+
+Deno.test("unfitted inactive cards wait for activation and Uniform children use the folder fit", async () => {
+  const initial = await refit(configured());
+  const next = editCard(initial, undefined, edit);
+  const note = next.data.notes.at(-1);
+  const now = Date.now();
+  const locked = lock(next, { kind: "note", id: note.id, until: now + 60000 });
+  assert.equal(savedPriority(locked, now + 60000).missing, 1);
+  for (const index of [setLive(next, note.id, true), locked]) {
+    assert.equal(savedPriority(index, now).missing, 0);
+    assert.equal(offer(prepare(index, now), preset, filters()).base.leaves.length, 2);
+    assert.throws(() => touch(index, note.id), /Make the item active/);
+    const reference = { ...preset, bounds: [{ op: ">=", nid: note.id }] };
+    assert.throws(() => distribution(prepare(index, now), reference, filters()), /inactive.*Rate/);
+  }
+  const ready = ensureFolder(initial, initial.folders.get(2));
+  const shared = await refit(updateParameters(ready, 2, {
+    ...ready.folders.get(2).parameters,
+    branch: "one",
+  }));
+  const added = editCard(shared, undefined, { ...edit, folder: 2 });
+  assert.equal(savedPriority(added).missing, 0);
+  assert.equal(offer(prepare(added), preset, filters()).base.leaves.length, 3);
+});
 
 Deno.test("recover private settings only with a validated full library", () => {
   const data = configured().data;
@@ -114,7 +164,7 @@ Deno.test("the theme survives backup, offline restart and encrypted sync", async
 });
 
 Deno.test("a card touch syncs its freshly calculated Score and clears Live after offline restart", async () => {
-  const data = fixture();
+  const data = withPriorities();
   data.info.scoreEntropy = .76;
   data.notes[0].live = true;
   data.notes[0].tags = ["tools", "live::other"];
@@ -163,7 +213,7 @@ Deno.test("a card touch syncs its freshly calculated Score and clears Live after
 });
 
 Deno.test("manual touches score a Live card against the other cards before clearing Live", () => {
-  const data = fixture();
+  const data = withPriorities();
   data.info.scoreEntropy = .7;
   data.notes.push({ ...data.notes[1], id: 3 });
   data.info.count = 3;
@@ -239,7 +289,10 @@ Deno.test("Contract defaults to one option, bounds each draw by eligibility and 
   for (let id = 3; id <= 6; id++) data.notes.push({ ...data.notes[1], id });
   data.info.count = data.notes.length;
   const draw = (count, keep = [], veto = false) => {
-    const index = indexLibrary({ ...data, info: { ...data.info, contractOptions: count } });
+    const index = indexLibrary({
+      ...withPriorities(data),
+      info: { ...data.info, contractOptions: count },
+    });
     const s = prepare(index);
     const p = filters();
     if (veto) p.overrides.set("Tools", false);
@@ -261,7 +314,7 @@ Deno.test("Contract defaults to one option, bounds each draw by eligibility and 
 });
 
 Deno.test("Contract reaches target entropy, recalibrates after a draw and keeps eligible candidates", () => {
-  const index = editCard(configured(2), undefined, edit);
+  const index = indexLibrary(withPriorities(editCard(configured(2), undefined, edit).data));
   const s = prepare(index);
   const p = filters();
   const draw = offer(s, preset, p, [], () => 0);
@@ -287,6 +340,7 @@ Deno.test("Contract reaches target entropy, recalibrates after a draw and keeps 
 Deno.test("recursive probabilities multiply down the tree and Uniform gives siblings equal probability", () => {
   let i = editCard(configured(), undefined, edit);
   i = ensureFolder(i, i.folders.get(2));
+  i = indexLibrary(withPriorities(i.data));
   const set = (branch) => updateParameters(i, 2, { ...i.folders.get(2).parameters, branch });
   const recursive = distribution(
     prepare(set("recursive")),
@@ -319,7 +373,7 @@ Deno.test("a saved nested Branch cannot split a Uniform draw into unequal groups
       branch,
     });
   index = change(nested, "recursive");
-  index = change(2, "one");
+  index = indexLibrary(withPriorities(change(2, "one").data));
   const draw = () => distribution(prepare(index), preset, filters());
   const uniform = draw();
   assert.deepEqual(uniform.tables.map((t) => t.folder.id), [1, 2]);
@@ -394,7 +448,7 @@ Deno.test("manual touches use the outermost branch Priority even if one of its c
       state: { baseline_mean: folder.id === 2 ? 2 : 100, freshness_independent: true },
     });
   }
-  index = indexLibrary(data);
+  index = indexLibrary(withPriorities(data));
   const baseline = distribution(prepare(index), { ...preset, entropy: 1.15 }, filters());
   const mean = 2 * Math.exp(baseline.tables[0].entries.find((e) => e.child).log);
   const expected = Math.exp(baseline.beta * (2 - mean));
@@ -410,7 +464,11 @@ Deno.test("manual touches use the outermost branch Priority even if one of its c
     close(touch(index, id).data.touches.at(-1).score, expected);
   }
   data.info.scoreEntropy = .8;
-  const locked = lock(indexLibrary(data), { kind: "note", id: 1, until: Date.now() + 60000 });
+  const locked = lock(indexLibrary(withPriorities(data)), {
+    kind: "note",
+    id: 1,
+    until: Date.now() + 60000,
+  });
   close(itemScore(locked, locked.notes.get(1)), itemScore(locked, locked.notes.get(2)));
   assert.ok(itemScore(locked, locked.notes.get(1)) > 1);
 });
@@ -454,7 +512,11 @@ Deno.test("recursive siblings share their root score regardless of the other cho
   assert.deepEqual(limited.items.map((item) => item.note.id), [direct]);
   close(limited.scores[0], Math.exp(-baseline.beta * reference));
   // With only one root branch, changes within its subtournaments cannot change the expectation.
-  const locked = lock(index, { kind: "note", id: direct, until: s.now + 1000 });
+  const locked = lock(indexLibrary(withPriorities(index.data)), {
+    kind: "note",
+    id: direct,
+    until: s.now + 1000,
+  });
   locked.data.info.scoreEntropy = .8;
   const siblings = offer(prepare(locked, s.now), preset, filters(), [1, 2]);
   assert.ok(siblings.base.beta > 0);
@@ -462,7 +524,7 @@ Deno.test("recursive siblings share their root score regardless of the other cho
 });
 
 Deno.test("the Score baseline applies lockouts and ignores limits and requirements", () => {
-  const index = editCard(configured(2), undefined, edit);
+  const index = indexLibrary(withPriorities(editCard(configured(2), undefined, edit).data));
   const direct = index.data.notes.at(-1).id;
   const now = Date.now();
   index.data.info.scoreEntropy = .8;
@@ -503,7 +565,7 @@ Deno.test("a claim for an earlier touch uses the current score and credits the e
   const at = now - 2 * 3600000;
   Date.now = () => now;
   try {
-    const data = fixture();
+    const data = withPriorities();
     data.notes[0].recurring = true;
     data.notes[0].touches = [now - 17.5 * 3600000];
     data.states[0].state.baseline_mean = .5;
@@ -527,7 +589,7 @@ Deno.test("a claim for an earlier touch uses the current score and credits the e
 });
 
 Deno.test("a touch saves the unrounded Score from before the recurring Priority changes", () => {
-  const data = fixture();
+  const data = withPriorities();
   data.notes[0].recurring = true;
   data.states[0].state.baseline_mean = .5;
   data.info.scoreEntropy = .7;

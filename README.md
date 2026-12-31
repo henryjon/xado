@@ -31,7 +31,7 @@ Tap **Lockout** on a card or open a folder in **Tree** and tap **Lockout**. The 
 
 All times use your device’s local time zone and a 24-hour clock. In **Claim**, **Edit touch** and **Lockout**, choose the date, hour (00–23) and minute (00–59). For example, select **00** and **00** for midnight.
 
-Every card shows its current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
+Cards with a fitted Priority show their current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
 
 **Time ago** and **Duration** use case-sensitive units. Enter `2m` for two months (60 days), `2M` for two minutes or `2S` for two seconds. Hours, days, weeks and years use `h`, `d`, `w` and `y`.
 
@@ -80,7 +80,7 @@ Tap **Data** on the home screen. Use **Data** above any of these views to return
 
 In the **Priority table**, each **ln P** column shows the natural log of the entry’s overall sampling probability for that preset. A folder’s probability is the sum for its eligible cards. **Export all as CSV** exports all Priority tournaments. If you just left Contract, the tables use its temporary filters and sort by the selected preset. **Reset table view** clears those choices. They also clear when the library changes or you restart xado.
 
-To delete one comparison, open it in **Data → Comparisons** or an item’s **View comparisons** list. Tap **Delete comparison** and confirm. This removes the result from both participants’ histories and syncs the deletion. For a current comparison, xado refits Priority and saves both changes together. If the fit fails, the comparison stays in place. Archived comparisons have no effect on the model.
+To delete one comparison, open it in **Data → Comparisons** or an item’s **View comparisons** list. Tap **Delete comparison** and confirm. This removes the result from both participants’ histories and syncs the deletion. Deleting a current comparison marks Priority for a refresh the next time you open Rate. Archived comparisons have no effect on the model.
 
 ## Statistics
 
@@ -108,8 +108,8 @@ Tap the gear on the home screen. Use **Settings** above each screen to return to
   - **Rate** opens a folder with five settings.
     - **Round length → Ratings per round** defaults to 5 and accepts whole numbers of at least 1. A draw counts as one rating. Editing or skipping a pair does not count.
     - **Pair selection → Power (p)** defaults to **2**. Enter any finite number of at least 1, including decimals. At 1, Rate seeks the largest expected reduction in total variance. Higher powers give more weight to large improvements in individual ratings. Changing this setting affects the next pair search and leaves tournament rankings and the Home badge unchanged.
-    - **Rate badge → Variance per card** defaults to **1**. A red dot appears on Home when total variance across all tournaments exceeds this value multiplied by the sum of the **Cards** column. A competing folder counts once. You can enter zero or a positive decimal.
-    - **Comparison half-life** defaults to **50 days**. Enter any positive number of days, including a decimal. Tap **Save and refit** to refit Priority.
+    - **Rate badge → Variance per card** defaults to **1**. A red dot appears on Home if an active participant is missing a fit, or if the total variance from the last fit exceeds this value multiplied by the sum of the **Cards** column. A competing folder counts once. You can enter zero or a positive decimal.
+    - **Comparison half-life** defaults to **50 days**. Enter any positive number of days, including a decimal. Tap **Save**. The new half-life takes effect the next time you open **Rate**.
   - **Score** starts with a baseline entropy of **4 bits**. Enter any nonnegative number, including a decimal. Lower targets favour higher Priority cards. This setting leaves the draw presets unchanged.
 - **Appearance** lets you choose **Light** or **Dark**. Light is the default. Your selection saves immediately and syncs to your other devices.
 
@@ -140,7 +140,13 @@ Each choice shows the card’s own **Score**, calculated the same way as on the 
 
 ## Rate
 
-Open **Rate** to rank tournaments with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
+Only **Rate** fits Priority. Adding and editing cards, opening Home, syncing and using Contract never run a fit. Open **Rate** to fill missing parameters or apply pending changes. Wait for the tournament list. The updated fit saves locally and syncs as usual. You can leave without answering a comparison.
+
+Home uses the last saved fit at the current touch ages. An unfitted active entry turns the Rate dot red even in a tournament of one. A Uniform folder supplies one Priority for its contents. Inactive items can wait until they become active. If a direct touch or preset uses an inactive item with no fit, turn off Live or let its lockout end before opening Rate.
+
+**Contract**, the **Priority table** and scored touches need a fitted Priority for each entry in their calculation. If a parameter is missing, xado directs you to **Rate**. An explicit zero is a valid fitted value. You can still browse, edit, claim a touch that already has a saved Score, or use **Claim → No bounty**.
+
+**Rate** ranks tournaments with at least two participants. Each active recursive Priority tournament has its own row. **Start highest** picks the first row. You can also tap any row to start that tournament. All questions in the session stay within it, including after skipping, editing or continuing a round.
 
 When any item has **0 min**, **Mint** appears beside the **Rate** heading with a count. Tap it and choose a positive duration to save it and advance to the next item. **Skip** keeps the value at zero and moves on. Each **One Mint** folder appears once for its whole subtree. Live and locked cards are included. Once all durations are positive, the button disappears from Rate. These edits leave comparisons and total variance unchanged.
 
@@ -239,7 +245,7 @@ The green **∞** marks items that are recurring, including those covered by a f
 
 A **Uniform** folder shares its Priority score with its contents. Its own **Recurring** switch controls the shared score. For example, a recurring link inbox can contain one-off links. Turn on **All recurring** inside the inbox to make the links recurring too. The folder’s touch history determines its shared score. Touching a link records a touch on that link alone.
 
-Use the **Recurring** switch in card details or directly below **Branch** in a folder’s settings in **Tree**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado refits Priority. The same switch in the editor takes effect when you choose **Save**.
+Use the **Recurring** switch in card details or directly below **Branch** in a folder’s settings in **Tree**. Folders offer this switch only when **Branch** is **Uniform** or **Recursive**. Setting **Branch** to **False** hides the switch and preserves your choice for later. The switch saves immediately and syncs with the library. When the change affects a participant’s Priority model, xado updates the fit on your next visit to Rate. The same switch in the editor takes effect when you choose **Save**.
 
 When an item inherits **All recurring**, its **Recurring** switch is on, greyed out and labelled with the source folder. The editor updates the label when you choose a new parent. When the rule stops applying, the item’s own saved choice returns.
 
@@ -255,7 +261,7 @@ To move a folder and everything in it, open it in **Tree**, choose **Edit folder
 
 Cards and folders keep their IDs. Requirements that reference the moved folder or its descendants follow them. Direct lockouts, preset references and history stay linked. Past touches and comparisons keep the titles recorded at the time.
 
-The new ancestors determine inherited parameters, requirements and lockouts. A move refits the tournaments using the new hierarchy. Each folder keeps its own settings, so moving it out of a folder that overrides them restores those settings.
+The new ancestors determine inherited parameters, requirements and lockouts. Rate uses the new hierarchy at the next fit. Each folder keeps its own settings, so moving it out of a folder that overrides them restores those settings.
 
 **New folder** and **Edit folder** both offer **Folder name** and **Title**. The name determines the path you see in Tree and folder pickers. The optional title describes the folder in Rate, the Priority table and folder details. A title you enter stays the same when you rename or move the folder, even if it matches the original name. Clear it to use the folder name again. Older folders that display their path keep that default until you enter a title.
 
@@ -294,7 +300,7 @@ With **Branch** set to **False**, these settings apply within the current tourna
 
 A **Recursive** or **Uniform** subfolder participates as one entry in that group. Its contents follow its own settings. **Recursive** applies both switches in its separate tournament. Inside **Uniform**, **All recurring** applies to the cards and **Share decay** takes effect once the cards have separate Priority scores.
 
-Changes save immediately on the device, including offline, and sync automatically when connected. Card details and **All folder details** show the Priority source and tournament. With saved settings, changing how items participate in a tournament, moving items, adding cards or deleting them refits Priority. **Unrated** means the item has no fit yet. Use **Refit tournaments** in Rate to rebuild the model.
+Changes save immediately on the device, including offline, and sync automatically when connected. Card details and **All folder details** show the Priority source and tournament. **Unrated** means the item has no fit yet. Open **Rate** to fit pending changes. You can also choose **Refit tournaments** there to rebuild the model manually.
 
 ## Connect the Mac and iPhone
 
@@ -317,6 +323,12 @@ Use the installed apps for [xado.hjgiles001.workers.dev](https://xado.hjgiles001
 4. **Verify.** Compare the card, touch and comparison counts on both devices. Tap **Done** and open a familiar card in **Browse**. Wait for **Ready offline**. Quit xado, turn off all network connections including Wi-Fi, restart the device and open xado from its icon. Check the same card and its details. Reconnect and tap **Sync now** to check the timestamp.
 
 Keep the key file private and save a recovery copy in a password manager. Anyone with this key can read and replace the synced library. Paste it only in your own trusted xado app. A connected device remembers the key in IndexedDB and can copy it again. The app cannot recover a lost key from the server.
+
+### If adding or editing a card feels slow
+
+On the same device, before reloading, open the database icon → **Diagnostics → Copy log**. Look for **Add card** or **Edit card**. Each save reports elapsed milliseconds for any wait on an existing sync, the library update, IndexedDB writes and the page redraw. A save still in progress after two seconds logs the current step. Opening the Add form is timed separately. Typing and the background upload after saving are outside the save time. A deferred **Rate** fit has its own timings.
+
+The log keeps the latest entries on the device and omits titles, notes, URLs, tags, identifiers and sync keys.
 
 ### If xado gets stuck starting up
 
@@ -390,7 +402,7 @@ The Worker routes `/api/sync` to one [SQLite-backed Durable Object](https://deve
 
 The Mac sender uses `private/xado-capture.json` with a separate upload credential, encryption key and receipt key. Keep it private. Only the one-way verifier goes in `wrangler.jsonc`. The sender can submit encrypted records up to 64 KiB to `/api/captures`. It cannot read or replace the library using that credential. Each receipt identifies the source, date, URL and occurrence, so deliberately capturing a link twice adds two cards. Editing the notes of a delivered entry does not update the existing card.
 
-When a linked app has no pending changes and is at the latest revision, it can collect up to 16 queued links per sync. It decrypts them, creates the cards and refits Priority on the device. The Worker commits the updated encrypted snapshot and clears those payloads in the same transaction. Opaque receipts remain to prevent duplicate delivery. A failed transfer leaves either the queued links or the committed library available for the next sync.
+When a linked app has no pending changes and is at the latest revision, it can collect up to 16 queued links per sync. It decrypts them and creates the cards on the device. Missing Priority values are filled in when you open Rate. The Worker commits the updated encrypted snapshot and clears those payloads in the same transaction. Opaque receipts remain to prevent duplicate delivery. A failed transfer leaves either the queued links or the committed library available for the next sync.
 
 The Mac key is already provisioned. To verify that it matches the configured verifier, run this in `web/` with Deno installed.
 

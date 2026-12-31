@@ -85,6 +85,7 @@ export interface Library extends HistoryData {
     theme?: "light" | "dark";
     lockouts?: Lockout[];
     retired?: Historical[];
+    priorityPending?: boolean;
     model?: { draw: number; loss: number; count: number; at: number };
   };
   notes: Note[];
@@ -175,6 +176,7 @@ function validate(data: Library) {
     throw new Error("Baseline entropy must be a number of at least 0 bits.");
   }
   const model = data.info.model;
+  check(data.info.priorityPending === undefined || typeof data.info.priorityPending === "boolean");
   if (model !== undefined) {
     check(
       model && validId(model.at) && Number.isFinite(model.draw) && Number.isFinite(model.loss) &&
@@ -332,16 +334,19 @@ function meanAtAge(state: Fit["state"], age: number) {
 // onto that rating, including correlations between the baseline and weights.
 // Contract only needs the mean and can skip this work for the full library.
 export function estimate(fit: Fit, days: number) {
-  const state = fit.state;
-  const mean = meanAtAge(state, days);
+  const mean = meanAtAge(fit.state, days);
+  const variance = varianceAtAge(fit.state, days);
+  return { mean, sigma: variance === null ? null : Math.sqrt(variance) };
+}
+
+export function varianceAtAge(state: Fit["state"], days: number) {
   const cov = state.covariance_by_parameter;
-  if (!cov) return { mean, sigma: null };
+  if (!cov) return null;
   const f = features(days, !state.freshness_independent, state.decay_timescales_days);
   const keys = labels.slice(0, f.length);
   const matrix = keys.map((row) => keys.map((col) => cov[row]?.[col]));
-  if (!matrix.every((row) => row.every(Number.isFinite))) return { mean, sigma: null };
-  const variance = mixed(f, matrix, f);
-  return { mean, sigma: Math.sqrt(Math.max(0, variance)) };
+  if (!matrix.every((row) => row.every(Number.isFinite))) return null;
+  return Math.max(0, mixed(f, matrix, f));
 }
 
 export interface Link {
@@ -497,6 +502,7 @@ export function writeLocal(
   previous: Local,
   library: Index | null,
   link: Link | null,
+  step?: (stage: string) => void,
 ): Promise<Local> {
   return new Promise((resolve, reject) => {
     const changed = library !== previous.library;
@@ -512,8 +518,10 @@ export function writeLocal(
         tx.abort();
         return;
       }
+      step?.("queue writes");
       sync.put({ id: "current", stamp, link });
       if (changed) writeRows(tx, library, previous.library?.data);
+      step?.("commit");
     };
     tx.onabort = () => reject(tx.error ?? new Error("Library changed. Reopen xado and retry."));
     tx.oncomplete = () => resolve({ library, link, stamp });

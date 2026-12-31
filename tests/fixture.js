@@ -49,3 +49,22 @@ export function fixture() {
     }],
   };
 }
+
+// Sampling tests need explicit zeros. An absent fit now prevents scoring.
+export function withPriorities(data = fixture()) {
+  const states = data.states.slice();
+  for (const note of [...data.notes, ...data.folders.map((f) => f.metadata)]) {
+    if (!note || states.some(({ id }) => id === note.id)) continue;
+    states.push({
+      id: note.id,
+      state: {
+        baseline_mean: 0,
+        freshness_independent: false,
+        decay_weights_mean: [0, 0, 0, 0, 0],
+        decay_timescales_days: [1, 2, 3, 4, 5],
+        last_rated: null,
+      },
+    });
+  }
+  return { ...data, states };
+}

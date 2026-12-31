@@ -5,6 +5,7 @@ import {
   defaultPresets,
   distribution,
   lockedCardCount,
+  MissingPriority,
   offer,
   prepare,
   presetScores,
@@ -46,6 +47,7 @@ function presetResults(s: Selection, filters: Session) {
     try {
       metrics.set(p.label, distribution(s, p, filters));
     } catch (error) {
+      if (error instanceof MissingPriority) throw error;
       errors.set(p.label, message(error));
     }
   }
@@ -56,7 +58,26 @@ function presetResults(s: Selection, filters: Session) {
 // snapshot, including one received by sync, starts a fresh session.
 const lastContract = new WeakMap<Index, { filters: Session; selected: string }>();
 
+function withPriority(root: HTMLElement, actions: Actions, heading: string, render: () => void) {
+  try {
+    render();
+  } catch (error) {
+    if (!(error instanceof MissingPriority)) throw error;
+    const notice = node("p", error.message, "notice");
+    notice.setAttribute("role", "alert");
+    root.replaceChildren(
+      node("h1", heading),
+      notice,
+      button("Open Rate", () => actions.go("#competitions"), "action primary"),
+    );
+  }
+}
+
 export function priorityTablePage(root: HTMLElement, index: Index, actions: Actions) {
+  withPriority(root, actions, "Priority table", () => renderTable(root, index, actions));
+}
+
+function renderTable(root: HTMLElement, index: Index, actions: Actions) {
   const s = prepare(index);
   const recent = lastContract.get(index);
   const filters = recent?.filters ?? session();
@@ -306,7 +327,11 @@ export function contractView(root: HTMLElement, actions: Actions) {
     | { nid: number; title: string; url: string; copied: boolean; score?: number }
     | undefined;
   let current: Index;
-  return function render(index: Index) {
+  return render;
+  function render(index: Index) {
+    withPriority(root, actions, "Contract", () => show(index));
+  }
+  function show(index: Index) {
     current = index;
     lastContract.delete(index);
     root.replaceChildren(node("h1", "Contract"));
@@ -551,5 +576,5 @@ export function contractView(root: HTMLElement, actions: Actions) {
       root.append(section);
     } else lockouts = undefined;
     root.append(recentTouches(s));
-  };
+  }
 }
