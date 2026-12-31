@@ -36,6 +36,7 @@ import {
   pair,
   raw,
   refreshActivity,
+  tagDisplay,
   timestamp,
 } from "./ui.ts";
 import type { CardField } from "./ui.ts";
@@ -370,9 +371,10 @@ function metadataSections(
   if (!isFolder && scheduled !== folder.id) {
     fields.append(pair("Filtered folder", folderLabel(index, index.folders.get(scheduled)!)));
   }
-  const tags = node("div");
-  for (const tag of note.tags) tags.append(node("span", tag, "tag"));
-  fields.append(pair("Tags", note.tags.length ? tags : "", editField && (() => editField("Tags"))));
+  const tags = tagDisplay(index, isFolder ? folder.parentId : folder.id, note.tags);
+  fields.append(
+    pair("Tags", tags.children.length ? tags : "", editField && (() => editField("Tags"))),
+  );
   if (!isFolder || mintOwner(index, folder)) {
     fields.append(mintDetails(index, actions, folder, isFolder ? undefined : note));
   }
@@ -607,10 +609,10 @@ function renderFolder(folder: Folder | undefined, index: Index, expanded: boolea
   }
   const body = itemNotes(note);
   if (body) panel.append(node("p", body));
-  if (note?.tags.length) {
-    const group = node("div", undefined, "folder-tags");
-    for (const tag of note.tags) group.append(node("span", tag, "tag"));
-    panel.append(group);
+  const tags = tagDisplay(index, folder.parentId, note?.tags);
+  if (tags.children.length) {
+    tags.className = "folder-tags";
+    panel.append(tags);
   }
   panel.append(controls);
   if (mintOwner(index, folder)?.id === folder.id) {

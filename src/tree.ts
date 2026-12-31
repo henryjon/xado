@@ -74,6 +74,17 @@ export interface FolderNode {
   children: FolderNode[];
   cards: Note[];
   total: number;
+  tagSources: ReadonlyMap<string, Folder>;
+}
+
+// Only direct tags are saved. Share the parent's map until a folder adds
+// its own tags, with the nearest source taking precedence for duplicates.
+function folderTags(parent: FolderNode, folder: Folder) {
+  const tags = folder.metadata?.tags;
+  if (!tags?.length) return parent.tagSources;
+  const sources = new Map(parent.tagSources);
+  for (const tag of tags) sources.set(tag, folder);
+  return sources;
 }
 
 // Traverse the actual parent links, parent first, independently of any search
@@ -104,6 +115,7 @@ export function buildTree(library: { data: Library }) {
     children: [],
     cards: [],
     total: 0,
+    tagSources: new Map(),
   };
   const children = new Map<number | null, Folder[]>();
   for (const folder of folders) {
@@ -125,6 +137,7 @@ export function buildTree(library: { data: Library }) {
         children: [],
         cards: [],
         total: 0,
+        tagSources: folderTags(parent, folder),
       };
       parent.children.push(node);
       byId.set(folder.id, node);

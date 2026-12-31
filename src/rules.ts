@@ -1,4 +1,4 @@
-import type { Index } from "./storage.ts";
+import type { Folder, Index, Note } from "./storage.ts";
 import { isMint, type Mint } from "./parameters.ts";
 import {
   displayFolderPath,
@@ -135,10 +135,18 @@ export function mapRuleFolders(index: Index, rule: Rule, update: (path: string) 
   return { ...rule, folders };
 }
 
-// A rule is a private, declarative predicate. No user code is executed.
+// Contract and Settings evaluate the same direct and inherited tags.
+// The tree already includes a folder's own tags, even for non-branch folders.
+export function ruleMatcher(index: Index, folder: Folder, card?: Note) {
+  const sources = index.tree.byId.get(folder.id)?.tagSources;
+  const own = card?.tags ?? [];
+  const tags = sources?.size ? [...own, ...sources.keys()] : own;
+  return (rule: Rule) => matches(rule, folder.name, tags, card?.live);
+}
+
 export function matches(rule: Rule, folder: string, tags: string[], live = false) {
   // The Live switch is also available as a requirement predicate.
-  if (rule.tags.some((t) => tags.includes(t) || (live && /^live$/i.test(t)))) return true;
+  if (rule.tags.some((t) => /^live$/i.test(t) ? live : tags.includes(t))) return true;
   const inside = rule.folders.some((d) =>
     folder === d || folder.startsWith(d + folderKeySeparator)
   );

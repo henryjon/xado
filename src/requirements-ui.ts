@@ -1,5 +1,5 @@
 import { indexLibrary } from "./storage.ts";
-import type { Index } from "./storage.ts";
+import type { Folder, Index, Note } from "./storage.ts";
 import {
   comparisonHalfLifeDays,
   ratingPower,
@@ -12,11 +12,11 @@ import { home } from "./editor.ts";
 import { mintLimitText, mintSelect } from "./mint-ui.ts";
 import {
   explain,
-  matches,
   parseRuleFolderPath,
   qualifiedRule,
   ruleFolderPath,
   ruleFolderPaths,
+  ruleMatcher,
 } from "./rules.ts";
 import { folderPicker } from "./folder-picker.ts";
 import { folderLabel, itemTitle } from "./tree.ts";
@@ -465,23 +465,19 @@ function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rul
     "Cards",
     "Method",
   ]);
-  const records = index.data.notes.map((note) => ({
-    folder: home(index, note),
-    note,
-    route: "#card/" + note.id,
-    isFolder: false,
-  }));
+  const record = (folder: Folder, card?: Note) => ({
+    folder,
+    card,
+    matches: ruleMatcher(index, folder, card),
+  });
+  const records = index.data.notes.map((note) => record(home(index, note), note));
   for (const folder of index.data.folders) {
-    if (folder.metadata && folder.id !== index.tree.root.id) {
-      records.push({ folder, note: folder.metadata, route: "#tree/" + folder.id, isFolder: true });
-    }
+    if (index.tree.byId.get(folder.id)?.parent) records.push(record(folder));
   }
   for (const rule of rules) {
     const predicate = qualifiedRule(index, rule);
-    const matched = records.filter((r) =>
-      matches(predicate, r.folder.name, r.note.tags, r.note.live)
-    );
-    const folders = matched.filter((r) => r.isFolder).length;
+    const matched = records.filter((r) => r.matches(predicate));
+    const folders = matched.filter((r) => !r.card).length;
     const cards = matched.length - folders;
     const [method, detector] = {
       manual: ["Manual", "Set manually"],
@@ -523,14 +519,14 @@ function showRules(root: HTMLElement, index: Index, actions: Actions, rules: Rul
     );
     list.ontoggle = () => {
       if (!list.open || list.children.length > 1) return;
-      for (const r of matched) {
+      for (const { folder, card } of matched) {
         const row = button(
-          r.isFolder ? "Folder · " + folderLabel(index, r.folder) : r.note.title || "Untitled",
-          () => actions.go(r.route),
+          card ? card.title || "Untitled" : "Folder · " + folderLabel(index, folder),
+          () => actions.go(card ? "#card/" + card.id : "#tree/" + folder.id),
           "match",
         );
-        markTitle(row, index, r.note);
-        if (!r.isFolder) row.append(node("small", folderLabel(index, r.folder), "sub"));
+        markTitle(row, index, card ?? folder);
+        if (card) row.append(node("small", folderLabel(index, folder), "sub"));
         list.append(row);
       }
     };

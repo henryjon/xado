@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
-import { indexLibrary } from "../dist/storage.js";
+import { indexLibrary, readBackup } from "../dist/storage.js";
 import { buildTree, folderLabel, folderPath, itemTitle, tournamentLabel } from "../dist/tree.js";
-import { addFolder, editFolder, ensureFolder, setRecurring } from "../dist/editor.js";
+import {
+  addFolder,
+  editCard,
+  editFolder,
+  ensureFolder,
+  moveCards,
+  setRecurring,
+} from "../dist/editor.js";
 import { prepare } from "../dist/contract.js";
 import { explain, parseRuleFolderPath, qualifiedRule, ruleFolderPaths } from "../dist/rules.js";
 import { fixture, fixtureFolder } from "./fixture.js";
@@ -34,15 +41,82 @@ Deno.test("Tree lists immediate children, empty folders and direct cards exactly
   assert.deepEqual(data, original);
 });
 
+Deno.test("folder tags follow the actual tree and stay separate from each item's own tags", () => {
+  const data = fixture();
+  data.folders.push(
+    fixtureFolder(3, 2, "xado::Child::Inside"),
+    fixtureFolder(4, 3, "xado::Child::Inside::Deep"),
+    fixtureFolder(5, 1, "xado::Other"),
+    fixtureFolder(6, null, "Filtered"),
+  );
+  Object.assign(data.notes[1].schedules[0], { folderId: 6, originalFolderId: 4 });
+  data.notes[0].tags = ["shared"];
+  data.info.settings = {
+    rules: ["shared", "nested", "other"].map((name) => ({
+      name,
+      description: "",
+      tags: [name],
+      folders: [],
+      outside: false,
+      detector: "manual",
+      implies: [],
+    })),
+    presets: [],
+    historical: [],
+    homes: [],
+  };
+  let index = indexLibrary(data);
+  const update = (id, tags, parentId = index.folders.get(id).parentId) => {
+    const name = index.tree.byId.get(id).name;
+    index = editFolder(index, index.folders.get(id), {
+      name,
+      parentId,
+      tags,
+      url: "",
+      notes: "",
+      recurring: false,
+    });
+  };
+  const needs = (id) => prepare(index).items.get(id).needs;
+  update(2, ["shared", "shared"]);
+  update(4, ["nested"]);
+  update(5, ["other"]);
+  assert.deepEqual(needs(1), ["shared"]);
+  assert.deepEqual(needs(2), ["shared", "nested"]);
+  assert.deepEqual(prepare(index).folders.get(4).needs, ["shared", "nested"]);
+  assert.equal(index.folders.get(3).metadata, undefined);
+  assert.equal(index.data.notes, data.notes);
+  assert.deepEqual(index.folders.get(2).metadata.tags, ["shared"]);
+  assert.deepEqual(index.folders.get(4).metadata.tags, ["nested"]);
+  assert.throws(() => update(2, ["Live"]), /Live switch/);
+  update(2, []);
+  assert.deepEqual(needs(1), ["shared"]);
+  assert.deepEqual(needs(2), ["nested"]);
+  update(2, ["shared"]);
+  update(3, [], 5);
+  assert.deepEqual(needs(2), ["nested", "other"]);
+  index = moveCards(index, new Set([1]), 4);
+  assert.deepEqual(needs(1), ["shared", "nested", "other"]);
+  index = editCard(index, 1, { tags: [] });
+  index = readBackup(JSON.stringify(index.data));
+  assert.deepEqual(needs(1), ["nested", "other"]);
+  assert.deepEqual(index.notes.get(1).tags, []);
+  assert.deepEqual(index.notes.get(2).tags, []);
+  index = editCard(index, 1, { folder: 1 });
+  assert.deepEqual(needs(1), []);
+});
+
 Deno.test("the top level is unnamed and cannot be edited even when it has metadata", () => {
   const data = fixture();
   for (const note of data.notes) note.schedules[0].folderId = 1;
   data.folders[0].metadata = { ...data.notes.shift(), states: data.states };
+  data.folders[0].metadata.tags = ["hidden"];
   data.states = [];
   data.info.count = 1;
   const index = indexLibrary(data);
   const top = index.folders.get(index.tree.root.id);
   assert.ok(top.metadata);
+  assert.equal(index.tree.root.tagSources.size, 0);
   assert.equal(folderPath(index, top.name), "");
   assert.equal(folderLabel(index, top), "No folder");
   assert.equal(tournamentLabel(index, top.name), "Overall");

@@ -123,9 +123,6 @@ export function editCard(index: Index, nid: number | undefined, edit: Partial<Ca
   ) {
     throw new Error("Choose a title and folder.");
   }
-  if (edit.tags?.some((t) => /^live$/i.test(t))) {
-    throw new Error("Use the Live switch instead of the live tag.");
-  }
   const note = old ?? fresh(newId(index), folder, title);
   const moved = old && previous !== folder;
   const changed = editNote(note, title, edit);
@@ -142,6 +139,13 @@ export function editCard(index: Index, nid: number | undefined, edit: Partial<Ca
   const notes = old ? data.notes.map((n) => n.id === nid ? changed : n) : [...data.notes, changed];
   return indexLibrary({ ...data, info: { ...data.info, count: notes.length }, notes });
 }
+function directTags(tags: string[]) {
+  if (tags.some((tag) => /^live$/i.test(tag))) {
+    throw new Error("Use the Live switch on cards instead of the live tag.");
+  }
+  return [...new Set(tags.filter(Boolean))];
+}
+
 function editNote<T extends Note>(note: T, title: string, edit: Partial<Details>): T {
   const fields = { ...note.fields };
   if (title !== note.title) fields.Title = title;
@@ -157,7 +161,7 @@ function editNote<T extends Note>(note: T, title: string, edit: Partial<Details>
     mint: edit.mint === undefined ? note.mint : edit.mint,
     ...(edit.notes === undefined ? {} : { body: edit.notes }),
     fields,
-    tags: edit.tags ? [...new Set(edit.tags.filter(Boolean))] : note.tags,
+    tags: edit.tags ? directTags(edit.tags) : note.tags,
     recurring: edit.recurring ?? note.recurring,
   };
 }
@@ -233,7 +237,13 @@ export function editFolder(index: Index, folder: Folder, edit: FolderEdit) {
     folders: data.folders.map((d) => d.id === folder.id ? { ...d, metadata } : d),
   });
 }
-export function addFolder(index: Index, parent: Folder, input: string, title = "") {
+export function addFolder(
+  index: Index,
+  parent: Folder,
+  input: string,
+  title = "",
+  tags: string[] = [],
+) {
   const { parentId, name, path } = folderLocation(index, { parentId: parent.id, name: input });
   const id = newId(index);
   const custom = title.trim();
@@ -242,7 +252,7 @@ export function addFolder(index: Index, parent: Folder, input: string, title = "
     id,
     parentId,
     name: path,
-    metadata: { ...note, titleMode: custom ? "custom" : "name" },
+    metadata: { ...note, tags: directTags(tags), titleMode: custom ? "custom" : "name" },
     parameters: {
       branch: false,
       allRecurring: false,

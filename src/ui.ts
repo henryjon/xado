@@ -1,7 +1,7 @@
 import { home } from "./editor.ts";
 import { inactiveUntil } from "./contract.ts";
 import { itemRecurrence, startsPriorityTournament } from "./parameters.ts";
-import { itemNotes, urlField } from "./tree.ts";
+import { folderLabel, itemNotes, urlField } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 
@@ -140,6 +140,26 @@ export function pair(label: string, value: string | HTMLElement, edit?: () => vo
   } else dt.textContent = label;
   line.append(dt, dd);
   return line;
+}
+
+export function tagDisplay(index: Index, parentId: number | null, own: string[] = []) {
+  const list = node("div");
+  const chip = (tag: string) => node("span", tag, "tag");
+  for (const tag of own) list.append(chip(tag));
+  const sources = parentId === null ? undefined : index.tree.byId.get(parentId)?.tagSources;
+  const groups = new Map<Folder, HTMLElement>();
+  for (const [tag, source] of sources ?? []) {
+    if (own.includes(tag)) continue;
+    let group = groups.get(source);
+    if (!group) {
+      group = node("div", undefined, "inherited-tags");
+      group.append(node("div", "Inherited from " + folderLabel(index, source), "sub"));
+      groups.set(source, group);
+      list.append(group);
+    }
+    group.append(chip(tag));
+  }
+  return list;
 }
 
 export type CardField = "Title" | "Folder" | "Tags" | "Maction" | "Notes" | "URL" | "Domain";

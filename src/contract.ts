@@ -1,10 +1,10 @@
 import { score } from "./storage.ts";
 import type { Folder, Index, Note } from "./storage.ts";
 import { branchMode, type Mint, mintOwner, resolvePriority } from "./parameters.ts";
-import { context, matches, qualifiedRule } from "./rules.ts";
+import { context, qualifiedRule, ruleMatcher } from "./rules.ts";
 import { cardFolder, itemTitle } from "./tree.ts";
 import type { FolderNode } from "./tree.ts";
-import type { Context, Preset, Rule } from "./rules.ts";
+import type { Context, Preset } from "./rules.ts";
 
 export type Item = {
   note: Note;
@@ -36,10 +36,6 @@ export const defaultPresets: Preset[] = [1.3, 4].map((entropy, i) => ({
   unavailable: [],
   bounds: [],
 }));
-
-export function requirements(rules: Rule[], folder: Folder, note: Note) {
-  return rules.filter((r) => matches(r, folder.name, note.tags, note.live)).map((r) => r.name);
-}
 
 export function activeLockouts(index: Index, now = Date.now()) {
   return (index.data.info.lockouts ?? []).filter((entry) => entry.until > now);
@@ -150,7 +146,9 @@ export function prepare(index: Index, now = Date.now()) {
       isFolder,
       mint,
       priority,
-      needs: requirements(rules, folder, note),
+      needs: rules.filter(ruleMatcher(index, folder, isFolder ? undefined : note)).map((r) =>
+        r.name
+      ),
     };
     items.set(note.id, item);
     if (inactiveUntil(index, note) > now) inactive.add(note.id);

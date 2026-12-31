@@ -247,6 +247,10 @@ When an item inherits **All recurring**, its **Recurring** switch is on, greyed 
 
 Open a folder in **Tree** to see its title, notes, tags and Priority above its contents. Expand **All folder details** for the full fields, IDs, last touch and fitted parameters. The top level has no name, metadata panel or folder settings.
 
+In **New folder** or **Edit folder**, enter tags separated by spaces and choose **Save**. Every card and subfolder inside inherits those tags, including items you add later. **Requirements** and **Contract** use both direct and inherited tags. Tap a requirement on a Contract choice to mark it unsatisfied for the session.
+
+Inherited tags show their source folder. Edit them there. Moving an item updates its inherited tags automatically. A tag added directly to an item stays with it when you move it or remove the same tag from a parent.
+
 To move a folder and everything in it, open it in **Tree**, choose **Edit folder**, select a **Parent folder** and choose **Save**. Choose **Top level** to move it out of all other folders. The picker excludes the folder itself and its descendants. You can also change **Folder name** in the same edit. Names must be unique within the chosen parent.
 
 Cards and folders keep their IDs. Requirements that reference the moved folder or its descendants follow them. Direct lockouts, preset references and history stay linked. Past touches and comparisons keep the titles recorded at the time.

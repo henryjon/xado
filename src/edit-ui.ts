@@ -47,7 +47,7 @@ import {
   itemTitle,
   urlField,
 } from "./tree.ts";
-import { element, markActivity, node, scoreLabel, timestamp } from "./ui.ts";
+import { element, markActivity, node, scoreLabel, tagDisplay, timestamp } from "./ui.ts";
 import type { CardField } from "./ui.ts";
 
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
@@ -247,6 +247,20 @@ function tagList(text: string) {
   return text.trim().split(/\s+/).filter(Boolean);
 }
 
+const tagCaption = "Tags · separate with spaces";
+
+function tagField(index: Index, destination: FolderPicker, isFolder: boolean, note?: Note) {
+  const input = textControl("Tags", note);
+  const inherited = node("div");
+  const controls = [label(tagCaption, input), inherited];
+  if (isFolder) controls.push(node("p", "All cards and subfolders inherit these tags.", "sub"));
+  function refresh() {
+    inherited.replaceChildren(tagDisplay(index, Number(destination.value)));
+  }
+  refresh();
+  return { controls, refresh, value: () => tagList(input.value) };
+}
+
 const textKeys = {
   Title: "title",
   Maction: "maction",
@@ -282,8 +296,9 @@ export function editCardField(index: Index, actions: Actions, note: Note, field:
   const control = textControl(field, note);
   control.autofocus = true;
   const before = control.value;
-  const caption = field === "Tags" ? "Tags · separate with spaces" : field;
-  modal("Edit " + field, [label(caption, control)], () => {
+  const controls: HTMLElement[] = [label(field === "Tags" ? tagCaption : field, control)];
+  if (field === "Tags") controls.push(tagDisplay(index, home(index, note).id));
+  modal("Edit " + field, controls, () => {
     if (control.value === before) return;
     const change: Partial<CardEdit> = field === "Tags"
       ? { tags: tagList(control.value) }
@@ -313,14 +328,15 @@ export function edit(
   const notes = textControl("Notes", note);
   const url = textControl("URL", note);
   const domain = textControl("Domain", note);
-  const tags = textControl("Tags", note);
   const live = isFolder ? undefined : switchControl("Live", !!note?.live);
   const destination = isFolder ? parentPicker(index, folder) : cardDestination(index, selected);
+  const tags = tagField(index, destination, isFolder, note);
   const recurring = recurringField(index, destination, note, isFolder ? folder : undefined);
   const mint = !isFolder || folder.parameters.oneMint
     ? mintField(index, destination, note)
     : undefined;
   destination.onchange = () => {
+    tags.refresh();
     recurring.refresh();
     mint?.refresh();
   };
@@ -330,7 +346,7 @@ export function edit(
     ...(mint && !capture ? [mint.field] : []),
     label("URL", url),
     label("Domain", domain),
-    label("Tags · separate with spaces", tags),
+    ...tags.controls,
     recurring.field,
   ];
   if (live) metadata.push(live.control);
@@ -365,7 +381,7 @@ export function edit(
         mint: mint?.value(),
         url: url.value,
         domain: domain.value,
-        tags: tagList(tags.value),
+        tags: tags.value(),
         recurring: recurring.value(),
       };
       const destinationId = Number(destination.value);
@@ -408,14 +424,22 @@ export function newFolder(index: Index, actions: Actions, parent: Folder) {
     rootLabel: "Top level",
     selected: parent.id,
   });
+  const tags = tagField(index, destination, true);
+  destination.onchange = tags.refresh;
   modal(
     "New folder",
-    [...controls, destination.field],
+    [...controls, destination.field, ...tags.controls],
     () =>
       actions.save(
         index,
         () =>
-          addFolder(index, index.folders.get(Number(destination.value))!, name.value, title.value),
+          addFolder(
+            index,
+            index.folders.get(Number(destination.value))!,
+            name.value,
+            title.value,
+            tags.value(),
+          ),
       ),
     "Create folder",
   );

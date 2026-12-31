@@ -4905,6 +4905,71 @@ Deno.test("New folder and Edit folder offer Title regardless of the previous lab
   }
 });
 
+Deno.test("inherited tags appear in Requirements and can be tapped on Contract choices", async () => {
+  const previous = globalThis.document, scroll = globalThis.scrollTo;
+  const dialog = new Element("dialog");
+  dialog.showModal = dialog.close = () => {};
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = requirementFixture().data;
+    data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
+    data.folders[1].parameters.branch = "recursive";
+    data.notes[0].schedules[0].folderId = 1;
+    data.notes[0].tags = [];
+    data.notes[0].title = "Outside";
+    data.notes[1].schedules[0].folderId = 3;
+    data.notes[1].title = "Inside";
+    data.info.contractOptions = 2;
+    let index = indexLibrary(data);
+    const actions = { save: (_, apply) => index = apply() };
+    const tags = () =>
+      dialog.all.find((el) => el.textContent === "Tags · separate with spaces").children[0];
+    edit(index, actions, index.folders.get(2), undefined, true);
+    tags().value = "Tools";
+    await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+
+    const root = new Element("section");
+    settingsPage(root, index, actions, "#requirements");
+    const rows = root.all.filter((el) => el.className === "rule-row");
+    assert.equal(rows[1].children[2].textContent, "1");
+    assert.ok(root.all.some((el) => el.textContent === "1 card · 2 folders"));
+    contractView(root, actions)(index);
+    await root.all.find((el) => el.textContent === "Work").onclick();
+    const options = () => root.all.find((el) => el.className === "choices");
+    const links = options().all.filter((el) => el.className === "contract-requirement");
+    assert.deepEqual(links.map((el) => el.textContent), ["Tools"]);
+    await links[0].onclick();
+    assert.deepEqual(options().all.filter((el) => el.tag === "h2").map((el) => el.textContent), [
+      "Outside",
+    ]);
+
+    const inherited = () =>
+      dialog.all.filter((el) => el.className === "tag").map((el) => el.textContent);
+    editCardField(index, actions, index.notes.get(2), "Tags");
+    assert.equal(tags().value, "");
+    assert.deepEqual(inherited(), ["Tools"]);
+    assert.ok(dialog.all.some((el) => el.textContent === "Inherited from Child"));
+    edit(index, actions, index.folders.get(3), index.notes.get(2));
+    tags().value = "own";
+    assert.deepEqual(inherited(), ["Tools"]);
+    chooseFolder(dialog, 1);
+    assert.deepEqual(inherited(), []);
+    assert.equal(tags().value, "own");
+    newFolder(index, actions, index.folders.get(3));
+    assert.deepEqual(inherited(), ["Tools"]);
+    dialog.all.find((el) => el.textContent === "Folder name").children[0].value = "New";
+    tags().value = "Outdoors";
+    await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    const folder = index.data.folders.at(-1);
+    assert.deepEqual(folder.metadata.tags, ["Outdoors"]);
+    assert.deepEqual([...index.tree.byId.get(folder.id).tagSources.keys()], ["Tools", "Outdoors"]);
+  } finally {
+    globalThis.document = previous;
+    globalThis.scrollTo = scroll;
+  }
+});
+
 Deno.test("the folder editor renames the Tree entry and the card picker, independently of item details", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");

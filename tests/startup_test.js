@@ -157,6 +157,21 @@ async function lockInTree(get) {
   get("tree").onclick();
 }
 
+async function tagInTree(get) {
+  clickRow(get, "folder", 2);
+  await get("library-tools").all.find((el) => el.textContent === "Edit folder").onclick();
+  const dialog = get("edit-dialog");
+  dialog.all.find((el) => el.textContent === "Tags · separate with spaces").children[0].value =
+    "shared";
+  await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+  assert.ok(!dialog.open);
+  clickRow(get, "folder", 3);
+  const panel = get("folder-metadata");
+  assert.ok(panel.all.some((el) => el.textContent === "Inherited from Child"));
+  assert.ok(panel.all.some((el) => el.className === "tag" && el.textContent === "shared"));
+  get("tree").onclick();
+}
+
 async function moveInTree(get) {
   assert.match(page, /<button id="move-cards"[^>]*>Move deck<\/button>/);
   assert.equal(document.getElementById("select-cards").textContent, "Select");
@@ -361,6 +376,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.ok(!get("rows").all.some((el) => el.className === "row-folder"));
 
   await lockInTree(get);
+  await tagInTree(get);
   await moveInTree(get);
   const dialog = get("edit-dialog");
   const field = (name) => get("metadata").all.find((el) => el["aria-label"] === "Edit " + name);
@@ -371,6 +387,11 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
     ["Folder", "Tags", "Mint", "Maction", "Notes", "URL", "Domain"],
   );
   assert.equal(get("title").children[0]["aria-description"], "Inactive · Live");
+  assert.ok(get("metadata").all.some((el) => el.textContent === "Inherited from Child"));
+  field("Tags").onclick();
+  assert.equal(dialog.all.find((el) => el.autofocus).value, "");
+  assert.ok(dialog.all.some((el) => el.className === "tag" && el.textContent === "shared"));
+  await dialog.all.find((el) => el.textContent === "Cancel").onclick();
   const cardMint = () =>
     get("metadata").all.find((el) => el.className === "mint-controls").children;
   assert.deepEqual(cardMint().map((b) => b.textContent), ["−", "0 min", "+"]);
@@ -408,12 +429,14 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   await save();
   assert.equal(dialog.open, false);
   assert.deepEqual(get("path").children.map((el) => el.textContent), ["Home", "Tree"]);
+  assert.ok(!get("metadata").all.some((el) => el.className === "tag"));
   const reopened = await openLibrary();
   const saved = (await loadLocal(reopened)).library.notes.get(1);
   reopened.close();
   assert.equal(saved.fields.Notes, "Changed offline");
   assert.equal(saved.body, "Changed offline");
   assert.equal(saved.title, "Private card");
+  assert.deepEqual(saved.tags, []);
   assert.equal(saved.live, true);
   assert.equal(saved.schedules[0].folderId, 1);
   assert.equal(saved.schedules[0].originalFolderId, 0);
