@@ -39,7 +39,6 @@ export interface Note {
   tags: string[];
   recurring: boolean;
   mint: Mint;
-  live?: boolean;
   touches: number[];
   exportedPriority?: number;
 }
@@ -222,7 +221,8 @@ function validate(data: Library) {
     check(Array.isArray(n.tags) && n.tags.every((t) => typeof t === "string"));
     check(typeof n.recurring === "boolean");
     check(isMint(n.mint));
-    check(typeof n.live === "boolean" || (folderSources.has(n.id) && n.live === undefined));
+    // Old backups can contain the former switch until converted on load.
+    check(!("live" in n) || typeof n.live === "boolean");
     check(
       Object.values(n.fields).every((v) => typeof v === "string") &&
         typeof n.fields.Title === "string",
@@ -353,6 +353,7 @@ export interface Link {
   secret: string;
   revision: number;
   pending: boolean;
+  liveUpgrade?: boolean;
   checked: number;
 }
 

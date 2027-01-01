@@ -141,11 +141,13 @@ export function ruleMatcher(index: Index, folder: Folder, card?: Note) {
   const sources = index.tree.byId.get(folder.id)?.tagSources;
   const own = card?.tags ?? [];
   const tags = sources?.size ? [...own, ...sources.keys()] : own;
-  return (rule: Rule) => matches(rule, folder.name, tags, card?.live);
+  const item = card ?? folder.metadata;
+  const live = !!item && index.pendingClaims.has(item.id);
+  return (rule: Rule) => matches(rule, folder.name, tags, live);
 }
 
 export function matches(rule: Rule, folder: string, tags: string[], live = false) {
-  // The Live switch is also available as a requirement predicate.
+  // Live status is also available as a requirement predicate.
   if (rule.tags.some((t) => /^live$/i.test(t) ? live : tags.includes(t))) return true;
   const inside = rule.folders.some((d) =>
     folder === d || folder.startsWith(d + folderKeySeparator)
@@ -153,7 +155,7 @@ export function matches(rule: Rule, folder: string, tags: string[], live = false
   return rule.folders.length > 0 && (rule.outside ? !inside : inside);
 }
 export function explain(index: Index, rule: Rule) {
-  const parts = rule.tags.map((t) => /^live$/i.test(t) ? "Live is on" : "Tag “" + t + "”");
+  const parts = rule.tags.map((t) => /^live$/i.test(t) ? "Awaiting claim" : "Tag “" + t + "”");
   if (rule.folders.length) {
     parts.push(
       (rule.outside ? "Outside " : "In ") + ruleFolderPaths(index, rule).join(" or ") +

@@ -1,4 +1,5 @@
 import { currentFormat, loadLocal, readBackup, updateParameters, writeLocal } from "./storage.ts";
+import { migrateLive, upgradeCopy } from "./live-upgrade.ts";
 import type { StartupLog } from "./startup.ts";
 import type { Fit, Folder, Index, Link, Local, Note } from "./storage.ts";
 import { normalizeKey, openSyncedLibrary, SyncError, syncOnce } from "./sync.ts";
@@ -42,7 +43,7 @@ import {
 import type { CardField } from "./ui.ts";
 import { activityPage, prepareActivity, renderActivity } from "./activity.ts";
 
-import { button, details, message, refit, setFitLog, switchControl } from "./actions.ts";
+import { button, details, message, refit, setFitLog } from "./actions.ts";
 import type { Actions, SaveStep } from "./actions.ts";
 import {
   cardActions,
@@ -56,11 +57,11 @@ import {
   newFolder,
   touchButtons,
 } from "./edit-ui.ts";
-import { ensureFolder, home, setLive, setRecurring } from "./editor.ts";
+import { ensureFolder, home, setRecurring } from "./editor.ts";
 import { rateParametersRoute, settingsPage } from "./requirements-ui.ts";
-import { contractView, priorityTablePage, renderLiveCards } from "./contract-ui.ts";
-import { claimView } from "./claim-ui.ts";
-import { needsClaim } from "./history.ts";
+import { contractView, priorityTablePage } from "./contract-ui.ts";
+import { latestPending } from "./history.ts";
+import { liveCardsView } from "./claim-ui.ts";
 import { nextUnlockAt, scorePreview } from "./contract.ts";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
 import { deferPriority, savedPriority } from "./competitions.ts";
@@ -386,19 +387,12 @@ function metadataSections(
   }
   fields.append(...detailFields(note, isFolder, editField));
   const score = node("span");
+  const pending = latestPending(index, note.id);
   if (!isFolder) {
     score.id = "card-score";
-    fields.append(pair("Score", score));
+    fields.append(pair(pending ? "Score at touch" : "Score", score));
     const switches = node("div", undefined, "card-switches");
-    const live = switchControl("Live", !!note.live);
-    live.el.id = "card-live";
-    bindDetailSwitch(
-      index,
-      live.el,
-      "Live",
-      (checked) => setLive(index, note.id, checked),
-    );
-    switches.append(recurringControl(index, folder, note), live.control);
+    switches.append(recurringControl(index, folder, note));
     overview.append(switches);
   }
   overview.append(fields);
@@ -406,7 +400,7 @@ function metadataSections(
   let refreshPriority: ((now: number) => void) | undefined;
   const refresh = () => {
     if (!isFolder) {
-      const preview = scorePreview(index, note);
+      const preview = pending?.score ?? scorePreview(index, note);
       if (typeof preview === "number") score.textContent = cardScoreFormat.format(preview);
       else {score.replaceChildren(button(preview.message, () =>
           openPage("#competitions"), "edit-label"));}
@@ -790,7 +784,6 @@ const menus = [
 ];
 const workflows = [
   "#contract",
-  "#claim",
   "#competitions",
   mintRateRoute,
   "#tables",
@@ -841,8 +834,6 @@ function showWorkspace(route: string, index: Index) {
     const rate = ratePage(route);
     const render = route === "#contract"
       ? contractView(root, actions)
-      : route === "#claim"
-      ? claimView(root, actions)
       : rate
       ? rateWorkspace(root, rate.nid)
       : route === mintRateRoute
@@ -858,6 +849,7 @@ function showWorkspace(route: string, index: Index) {
   }
   view.render(index);
 }
+let renderLive: ReturnType<typeof liveCardsView> | undefined;
 function navigate() {
   if (!local) return;
   refreshVisiblePage = undefined;
@@ -892,6 +884,7 @@ function navigate() {
   const gaps = route === "#gaps";
   const browsing = !note && (workflow || !!activity || route === "#browse" || gaps || inTree);
   element("home").hidden = menu || browsing || !!note;
+  if (element("home").hidden || !library) renderLive = undefined;
   element("empty").hidden = !browsing || !!library;
   element("list").hidden = workflow || !browsing || !library;
   work.hidden = !workflow || !library;
@@ -919,16 +912,18 @@ function navigate() {
   if (!browsing || !library) {
     if (menu || browsing) showPath();
     else {
-      const pending = library?.data.touches.some(needsClaim) ?? false;
-      element("claim-badge").hidden = !pending;
-      element("claim").setAttribute("aria-label", pending ? "Claim, touches waiting" : "Claim");
+      const showLive = renderLive ??= liveCardsView(
+        element("live-count"),
+        element("live-list"),
+        actions,
+      );
       let liveUntil = 0;
       refreshVisiblePage = () => {
         element("today-score").textContent = todayScoreLabel(library?.data.touches ?? []);
         // Keep the open table's scroll position and keyboard focus between unlocks.
         const now = Date.now();
         if (now >= liveUntil) {
-          renderLiveCards(element("live-count"), element("live-list"), library, actions);
+          showLive(library);
           liveUntil = library ? nextUnlockAt(library, now) : Infinity;
         }
         void updateRateBadge(library);
@@ -1073,7 +1068,6 @@ for (
     "#browse",
     "#tree",
     "#contract",
-    "#claim",
     "#competitions",
     "#statistics",
     "#gaps",
@@ -1127,7 +1121,7 @@ function syncStatus() {
       ? "Enter your private key to sync an encrypted copy of these cards across your devices."
       : "Before adding cards, enter the private key from your other device or restore a backup.";
   }
-  if (link.pending) return "Changes saved here. Waiting to upload.";
+  if (link.pending || link.liveUpgrade) return "Changes saved here. Waiting to upload.";
   if (!link.revision) return "Connected. Waiting for cards from your other device.";
   return "Last synced · " + timestamp.format(link.checked);
 }
@@ -1136,7 +1130,7 @@ function updateControls() {
   const { library, link } = local;
   const controls = element<HTMLFieldSetElement>("parameter-controls");
   if (controls) controls.disabled = busy || !!conflict;
-  for (const id of ["card-recurring", "folder-recurring", "card-live"]) {
+  for (const id of ["card-recurring", "folder-recurring"]) {
     const input = element<HTMLInputElement>(id);
     // Inherited switches have no change handler and stay disabled after a save or sync.
     if (input?.onchange) input.disabled = busy || !!conflict;
@@ -1165,7 +1159,7 @@ function updateControls() {
   manage.setAttribute("aria-label", manage.title);
   element("sync").dataset.state = warning
     ? "warning"
-    : link?.revision && !link.pending
+    : link?.revision && !link.pending && !link.liveUpgrade
     ? "synced"
     : "";
   element("sync-state").textContent = syncStatus();
@@ -1247,6 +1241,15 @@ dialog.onclose = () => {
 };
 restore.onclick = () => backupFile.click();
 
+async function loadCurrent(cached?: Local) {
+  const saved = await loadLocal(db, cached);
+  if (saved === cached) return saved;
+  const { library, link } = upgradeCopy(saved.library, saved.link);
+  if (library === saved.library) return saved;
+  diagnostics?.("Converting Live cards to pending touches");
+  return writeLocal(db, saved, library, link);
+}
+
 async function synchronize(setup = false, keep?: Choice["keep"]) {
   if (busy || !local || (!setup && !keep && (!local.link || conflict))) return;
   if (navigator.onLine === false) {
@@ -1262,7 +1265,7 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
   problem = "";
   updateControls();
   try {
-    const latest = await loadLocal(db, local);
+    const latest = await loadCurrent(local);
     if (latest !== local) {
       conflict = null;
       display(latest);
@@ -1291,7 +1294,16 @@ async function synchronize(setup = false, keep?: Choice["keep"]) {
       local.library === outcome.library;
     // Avoid writing to disk every minute when nothing changed.
     if (unchanged) local.link = outcome.link;
-    else display(await writeLocal(db, local, outcome.library, outcome.link));
+    else {
+      const next = upgradeCopy(outcome.library, outcome.link);
+      display(await writeLocal(db, local, next.library, next.link));
+      // A newer download may still have manual Live flags. Publish its
+      // conversion promptly, even when the device had no library at startup.
+      if (next.link?.liveUpgrade) {
+        clearTimeout(uploadTimer);
+        uploadTimer = setTimeout(() => void synchronize(), 1200);
+      }
+    }
   } catch (error) {
     problem = error instanceof SyncError
       ? error.message
@@ -1377,7 +1389,7 @@ backupFile.onchange = async () => {
   if (!file) return;
   let next: Index;
   try {
-    next = readBackup(await file.text());
+    next = migrateLive(readBackup(await file.text()));
   } catch {
     result.textContent =
       `This backup is incomplete or outdated. Use a current ${currentFormat} backup. Your local data is unchanged.`;
@@ -1448,7 +1460,7 @@ export async function main(log: StartupLog) {
     db = await openSyncedLibrary(progress);
     stage = "Reading local data";
     log(stage + " · database " + db.version);
-    const saved = await loadLocal(db);
+    const saved = await loadCurrent();
     stage = "Displaying the app";
     log(stage);
     display(saved);

@@ -13,7 +13,7 @@ import {
 import { indexLibrary, readBackup, updateParameters } from "../dist/storage.js";
 import { changeTouch, editCard, touchAndClaim } from "../dist/editor.js";
 import { relocateFolder } from "../dist/folders.js";
-import { fixture, fixtureFolder } from "./fixture.js";
+import { addPending, fixture, fixtureFolder } from "./fixture.js";
 
 const day = 86400000;
 const now = day * 100;
@@ -158,7 +158,7 @@ Deno.test("Gaps ranks recurring cards by signed z-score and keeps missing values
     card(8, [1, 3, 5]),
   ];
   data.info.count = data.notes.length;
-  data.notes[1].live = true;
+  addPending(data, 2, data.notes[1].touches[0]);
   data.info.lockouts = [{ kind: "note", id: 1, until: now + day }];
   const index = indexLibrary(data);
   const entries = rankedGaps(index, data.notes, true, now);

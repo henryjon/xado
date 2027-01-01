@@ -271,7 +271,7 @@ async function moveInBrowse(get, paths) {
   const { library } = await loadLocal(db);
   db.close();
   assert.equal(library.tree.byId.get(3).total, 2);
-  assert.equal(library.notes.get(1).live, true);
+  assert.equal(library.pendingClaims.has(1), true);
   assert.equal(library.notes.get(1).body, "Changed offline");
   assert.equal(library.notes.get(1).mint, 15);
   assert.equal(library.tree.root.cards.length, 0);
@@ -430,26 +430,23 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(get("home").hidden, false, log);
   assert.equal(get("loading").hidden, true);
   assert.equal(get("total").textContent, "2");
-  assert.equal(get("live-count").textContent, "1");
+  assert.equal(get("live-count").textContent, "2");
   assert.equal(get("competitions")["aria-label"], "Rate");
   assert.equal(get("rate-badge").hidden, true);
-  assert.equal(get("claim-badge").hidden, false);
+  assert.ok(!get("claim"));
   assert.equal(get("today-score").textContent, "0.0000");
   assert.equal(get("result").previous, get("diagnostics"));
   assert.match(log, /database 12/);
   assert.match(log, /Ready/);
   assert.ok(!log.includes("Private card"));
 
-  get("claim").onclick();
-  assert.equal(location.hash, "#claim");
   const page = get("workspace");
-  await page.all.find((el) => el.textContent === "Claim all").onclick();
-  await page.all.find((el) => el.textContent === "50%").onclick();
-  await page.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
-  assert.ok(page.all.some((el) => el.textContent === "No touches waiting to be claimed."));
-  get("brand").onclick();
+  const list = get("live-list");
+  await list.all.filter((el) => el.textContent === "Claim")[1].onclick();
+  await list.all.find((el) => el.textContent === "50%").onclick();
+  await list.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+  assert.equal(get("live-count").textContent, "1");
   assert.equal(get("home").hidden, false);
-  assert.equal(get("claim-badge").hidden, true);
   assert.equal(get("today-score").textContent, "0.5000");
   for (let i = 0; i < 250 && get("competitions")["aria-label"] !== "Rate"; i++) {
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -490,6 +487,13 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
     ["Folder", "Tags", "Mint", "Maction", "Notes", "URL", "Domain"],
   );
   assert.equal(get("title").children[0]["aria-description"], "Inactive · Live");
+  assert.ok(!get("metadata").all.some((el) => el.id === "card-live"));
+  assert.ok(get("metadata").all.some((el) => el.textContent === "Score at touch"));
+  assert.ok(!get("card-actions").all.some((el) => el.textContent === "Touch now"));
+  await get("card-actions").all.find((el) => el.textContent === "Claim").onclick();
+  assert.ok(dialog.all.some((el) => el.textContent === "Score at touch 1"));
+  assert.ok(!dialog.all.some((el) => el.textContent === "Time ago"));
+  await dialog.all.find((el) => el.textContent === "Cancel").onclick();
   assert.ok(get("metadata").all.some((el) => el.textContent === "Inherited from Child"));
   field("Tags").onclick();
   assert.equal(dialog.all.find((el) => el.autofocus).value, "");
@@ -540,7 +544,7 @@ Deno.test("the built HTML entry opens saved cards and supports individual and gr
   assert.equal(saved.body, "Changed offline");
   assert.equal(saved.title, "Private card");
   assert.deepEqual(saved.tags, []);
-  assert.equal(saved.live, true);
+  assert.ok(!("live" in saved));
   assert.equal(saved.schedules[0].folderId, 1);
   assert.equal(saved.schedules[0].originalFolderId, 0);
   await moveInBrowse(get, paths);

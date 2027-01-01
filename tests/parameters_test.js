@@ -17,7 +17,6 @@ import {
   editCard,
   editFolder,
   planFolderDeletion,
-  setLive,
   setRecurring,
 } from "../dist/editor.js";
 import { applyFit, cardTournament, problem, ratingPool } from "../dist/competitions.js";
@@ -25,7 +24,8 @@ import { runFit } from "../dist/fitting.js";
 import { syncOnce } from "../dist/sync.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
-import { fixture, fixtureFolder } from "./fixture.js";
+import { claimTouch } from "../dist/editor.js";
+import { awaiting, fixture, fixtureFolder } from "./fixture.js";
 
 function folders() {
   const data = fixture();
@@ -59,11 +59,11 @@ Deno.test("Rate excludes Live cards and only drops a shared folder once all desc
   const active = (index) =>
     problem(index).players
       .filter((player) => player.tournament).map((player) => player.nid);
-  const mixed = setLive(folders(), 2, true);
+  const mixed = awaiting(folders(), 2);
   assert.deepEqual(active(mixed), [1, 10]);
-  const allLive = setLive(mixed, 1, true);
+  const allLive = awaiting(mixed, 1);
   assert.deepEqual(active(allLive), []);
-  const revived = setLive(allLive, 2, false);
+  const revived = claimTouch(allLive, allLive.pendingClaims.get(2)[0].id, { bounty: 1 });
   assert.deepEqual(active(revived), [2, 10, 20]);
 });
 
@@ -94,7 +94,7 @@ Deno.test("Rate applies direct and inherited lockouts to shared parameters and r
   assert.equal(match(1, now), undefined);
   assert.equal(match(1, now + day).tournament.id, 2);
   assert.deepEqual(active(index, now + day), [1, 2, 10, 20]);
-  const mixed = setLive(index, 1, true);
+  const mixed = awaiting(index, 1);
   assert.deepEqual(active(mixed, now), []);
   assert.deepEqual(active(mixed, now + day), [2, 10, 20]);
 });

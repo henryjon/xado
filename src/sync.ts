@@ -196,9 +196,9 @@ export async function syncOnce(
     if (response.status === 401) {
       throw new SyncError("Sync key not recognized. Check the key and try again.");
     }
-    if (response.status === 409 && receipts) {
+    if (body && response.status === 409 && (receipts || (link.liveUpgrade && !link.pending))) {
       // Another device advanced the library while we were preparing the
-      // captures. Our original copy was clean. Pull the winning snapshot.
+      // captures or converting Live cards. Pull the winning clean snapshot.
       return null;
     }
     if (response.status === 409) {
@@ -266,7 +266,7 @@ export async function syncOnce(
       } catch {
         throw new SyncError("Could not add captured links. They are still queued for retry.");
       }
-    } else if (!link.pending && version > 0) return done(local, version);
+    } else if (!link.pending && !link.liveUpgrade && version > 0) return done(local, version);
   }
 
   const upload = await seal(local, encryption, version + 1);

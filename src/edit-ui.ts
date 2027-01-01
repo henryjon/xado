@@ -3,6 +3,7 @@ import {
   addFolder,
   canTouchFolder,
   changeTouch,
+  claimTouch,
   deleteCard,
   duration,
   editCard,
@@ -15,7 +16,7 @@ import {
   touchAndClaim,
   touchTarget,
 } from "./editor.ts";
-import type { CardEdit, TouchTarget } from "./editor.ts";
+import type { CardEdit, Claim, TouchTarget } from "./editor.ts";
 import { folderPicker } from "./folder-picker.ts";
 import type { FolderPicker } from "./folder-picker.ts";
 import {
@@ -31,7 +32,7 @@ import {
   switchControl,
 } from "./actions.ts";
 import type { Actions } from "./actions.ts";
-import { claimFields } from "./claim-ui.ts";
+import { latestPending, validBounty } from "./history.ts";
 import { itemLockouts, lockoutScope, scorePreview } from "./contract.ts";
 import type { Touch } from "./history.ts";
 import { itemRecurrence, mintOwner, recurrenceAt } from "./parameters.ts";
@@ -47,7 +48,15 @@ import {
   itemTitle,
   urlField,
 } from "./tree.ts";
-import { element, markActivity, node, scoreLabel, tagDisplay, timestamp } from "./ui.ts";
+import {
+  element,
+  homeScoreFormat,
+  markActivity,
+  node,
+  scoreLabel,
+  tagDisplay,
+  timestamp,
+} from "./ui.ts";
 import type { CardField } from "./ui.ts";
 
 function deleteCardButton(index: Index, actions: Actions, note: Note) {
@@ -330,7 +339,6 @@ export function edit(
   const notes = textControl("Notes", note);
   const url = textControl("URL", note);
   const domain = textControl("Domain", note);
-  const live = isFolder ? undefined : switchControl("Live", !!note?.live);
   const destination = isFolder ? parentPicker(index, folder) : cardDestination(index, selected);
   const tags = tagField(index, destination, isFolder, note);
   const recurring = recurringField(index, destination, note, isFolder ? folder : undefined);
@@ -351,7 +359,6 @@ export function edit(
     ...tags.controls,
     recurring.field,
   ];
-  if (live) metadata.push(live.control);
   const controls: HTMLElement[] = folderInputs?.controls ?? [label("Title", title)];
   if (isFolder) {
     controls.push(
@@ -408,7 +415,6 @@ export function edit(
         ...values,
         title: title.value,
         maction: maction?.value,
-        live: live?.el.checked,
         folder: destinationId,
       };
       return actions.save(
@@ -591,6 +597,58 @@ export function touchWithNoteButton(
   return action;
 }
 
+export function claimFields(score: number | Error, onNoBounty?: (checked: boolean) => void) {
+  const { control, el: none } = switchControl("No bounty", false);
+  const amount = node("fieldset");
+  const factor = input("", "0 to 1");
+  factor.type = "number";
+  factor.name = "bounty";
+  factor.inputMode = "decimal";
+  factor.min = "0";
+  factor.max = "1";
+  factor.step = "any";
+  factor.required = true;
+  const note = area("", 3);
+  const preview = node("output", "", "sub bounty-preview");
+  const shortcuts = node("div", undefined, "bounty-options");
+  const value = () => factor.value.trim() ? Number(factor.value) : NaN;
+  function update() {
+    amount.hidden = amount.disabled = none.checked || typeof score !== "number";
+    const bounty = value();
+    preview.textContent = none.checked
+      ? "No score will be saved."
+      : typeof score === "number" && validBounty(bounty)
+      ? "Points · " + homeScoreFormat.format(score * bounty)
+      : "";
+    for (const choice of choices) {
+      choice.el.setAttribute("aria-pressed", String(bounty === choice.bounty));
+    }
+  }
+  const choices = [0, .25, .5, .75, 1].map((bounty) => {
+    const el = button(bounty * 100 + "%", () => {
+      factor.value = String(bounty);
+      update();
+    });
+    shortcuts.append(el);
+    return { el, bounty };
+  });
+  amount.append(label("Bounty factor (0–1)", factor), shortcuts);
+  none.onchange = () => {
+    update();
+    onNoBounty?.(none.checked);
+  };
+  factor.oninput = update;
+  update();
+  return {
+    controls: [control, amount, preview, label("Note (optional)", note)],
+    read: (): Claim => {
+      if (none.checked) return { noBounty: true, note: note.value };
+      if (typeof score !== "number") throw score;
+      return { bounty: value(), note: note.value };
+    },
+  };
+}
+
 export function claimButton(index: Index, actions: Actions, target: TouchTarget) {
   const open = button("Claim", () => {
     const { index: ready, note } = touchTarget(index, target);
@@ -623,6 +681,27 @@ export function claimButton(index: Index, actions: Actions, target: TouchTarget)
 }
 
 export function touchButtons(index: Index, actions: Actions, target: TouchTarget) {
+  const nid = typeof target === "number" ? target : target.metadata?.id;
+  const event = nid && latestPending(index, nid);
+  if (event) {
+    const open = button("Claim", () => {
+      const fields = claimFields(event.score);
+      modal(
+        "Claim",
+        [
+          node("p", event.title || "Untitled"),
+          node("p", "Touched " + timestamp.format(event.at), "sub"),
+          scoreLabel(event.score, "Score at touch"),
+          ...(event.note ? [node("p", event.note, "body-text")] : []),
+          ...fields.controls,
+        ],
+        () => actions.save(index, () => claimTouch(index, event.id, fields.read())),
+        "Claim",
+      );
+    });
+    open.setAttribute("aria-haspopup", "dialog");
+    return [open];
+  }
   if (typeof target !== "number" && !canTouchFolder(index, target)) return [];
   return [
     button("Touch now", () => actions.save(index, () => touch(index, target))),

@@ -8,6 +8,7 @@ import {
   updateParameters,
   writeLocal,
 } from "../dist/storage.js";
+import { migrateLive } from "../dist/live-upgrade.js";
 import { atHome, context, matches } from "../dist/rules.js";
 import {
   addFolder,
@@ -19,7 +20,6 @@ import {
   ensureFolder,
   lock,
   planFolderDeletion,
-  setLive,
   touch,
   touchAndClaim,
 } from "../dist/editor.js";
@@ -46,7 +46,7 @@ import { runFit } from "../dist/fitting.js";
 import { scoreHistory } from "../dist/statistics.js";
 import { syncOnce } from "../dist/sync.js";
 import { server } from "./server.js";
-import { fixture, withPriorities } from "./fixture.js";
+import { addPending, awaiting, fixture, withPriorities } from "./fixture.js";
 import { database } from "./indexed_db.js";
 
 const rule = {
@@ -106,10 +106,13 @@ Deno.test("unfitted inactive cards wait for activation and Uniform children use 
   const now = Date.now();
   const locked = lock(next, { kind: "note", id: note.id, until: now + 60000 });
   assert.equal(savedPriority(locked, now + 60000).missing, 1);
-  for (const index of [setLive(next, note.id, true), locked]) {
+  for (const index of [awaiting(next, note.id), locked]) {
     assert.equal(savedPriority(index, now).missing, 0);
     assert.equal(offer(prepare(index, now), preset, filters()).base.leaves.length, 2);
-    assert.throws(() => touch(index, note.id), /Make the item active/);
+    assert.throws(
+      () => touch(index, note.id),
+      index === locked ? /Make the item active/ : /Claim the existing/,
+    );
     const reference = { ...preset, bounds: [{ op: ">=", nid: note.id }] };
     assert.throws(() => distribution(prepare(index, now), reference, filters()), /inactive.*Rate/);
   }
@@ -163,30 +166,33 @@ Deno.test("the theme survives backup, offline restart and encrypted sync", async
   }
 });
 
-Deno.test("a card touch syncs its freshly calculated Score and clears Live after offline restart", async () => {
+Deno.test("a touch stays Live across offline restart and sync until claimed on another device", async () => {
   const data = withPriorities();
   data.info.scoreEntropy = .76;
-  data.notes[0].live = true;
+  addPending(data, 1);
   data.notes[0].tags = ["tools", "live::other"];
   data.info.settings = { ...settings, rules: [{ ...rule, tags: ["live"] }] };
   const index = readBackup(JSON.stringify(data));
-  assert.equal(index.notes.get(1).live, true);
+  assert.equal(index.pendingClaims.has(1), true);
   assert.ok(!("score" in index.notes.get(1)));
-  assert.equal(index.notes.get(2).live, false);
+  assert.equal(index.pendingClaims.has(2), false);
   assert.deepEqual(index.notes.get(1).tags, ["tools", "live::other"]);
   assert.deepEqual(prepare(index).items.get(1).needs, ["Tools"]);
-  assert.throws(() => editCard(index, 1, { ...edit, tags: ["LIVE"] }), /Live switch/);
+  assert.throws(() => editCard(index, 1, { ...edit, tags: ["LIVE"] }), /Live is automatic/);
   const previous = globalThis.indexedDB;
   globalThis.indexedDB = database();
   try {
     const db = await openLibrary();
     const original = await writeLocal(db, await loadLocal(db), index, null);
-    const updated = setLive(setLive(index, 1, false), 2, true);
+    const claimed = claimTouch(index, index.pendingClaims.get(1)[0].id, { bounty: .5 });
+    const expected = itemScore(claimed, claimed.notes.get(2));
+    const updated = touch(claimed, 2);
     assert.deepEqual(prepare(updated).items.get(1).needs, []);
     assert.deepEqual(prepare(updated).items.get(2).needs, ["Tools"]);
-    assert.equal(setLive(updated, 2, true), updated);
-    assert.equal(index.notes.get(1).live, true);
-    assert.deepEqual(updated.data.touches, data.touches);
+    assert.throws(() => touch(updated, 2), /Claim the existing/);
+    assert.throws(() => touchAndClaim(updated, 2, { noBounty: true }), /Claim the existing/);
+    assert.equal(index.pendingClaims.has(1), true);
+    assert.equal(updated.data.touches.length, data.touches.length + 1);
     await writeLocal(db, original, updated, null);
     db.close();
     const reopened = (await loadLocal(await openLibrary())).library;
@@ -198,13 +204,13 @@ Deno.test("a card touch syncs its freshly calculated Score and clears Live after
     const mac = await syncOnce(reopened, start, undefined, host.fetch);
     const phone = await syncOnce(null, { ...start, pending: false }, undefined, host.fetch);
     assert.deepEqual(phone.library.data, updated.data);
-    const expected = itemScore(phone.library, phone.library.notes.get(2));
-    assert.equal(expected, 1); // Only one card remains in the baseline.
-    const touched = touch(phone.library, 2);
-    await syncOnce(touched, { ...phone.link, pending: true }, undefined, host.fetch);
+    const event = phone.library.pendingClaims.get(2)[0];
+    assert.equal(event.score, expected);
+    const paid = claimTouch(phone.library, event.id, { bounty: .75 });
+    await syncOnce(paid, { ...phone.link, pending: true }, undefined, host.fetch);
     const received = await syncOnce(reopened, mac.link, undefined, host.fetch);
     assert.equal(received.library.data.touches.at(-1).score, expected);
-    assert.equal(received.library.notes.get(2).live, false);
+    assert.equal(received.library.pendingClaims.has(2), false);
     assert.ok(!("score" in received.library.notes.get(2)));
     assert.deepEqual(prepare(received.library).items.get(2).needs, []);
   } finally {
@@ -212,7 +218,7 @@ Deno.test("a card touch syncs its freshly calculated Score and clears Live after
   }
 });
 
-Deno.test("manual touches score a Live card against the other cards before clearing Live", () => {
+Deno.test("conversion scores a Live card against the other cards before its new touch", () => {
   const data = withPriorities();
   data.info.scoreEntropy = .7;
   data.notes.push({ ...data.notes[1], id: 3 });
@@ -225,15 +231,15 @@ Deno.test("manual touches score a Live card against the other cards before clear
   data.states[0].state.baseline_mean = .5;
   data.notes[0].live = true;
   const index = readBackup(JSON.stringify(data));
-  const before = itemScore(index, index.notes.get(1));
-  const baseline = distribution(prepare(index), { ...preset, entropy: .7 }, filters());
+  const touched = migrateLive(index);
+  const before = touched.data.touches.at(-1).score;
+  const baseline = distribution(prepare(touched), { ...preset, entropy: .7 }, filters());
   assert.deepEqual(baseline.leaves.map((leaf) => leaf.item.note.id), [2, 3]);
   const reference = .25 * Math.exp(baseline.leaves[1].log);
   close(before, Math.exp(baseline.beta * (.5 - reference)));
   assert.ok(before > 1);
-  const touched = touch(index, 1);
-  assert.equal(touched.data.touches.at(-1).score, before);
-  assert.equal(touched.notes.get(1).live, false);
+  assert.ok(touched.pendingClaims.has(1));
+  assert.ok(!("live" in touched.notes.get(1)));
   assert.ok(!("score" in touched.notes.get(1)));
   const after = itemScore(touched, touched.notes.get(1));
   assert.ok(after < 1);
@@ -597,7 +603,12 @@ Deno.test("a touch saves the unrounded Score from before the recurring Priority 
   const before = offer(prepare(index), preset, filters(), [1, 2]).scores[0];
   assert.ok(before > 1);
   const touched = touch(index, 1);
-  assert.ok(offer(prepare(touched), preset, filters(), [1, 2]).scores[0] < 1);
+  assert.deepEqual(
+    offer(prepare(touched), preset, filters(), [1, 2]).items.map((item) => item.note.id),
+    [2],
+  );
+  const settled = claimTouch(touched, touched.data.touches.at(-1).id, { bounty: 1 });
+  assert.ok(offer(prepare(settled), preset, filters(), [1, 2]).scores[0] < 1);
   assert.equal(touched.data.touches.at(-1).score, before);
   assert.equal(touched.data.touches[0].score, undefined);
 });
@@ -667,12 +678,12 @@ Deno.test("edits and scoped lockouts control eligibility without losing original
   assert.equal(count(i, now), 0);
 });
 
-Deno.test("Live cards leave Rate and Contract before fitting and return after a manual touch", () => {
+Deno.test("Live cards leave Rate and Contract before fitting and return after a claim", () => {
   const rate = (index, event) => runFit({ input: problem(index, event), exclude: [], ask: true });
   const initial = configured(2);
   const event = answer(initial, rate(initial).question, "first");
   const rated = applyFit(initial, rate(initial, event), event);
-  const live = setLive(rated, 1, true);
+  const live = touch(rated, 1);
   const result = rate(live);
   assert.equal(result.count, 1);
   assert.deepEqual(result.summaries, []);
@@ -685,10 +696,10 @@ Deno.test("Live cards leave Rate and Contract before fitting and return after a 
   assert.deepEqual(draw.items.map((item) => item.note.id), [2]);
   assert.equal(draw.base.beta, 0);
   assert.deepEqual(draw.scores, [1]);
-  const allLive = setLive(updated, 2, true);
+  const allLive = touch(updated, 2);
   assert.deepEqual(offer(prepare(allLive), preset, filters()).items, []);
   assert.equal(itemScore(allLive, allLive.notes.get(1)), 1);
-  const touched = touch(updated, 1);
+  const touched = claimTouch(updated, updated.pendingClaims.get(1)[0].id, { bounty: 1 });
   assert.ok(rate(touched).question);
   assert.equal(offer(prepare(touched), preset, filters()).items.length, 2);
 });
@@ -732,7 +743,7 @@ Deno.test("Rate, Contract and Score wait for the exact same lockout expiry", () 
   assert.deepEqual(draw.scores, [1]);
   assert.equal(draw.base.beta, 0);
   assert.equal(offerAt(until).items.length, 2);
-  assert.equal(rate(setLive(index, 1, true), until).question, null);
+  assert.equal(rate(awaiting(index, 1), until).question, null);
 });
 
 Deno.test("comparison half-life uses elapsed time independently of the touch ages and preserves history", () => {
@@ -865,10 +876,10 @@ Deno.test("deletion keeps fitting history, settings and lockouts through backup,
   const savedScore = draw.scores[0];
   assert.ok(savedScore > 1);
   const touchNote = "Completed first round\nNext step → review";
+  const earlier = Date.now() - 3600000;
+  next = touchAndClaim(next, 1, { noBounty: true, note: "Earlier visit" }, earlier);
   next = touch(next, 1, touchNote);
   const at = next.data.touches.at(-1).at;
-  const earlier = at - 3600000;
-  next = touchAndClaim(next, 1, { noBounty: true, note: "Earlier visit" }, earlier);
   next = lock(next, { kind: "note", id: 2, until: Date.now() + 60000 });
   next = deleteCard(next, 1);
   assert.equal(next.notes.has(1), false);

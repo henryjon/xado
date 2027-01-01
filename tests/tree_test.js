@@ -88,7 +88,7 @@ Deno.test("folder tags follow the actual tree and stay separate from each item's
   assert.equal(index.data.notes, data.notes);
   assert.deepEqual(index.folders.get(2).metadata.tags, ["shared"]);
   assert.deepEqual(index.folders.get(4).metadata.tags, ["nested"]);
-  assert.throws(() => update(2, ["Live"]), /Live switch/);
+  assert.throws(() => update(2, ["Live"]), /Live is automatic/);
   update(2, []);
   assert.deepEqual(needs(1), ["shared"]);
   assert.deepEqual(needs(2), ["nested"]);

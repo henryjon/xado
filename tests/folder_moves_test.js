@@ -13,7 +13,7 @@ import { resolvePriority, startsPriorityTournament } from "../dist/parameters.js
 import { parseRuleFolderPath, ruleFolderPaths } from "../dist/rules.js";
 import { indexLibrary, loadLocal, openLibrary, readBackup, writeLocal } from "../dist/storage.js";
 import { syncOnce } from "../dist/sync.js";
-import { fixture, fixtureFolder } from "./fixture.js";
+import { addPending, fixture, fixtureFolder } from "./fixture.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
 
@@ -93,7 +93,7 @@ Deno.test("folder lockouts follow parents, ignoring cards with the same ID and c
 
 Deno.test("a group move changes all selected schedules together and preserves history and preferences", () => {
   const data = library().data;
-  data.notes[0].live = true;
+  addPending(data, data.notes[0].id);
   data.notes[1].recurring = true;
   data.notes[1].schedules.push({ ...data.notes[1].schedules[0], template: "Other" });
   data.notes.push({ ...structuredClone(data.notes[0]), id: 100, touches: [] });

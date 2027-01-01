@@ -61,41 +61,52 @@ export function activeLockouts(index: Index, now = Date.now()) {
 // boolean, so a long list can be drawn without scanning every lockout per row.
 const deadlines = new WeakMap<
   Index,
-  { folders: Map<number, number>; notes: Map<number, number> }
+  { folders: Map<number, number>; notes: Map<number, number>; paused: Set<number> }
 >();
 
-function lockedUntil(index: Index, item: Folder | Note): number {
-  if (!index.data.info.lockouts?.length) return 0;
+function deadline(index: Index, item: Folder | Note, includeLive: boolean) {
+  const card = "schedules" in item ? item : undefined;
+  if (includeLive && card && index.pendingClaims.has(card.id)) return Infinity;
+  if (!index.data.info.lockouts?.length && !index.pendingClaims.size) return 0;
   let times = deadlines.get(index);
   if (!times) {
     const folders = new Map<number, number>(), notes = new Map<number, number>();
-    for (const { kind, id, until } of index.data.info.lockouts) {
+    for (const { kind, id, until } of index.data.info.lockouts ?? []) {
       const map = kind === "folder" ? folders : notes;
       map.set(id, Math.max(until, map.get(id) ?? 0));
     }
+    // A pending branch pauses draws through that branch. Only the item
+    // actually touched has a bounty. Keep timed lockouts separate for Home.
+    const paused = new Set<number>();
+    for (const nid of index.pendingClaims.keys()) {
+      const folder = index.folderSources.get(nid);
+      if (folder && branchMode(index, folder)) paused.add(folder.id);
+    }
     // Parents precede their children in the tree index.
     for (const folder of index.tree.byId.values()) {
-      const inherited = folder.parent && folders.get(folder.parent.id);
+      if (!folder.parent) continue;
+      const inherited = folders.get(folder.parent.id);
       if (inherited) folders.set(folder.id, Math.max(inherited, folders.get(folder.id) ?? 0));
+      if (paused.has(folder.parent.id)) paused.add(folder.id);
     }
-    times = { folders, notes };
+    times = { folders, notes, paused };
     deadlines.set(index, times);
   }
-  if (!("schedules" in item)) return times.folders.get(item.id) ?? 0;
-  const representative = index.folderSources.get(item.id);
-  if (representative) return times.folders.get(representative.id) ?? 0;
+  const representative = card && index.folderSources.get(card.id);
+  const folderId = card ? (representative ?? cardFolder(index.tree, card)).id : item.id;
+  if (includeLive && times.paused.has(folderId)) return Infinity;
   return Math.max(
-    times.notes.get(item.id) ?? 0,
-    times.folders.get(cardFolder(index.tree, item).id) ?? 0,
+    card && !representative ? times.notes.get(card.id) ?? 0 : 0,
+    times.folders.get(folderId) ?? 0,
   );
 }
 
-// Live lasts until an edit or touch. Session-specific requirements and limits
-// affect a Contract draw only, never an item's activity in the library.
+export function lockedUntil(index: Index, item: Folder | Note) {
+  return deadline(index, item, false);
+}
+
 export function inactiveUntil(index: Index, item: Folder | Note) {
-  return "schedules" in item && item.live && !index.folderSources.has(item.id)
-    ? Infinity
-    : lockedUntil(index, item);
+  return deadline(index, item, true);
 }
 
 // Count each card once, including Live cards only if a timed lockout applies.
@@ -113,20 +124,6 @@ export function nextUnlockAt(index: Index, now: number) {
     if (until > now && until < next) next = until;
   }
   return next;
-}
-
-export function unlockedLiveCards(index: Index, now = Date.now()) {
-  const live: { note: Note; folder: Folder }[] = [];
-  function visit(node: FolderNode) {
-    for (const note of node.cards) {
-      if (note.live && lockedUntil(index, note) <= now) {
-        live.push({ note, folder: index.folders.get(node.id)! });
-      }
-    }
-    for (const child of node.children) visit(child);
-  }
-  visit(index.tree.root);
-  return live;
 }
 
 // A folder can be locked even if it has no metadata or Priority entry.
@@ -387,7 +384,7 @@ function scoreAgainstBaseline(s: Selection) {
 
 // Both cards and branch folders use their root entry and the unrestricted baseline.
 // All choices share the same baseline calculation.
-function itemScorer(s: Selection) {
+export function itemScorer(s: Selection) {
   const evaluateScore = scoreAgainstBaseline(s);
   return (item: Item) => {
     const root = s.rootBranches.get(item.folder.id) ?? item;

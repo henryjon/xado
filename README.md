@@ -2,10 +2,9 @@
 
 All home screen actions work offline after installation. Changes save on this device first. **Today’s score** above **Add** shows the total earned since local midnight to four decimal places. It sums the same full-precision values as today’s bar in Statistics.
 
-On Home, tap **Live cards** beside the orange dot to see titles and folder paths. Tap a title to open its card, or tap **Lockout** in that row to temporarily hide it. The card stays Live and returns to the list when all its lockouts expire, including any on parent folders. Use the **Live** switch beside **Recurring** to update the list. The switch also appears in the card editor and under **More details** when adding a card.
+On Home, open **Live cards** beside the orange dot. The count includes all outstanding claims. Each row shows the title, touch time, saved Score and folder. Tap the title to open the item, **Claim** to settle its bounty or **Lockout** to move it into the collapsed **Locked** section. You can still claim a locked item. It returns to the main list when the last applicable lockout expires if it is still Live.
 
 - **Add** opens a new card with **inbox** selected and the Mint controls visible. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
-- **Claim** lists every pending touch, newest first. Tap a row to claim just that touch, or **Claim all** to work through the list one at a time. A red dot appears while any touches are pending.
 - **Contract** draws tasks from your Priority tournaments.
 - **Gaps** shows recurring cards and **One gap** folders by percentile, highest first. The heading shows how many rows in the current search have enough data to rank. Each grouped folder counts once. Tap **Percentile** to reverse the order or tap a row to see its details. The order and counts update every minute while the list is visible.
 - **Rate** ranks tournaments by total variance, runs A/B comparisons and refits a model after each answer.
@@ -25,25 +24,27 @@ To move several cards together, tap **Select** in **Browse** or **Tree**. Tap a 
 
 Tap **Move deck**. Expand the selected card count to review all the titles and their current folders, including cards hidden by a search. Pick one destination folder and confirm the move for all selected cards. Cancelling the dialog keeps your selection. **Cancel** on the list exits selection mode.
 
-A card is **Inactive** whenever **Live** is on or a lockout applies to the card or one of its parent folders. Inactive titles appear in grey. The orange dot still identifies Live cards. You can open, edit, touch and claim them as usual. Requirements and preset limits affect individual Contract draws only.
+A card is **Inactive** while it has a pending touch, sits inside a Live branch or has a direct or inherited lockout. Inactive titles appear in grey. The orange dot identifies the item with a pending touch. You can still open and edit inactive items. Requirements and preset limits affect individual Contract draws only.
 
 Tap **Lockout** on a card or open a folder in **Tree** and tap **Lockout**. The current card or folder is selected by default. You can also choose a parent folder. A folder lockout excludes all its cards and subfolders from Contract and Rate, even with Branch off. Choose **Duration** to enter a period such as `2h`, or **Date & time** to pick a future end time. A lockout leaves the touch history unchanged.
 
 All times use your device’s local time zone and a 24-hour clock. In **Claim**, **Edit touch** and **Lockout**, choose the date, hour (00–23) and minute (00–59). For example, select **00** and **00** for midnight.
 
-Cards with a fitted Priority show their current **Score** to three decimal places. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses unlocked cards with **Live** off and the entropy target in **Settings → Parameters → Score**.
+Cards with a fitted Priority show their current **Score** to three decimal places. Live cards show the saved **Score at touch**. A very small Score may display as **0.000**. Calculations and saved touches keep full precision. The card page uses the card’s own root tournament entry for the actual Priority. Cards in a recursive folder use the outermost branch’s Priority. The baseline uses active cards and the entropy target in **Settings → Parameters → Score**.
 
 **Time ago** and **Duration** use case-sensitive units. Enter `2m` for two months (60 days), `2M` for two minutes or `2S` for two seconds. Hours, days, weeks and years use `h`, `d`, `w` and `y`.
 
 ## Touches and claims
 
-**Touch now** saves the Score immediately before the touch and turns **Live** off. The touch updates Priority and gaps right away. Its bounty starts empty, so it earns no points until you claim it. In **Tree**, folders with an active **Uniform** or **Recursive** branch also offer **Touch now** and **Claim**. A folder touch uses its outermost branch’s Priority and updates only the folder’s own touch history. You can still view past touches if you turn Branch off.
+**First launch after the Live update.** Sync both devices before updating. Open the updated app on the Mac, let **Data & sync** reach **Last synced**, then open the updated app on the iPhone and let it sync. No import is needed. Xado automatically records one touch at conversion time for each formerly Live card that had no pending touch. The conversion uses the previous active pool for scoring and falls back to 1 if a Score cannot be calculated. Existing pending touches keep their times, notes and Scores. No points are awarded by the conversion.
 
-To claim an **existing touch**, open **Home → Claim**. Each row shows the item, touch time and saved Score. Tap a row, enter a factor from 0 to 1 or tap a percentage, add an optional note and tap **Claim**. You return to the list. Multiple touches of the same item are independent.
+**Touch now**, **Choose** and **Touch with note** save the Score immediately before the touch. The touch updates Priority and gaps right away. The item becomes **Live** and earns no points until claimed. You must resolve its pending touch before recording another one. In **Tree**, folders with an active **Uniform** or **Recursive** branch also offer **Touch now** and **Claim**. A folder touch uses its outermost branch’s Priority, updates only the folder’s own history and pauses draws and ratings through the branch until claimed.
 
-**Claim all** starts with the newest pending touch and works backwards. Each touch gets its own bounty and note. **Later** moves the current touch to the end of the queue. **Back to list** stops the sequence and keeps completed claims. Any new touches that sync in during the sequence wait in the list.
+To claim an **existing touch**, open **Home → Live cards**, expand **Locked** if needed and tap **Claim** in that row. Enter a factor from 0 to 1 or tap a percentage, optionally add a note and tap **Claim**. You can also claim the saved touch on the item itself. This keeps the original time and Score. A lockout remains in effect after you claim. If an older item has several outstanding touches, each has its own row and the item stays Live until the last is settled.
 
-To record a **new touch** and claim it in one step, choose **Claim** on a card, on an eligible folder or in Contract. Choose **Now**, **Time ago** for a duration such as `30M` or `2h`, or **Date & time** for a past local time. Choose a bounty, add an optional note and tap **Save touch**. For an earlier touch, a warning explains that xado uses the Score when you save and credits the time you entered. An existing pending touch always uses its saved Score.
+When several touches are pending, **Claim all** starts with the newest and works backwards, including locked items. Each touch gets its own bounty and note. **Later** moves the current touch to the end of the queue. **Back to list** stops the sequence and keeps completed claims. New arrivals wait in the list.
+
+To record a **new touch** and claim it in one step, choose **Claim** on a card or eligible folder without a pending touch, or in Contract. Choose **Now**, **Time ago** for a duration such as `30M` or `2h`, or **Date & time** for a past local time. Choose a bounty, add an optional note and tap **Save touch**. For an earlier touch, a warning explains that xado uses the Score when you save and credits the time you entered. An existing pending touch always uses its saved Score.
 
 **Points = saved Score × bounty.** For example, a Score of 4 and a bounty of 0.75 earn 3 points. **0%** keeps the Score and records zero points. **No bounty** leaves both Score and bounty blank and closes the claim. If you touch on Monday and claim on Tuesday, the points go to Monday. Scored touches from before midnight at the start of 19 December 2026 in Vienna count at 100% automatically unless explicitly claimed.
 
@@ -125,13 +126,13 @@ Each choice shows the card’s own **Score**, calculated the same way as on the 
 
 `Card Score = exp(β_score × (card’s root Priority − baseline expected root Priority))`
 
-- The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** after excluding Live cards and applying card and folder lockouts. Requirements and other limits are ignored. When you touch a Live card manually, xado scores it against this baseline before turning Live off. With fewer than two cards in the baseline, the Score is 1.
+- The baseline fits β_score to **Settings → Parameters → Score → Baseline entropy in bits** after excluding Live cards and applying card and folder lockouts. Requirements and other limits are ignored. With fewer than two cards in the baseline, the Score is 1.
 - Tap **Choose** to record the card’s full-precision Score immediately before the touch. When several cards appear, the buttons read **Choose A**, **Choose B**, **Choose C** and so on. To add a note, tap **Touch with note** on that card and confirm. If a rating changes while you decide, **Touch saved** shows the Score at confirmation. Cancelling leaves the draw open and records nothing.
 - **Satisfied requirements** and **Unsatisfied requirements** show the current decisions. Anything omitted is **Unknown**. Only unsatisfied requirements exclude matching cards or folders. Tap **Edit** to set a status for this session. Tap a selected status again to clear that choice, then tap **Apply**.
 - Tap a requirement name on an offered card to mark it **Unsatisfied** for this session. Contract immediately replaces any options that need it and keeps the other eligible choices. Use **Edit** in the requirements summary to undo the change.
 - **Check location** asks the device for a position and checks whether it is within 1 km of any saved home. The app keeps only the decision for this session. The home coordinates loaded with your settings are private library data. You can set the requirement status manually if the location check fails.
-- **Set live** turns Live on without recording a touch or awarding points. Choosing a card or setting it live also tries to copy its URL. Tap **Go to item** to open the card’s details.
-- After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The draw takes the latest touch into account. After **Set live**, **New contract** returns to the preset list.
+- Choosing a card makes it Live and tries to copy its URL. Tap **Go to item** to open its details.
+- After a touch, **New contract** immediately draws again using the same preset, requirement choices, location check and limits. The chosen card is excluded until claimed.
 - **Claim** records a touch now or at an earlier time, with an optional note and bounty. Choose **No bounty** to leave the Score blank.
 - **Lockout** temporarily excludes the card or a parent folder from Contract. Choose **Date & time** for a specific local expiry or **Duration** for a period such as `15S`, `30M`, `2h`, `1d`, `1w`, `1m` (30 days) or `1y`.
 - **Temporary lockouts** shows the number of active lockouts and the total number of distinct cards they cover. Expand it to see the newest lockouts first. Each row shows the card or folder, how many cards it covers, when the lockout was set and when it ends. A card covered by several rows counts once in the total. Editing the release time keeps the original set date. Older lockouts with no recorded set date show **Unknown** at the bottom. Tap **Unlock** to end a lockout early.
@@ -142,7 +143,7 @@ Each choice shows the card’s own **Score**, calculated the same way as on the 
 
 Only **Rate** fits Priority. Adding and editing cards, opening Home, syncing and using Contract never run a fit. Open **Rate** to fill missing parameters or apply pending changes. Wait for the tournament list. The updated fit saves locally and syncs as usual. You can leave without answering a comparison.
 
-Home uses the last saved fit at the current touch ages. An unfitted active entry turns the Rate dot red even in a tournament of one. A Uniform folder supplies one Priority for its contents. Inactive items can wait until they become active. If a direct touch or preset uses an inactive item with no fit, turn off Live or let its lockout end before opening Rate.
+Home uses the last saved fit at the current touch ages. An unfitted active entry turns the Rate dot red even in a tournament of one. A Uniform folder supplies one Priority for its contents. Inactive items can wait until they become active. If a direct touch or preset uses an inactive item with no fit, settle its pending touch and let any lockout end before opening Rate.
 
 **Contract**, the **Priority table** and scored touches need a fitted Priority for each entry in their calculation. If a parameter is missing, xado directs you to **Rate**. An explicit zero is a valid fitted value. You can still browse, edit, claim a touch that already has a saved Score, or use **Claim → No bounty**.
 
@@ -160,7 +161,7 @@ To rate one card, open it and tap **Rate**. The round starts immediately. Every 
 
 Tap **Lockout** beside **Edit** on either side of a matchup. Choose a duration or an end time, then tap **Apply lockout**. Rate looks for a new pair without recording an answer. Locking a competing folder affects every card in it and its subfolders.
 
-Inactive cards sit out of Rate, Contract draws and the Score baseline. They contribute nothing to current Rate variance, card counts or the Home badge threshold. A card returns when all its lockouts have ended and Live is off.
+Inactive cards sit out of Rate, Contract draws and the Score baseline. They contribute nothing to current Rate variance, card counts or the Home badge threshold. A card returns when all its lockouts have ended and there are no outstanding claims on the card or its branch.
 
 A folder sits out when all its cards, including those in subfolders, are inactive. Historical comparisons still inform the model. Previously logged variance totals stay as recorded.
 
@@ -182,11 +183,11 @@ For each candidate question, Rate estimates the **expected reduction in each cur
 
 Under **Priority**, the current estimate shows a smaller **± 1 SD** when the fit includes uncertainty data. For example, `3.2000 ± 0.20` means the estimated standard deviation is 0.20. Both numbers use the current touch age for recurring Priority, including the folder’s own touch age for an inherited rating.
 
-Use **New card** in **Tree** or **Browse**. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, Maction, notes, URL, domain, tags, Recurring, Live or destination folder. **Touch now** logs a touch directly.
+Use **New card** in **Tree** or **Browse**. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, Maction, notes, URL, domain, tags, Recurring or destination folder. **Touch now** logs a touch directly.
 
 The folder picker uses the same hierarchy as **Tree**. In **New folder** or **Edit folder**, choose **Parent folder** to set its location. When moving a folder, its own branch is hidden from the choices. In **Lockout**, choose the card itself or one of its parent folders.
 
-An amber dot beside a title marks a **Live** card. A card can show both the dot and the green **∞** for **Recurring**. The **Live** switch syncs with the library. In a requirement, enter `live` under **Any tag** to match cards with the switch on.
+An amber dot beside a title marks a **Live** card. A card can show both the dot and the green **∞** for **Recurring**. Live status comes from synced touch history. In a requirement, enter `live` under **Any tag** to match items awaiting a claim.
 
 ## Capture links from Emacs and Shortcuts
 

@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { captureCredentials, sealCapture } from "../dist/captures.js";
 import { deriveKeys, syncOnce } from "../dist/sync.js";
 import { indexLibrary, loadLocal, openLibrary, readBackup, writeLocal } from "../dist/storage.js";
-import { deleteCard, home, setLive, setRecurring } from "../dist/editor.js";
+import { deleteCard, home, setRecurring } from "../dist/editor.js";
 import { itemRecurrence, resolvePriority } from "../dist/parameters.js";
 import { problem } from "../dist/competitions.js";
 import { server } from "./server.js";
-import { fixture, fixtureFolder } from "./fixture.js";
+import { awaiting, fixture, fixtureFolder } from "./fixture.js";
 import { database } from "./indexed_db.js";
 
 const secret = "0123456789ab".repeat(4);
@@ -101,7 +101,7 @@ Deno.test("clean sync adds typed cards, reuses folders, leaves Priority to Rate 
     assert.equal(note.fields.Url, urls[i]);
     assert.equal(note.fields.CaptureDate, sample.date);
     assert.equal(note.fields.Domain, new URL(urls[i]).host.replace(/^www\./, ""));
-    assert.equal(note.live, false);
+    assert.ok(!("live" in note));
     assert.equal(note.recurring, false);
   }
   assert.equal(pending(host).length, 0);
@@ -193,9 +193,9 @@ Deno.test("pending edits and conflicts take priority, damaged or interrupted bat
   const phone = await sync(host, null, empty);
   const { id } = await send(host, "one");
   const second = await send(host, "two");
-  mac = await sync(host, setLive(mac.library, 1, true), { ...mac.link, pending: true });
+  mac = await sync(host, awaiting(mac.library, 1), { ...mac.link, pending: true });
   assert.equal(mac.library.notes.size, 2);
-  const conflict = await sync(host, setLive(phone.library, 2, true), {
+  const conflict = await sync(host, awaiting(phone.library, 2), {
     ...phone.link,
     pending: true,
   });

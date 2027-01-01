@@ -5,7 +5,7 @@ import { setFitLog, tournamentRankings, withTotalVariance } from "../dist/action
 import { renderActivity } from "../dist/activity.js";
 import { itemScore } from "../dist/contract.js";
 import { mintDetails, mintPage, mintRateView } from "../dist/mint-ui.js";
-import { contractView, priorityTablePage, renderLiveCards } from "../dist/contract-ui.js";
+import { contractView, priorityTablePage } from "../dist/contract-ui.js";
 import {
   cardActions,
   cardViews,
@@ -18,9 +18,9 @@ import {
 import { settingsPage } from "../dist/requirements-ui.js";
 import { statisticsView } from "../dist/statistics.js";
 import { varianceChart } from "../dist/rate-chart.js";
-import { claimView } from "../dist/claim-ui.js";
+import { liveCardsView } from "../dist/claim-ui.js";
 import { indexLibrary, updateParameters } from "../dist/storage.js";
-import { editCard, editFolder, ensureFolder, setLive, setRecurring } from "../dist/editor.js";
+import { editCard, editFolder, ensureFolder, setRecurring } from "../dist/editor.js";
 import {
   folderParameters,
   priorityReading,
@@ -38,7 +38,12 @@ import {
   webLink,
 } from "../dist/ui.js";
 import { cardFolder } from "../dist/tree.js";
-import { fixture, fixtureFolder, withPriorities } from "./fixture.js";
+import { claimTouch } from "../dist/editor.js";
+import { addPending, awaiting, fixture, fixtureFolder, withPriorities } from "./fixture.js";
+
+function renderLiveCards(count, list, index, actions) {
+  liveCardsView(count, list, actions)(index);
+}
 
 Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icons", async () => {
   const html = await Deno.readTextFile("dist/index.html");
@@ -48,7 +53,6 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
   };
   assert.deepEqual(buttons("Home"), [
     "add",
-    "claim",
     "contract",
     "gaps",
     "competitions",
@@ -76,7 +80,7 @@ Deno.test("Home places Gaps after Contract and has distinct Tree and Browse icon
   assert.match(home, /<span id="live-count">0<\/span><\/summary>\s*<div id="live-list">/);
   assert.ok(!html.includes('id="back"'));
   assert.match(html, /<button id="competitions"[^>]*>\s*<img [^>]+>Rate\s*<span id="rate-badge"/);
-  assert.match(home, /Claim\s*<span id="claim-badge" aria-hidden="true" hidden>/);
+  assert.ok(!home.includes('id="claim"'));
   assert.deepEqual(buttons("Data"), ["tables", "comparisons", "mint"]);
   assert.deepEqual(buttons("Settings"), ["requirements", "presets", "parameters", "appearance"]);
   assert.match(html, /<button id="presets" class="paper">\s*<img [^>]+>Contract\s*<\/button>/);
@@ -614,7 +618,7 @@ Deno.test("inactive markers follow the last applicable lockout and preserve Live
     const data = fixture();
     data.folders.push(fixtureFolder(3, 2, "xado::Child::Nested"));
     data.notes[0].schedules[0].originalFolderId = 3;
-    data.notes[1].live = true;
+    addPending(data, data.notes[1].id);
     const end = Date.now() + 60000;
     data.info.lockouts = [
       { kind: "folder", id: 2, until: end },
@@ -642,7 +646,7 @@ Deno.test("inactive markers follow the last applicable lockout and preserve Live
   }
 });
 
-Deno.test("Live and recurring markers are independent and only cards have a Live marker", () => {
+Deno.test("Live and recurring markers are independent and follow pending claims", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
@@ -650,7 +654,7 @@ Deno.test("Live and recurring markers are independent and only cards have a Live
     data.notes[0].recurring = true;
     data.notes[0].title = "Title";
     const original = indexLibrary(data);
-    let index = setLive(setLive(original, 1, true), 2, true);
+    let index = awaiting(awaiting(original, 1), 2);
     const marks = (note) =>
       markTitle(new Element("span"), index, note).children.map((
         el,
@@ -660,10 +664,10 @@ Deno.test("Live and recurring markers are independent and only cards have a Live
     assert.deepEqual(marks(index.notes.get(1)), [infinity, dot]);
     assert.deepEqual(marks(index.notes.get(2)), [dot]);
     assert.equal(index.notes.get(1).title, "Title");
-    index = setLive(index, 1, false);
+    index = claimTouch(index, index.pendingClaims.get(1)[0].id, { bounty: 1 });
     assert.deepEqual(marks(index.notes.get(1)), [infinity]);
     index = ensureFolder(index, index.folders.get(2));
-    assert.deepEqual(marks({ ...index.folders.get(2).metadata, live: true }), []);
+    assert.deepEqual(marks(index.folders.get(2).metadata), []);
   } finally {
     globalThis.document = previous;
   }
@@ -721,7 +725,7 @@ Deno.test("Rate fills missing Mint once per shared folder and keeps skipped card
     data.notes[0].schedules[0].folderId = 3;
     data.notes[1].schedules[0].folderId = 1;
     data.notes[1].fields.Maction = "First step";
-    data.notes[1].live = true;
+    addPending(data, data.notes[1].id);
     let index = indexLibrary(data);
     const root = new Element("section");
     const find = (text) => root.all.find((el) => el.textContent === text);
@@ -754,7 +758,7 @@ Deno.test("Rate fills missing Mint once per shared folder and keeps skipped card
     assert.ok(find("1 remaining") && find("First step") && !find("Skip"));
     await find("1 min").onclick();
     assert.equal(index.notes.get(2).mint, 1);
-    assert.equal(index.notes.get(2).live, true);
+    assert.equal(index.pendingClaims.has(2), true);
     assert.ok(find("All Mint values are set."));
     assert.equal(index.comparisons.size, 0);
   } finally {
@@ -775,7 +779,7 @@ Deno.test("Mint lists shared folders once, sorts by minutes then pending zeros, 
     data.notes[0].schedules[0].folderId = 3;
     data.notes[1].schedules[0].folderId = 1;
     data.notes[1].mint = 5;
-    data.notes[1].live = true;
+    addPending(data, data.notes[1].id);
     let index = indexLibrary(data);
     index = editCard(index, undefined, {
       title: "Third",
@@ -1380,7 +1384,7 @@ Deno.test("Contract shows only satisfied and unsatisfied lists, with implication
     assert.ok(find("Choose B"));
     await find("Choose B").onclick();
     await find("New contract").onclick();
-    assert.ok(find("Work") && find("Choose B") && !find("Choose a preset"));
+    assert.ok(find("Work") && find("Choose") && !find("Choose a preset"));
     check("Workshop, Tools, Quiet", "None");
     await toggle();
     check("Workshop, Tools", "Quiet");
@@ -1891,8 +1895,8 @@ Deno.test("Home marks missing parameters without fitting, even below the varianc
     update(indexLibrary(data));
     assert.equal(badge.hidden, false);
     assert.match(tile.title, /fit missing Priority/);
-    data.notes[0].live = true;
-    data.notes[1].live = true;
+    addPending(data, data.notes[0].id);
+    addPending(data, data.notes[1].id);
     update(indexLibrary(data));
     assert.ok(badge.hidden);
     assert.equal(attempts, 0);
@@ -2325,7 +2329,7 @@ Deno.test("Rate from a card keeps it in every comparison across refits, skips an
       note.fields.Notes = "Notes " + note.id;
       if (note.id >= 10) note.schedules[0].folderId = 1;
     }
-    data.notes[8].live = true;
+    addPending(data, data.notes[8].id);
     const base = indexLibrary(data);
     let index = ensureFolder(base, base.folders.get(2));
     const root = new Element("section");
@@ -2558,13 +2562,13 @@ Deno.test("card Rate explains shared Priority, follows eligibility and respects 
     assert.ok(find("Round complete."));
     await find("Continue").onclick();
     assert.ok(!find("Draw"));
-    i = setLive(i, 2, true);
+    i = awaiting(i, 2);
     render(i);
     assert.ok(find("No eligible opponents."));
-    i = setLive(i, 2, false);
+    i = claimTouch(i, i.pendingClaims.get(2)[0].id, { bounty: 1 });
     await render(i);
     assert.ok(find("Draw"));
-    render(setLive(i, 1, true));
+    render(awaiting(i, 1));
     assert.ok(
       !find("Draw") && root.all.some((el) => el.textContent?.startsWith("Live cards sit out")),
     );
@@ -2589,7 +2593,7 @@ Deno.test("Rate Lockout replaces the pair without a vote and excludes inactive e
     for (let id = 3; id <= 5; id++) data.notes.push({ ...structuredClone(data.notes[1]), id });
     data.info.count = 5;
     for (const note of data.notes) note.title = "Item " + note.id;
-    data.notes[3].live = true;
+    addPending(data, data.notes[3].id);
     data.info.lockouts = [{ kind: "note", id: 5, until: Date.now() + 60000 }];
     const { root, find, saved, render } = await startRate(data);
     const titles = () =>
@@ -2855,7 +2859,8 @@ Deno.test("Contract offers one card by default and can choose any of many distin
       await find(choose).onclick();
       assert.equal(saved.data.touches.at(-1).title, titles.at(-1));
       await find("New contract").onclick();
-      assert.equal(boxes().length, count);
+      assert.equal(boxes().length, data.notes.length - 1);
+      assert.ok(!boxes().some((box) => box.all.some((el) => el.textContent === titles.at(-1))));
     }
   } finally {
     globalThis.document = previous;
@@ -2888,7 +2893,7 @@ Deno.test("New contract draws fresh choices with the same preset after a touch",
     assert.ok(!drew() && find("Choose A") && find("Choose B"));
     await click("Choose A");
     await click("New contract");
-    assert.ok(drew() && find("Choose A") && find("Choose B"));
+    assert.ok(drew() && find("Choose") && !find("Choose B"));
     assert.ok(find("Strong priority") && !find("Choose a preset") && !find("Weak priority"));
     assert.ok(!root.all.some((el) => el.textContent?.startsWith("Live cards")));
     assert.ok(find("Touched in the last 48 hours · 1"));
@@ -2931,11 +2936,12 @@ Deno.test("tapping one requirement marks it unsatisfied through New contract unt
     await find("Choose").onclick();
     await find("New contract").onclick();
     assert.ok(find("Work") && find("Tools, Quiet") && find("Walk"));
-    assert.ok(find("Choose") && !find("Choose B") && !find("Needs tools"));
+    assert.ok(!find("Choose") && !find("Choose B") && !find("Needs tools"));
+    assert.ok(root.all.some((el) => el.textContent?.startsWith("No eligible cards.")));
     contractView(root, {})(index);
     assert.ok(find("Choose a preset") && !find("Tools, Quiet"));
     await find("Work").onclick();
-    assert.ok(find("Choose B") && find("Needs tools"));
+    assert.ok(find("Choose") && !find("Choose B") && find("Needs tools"));
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -3000,12 +3006,12 @@ Deno.test("Go to item opens the touched card even when both Contract titles matc
       assert.equal(touched.score, itemScore(index, index.notes.get(touched.nid), touched.at));
       assert.notEqual(value, rounded);
       assert.equal(find("Score at touch " + rounded).title, String(value));
-      assert.equal(saved.notes.get(touched.nid).live, false);
+      assert.deepEqual(saved.pendingClaims.get(touched.nid), [touched]);
       await find("Go to item").onclick();
       assert.deepEqual(routes, ["#card/" + touched.nid]);
       assert.equal(saved.touches.size, index.touches.size + 1);
       await find("New contract").onclick();
-      assert.ok(find("Choose A") && find("Choose B") && !find("Go to item"));
+      assert.ok(find("Choose") && !find("Choose B") && !find("Go to item"));
       assert.ok(find("Score at touch " + rounded));
     }
   } finally {
@@ -3050,7 +3056,7 @@ Deno.test("Touch with note records the selected Contract item’s own Score", as
       assert.equal(event.title, title);
       assert.equal(event.score, Number(score.title));
       await find("New contract").onclick();
-      assert.ok(find("Choose A") && find("Choose B"));
+      assert.ok(find("Choose") && !find("Choose B"));
     }
   } finally {
     globalThis.document = previous;
@@ -3303,7 +3309,7 @@ Deno.test("Touch history shows Scores above and below one and leaves unscored ev
   }
 });
 
-Deno.test("Set live chooses either Contract card and only changes its Live switch", async () => {
+Deno.test("either Contract choice creates a pending touch and its Live row", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
@@ -3337,18 +3343,18 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       const title = box.all.find((el) => el.tag === "h2").textContent;
       const note = index.data.notes.find((note) => note.title === title);
       assert.ok(!find("Choose " + letter + " (no touch)"));
-      await box.all.find((el) => el.textContent === "Set live").onclick();
-      assert.ok(find("Card is live") && find("No touch recorded") && !find("Touch saved"));
+      assert.ok(!find("Set live"));
+      await box.all.find((el) => el.textContent === "Choose " + letter).onclick();
+      assert.ok(find("Touch saved"));
       assert.ok(find(title));
       assert.equal(find(note.fields.Url).href, note.fields.Url);
       await find("Go to item").onclick();
       assert.equal(routes.pop(), "#card/" + note.id);
-      const expected = structuredClone(before);
-      expected.notes.find((n) => n.id === note.id).live = true;
-      assert.deepEqual(saves.at(-1).data, expected);
+      assert.equal(saves.at(-1).data.touches.length, before.touches.length + 1);
+      assert.equal(saves.at(-1).pendingClaims.get(note.id).length, 1);
       assert.deepEqual(index.data, before);
       await find("New contract").onclick();
-      assert.ok(find("Choose a preset"));
+      assert.ok(!find("Choose a preset"));
       assert.ok(!root.all.some((el) => el.textContent?.startsWith("Live cards")));
       const count = new Element("span"), live = new Element("div");
       renderLiveCards(count, live, saves.at(-1), actions);
@@ -3357,7 +3363,7 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       assert.deepEqual(table.all.filter((el) => el.tag === "th").map((el) => el.textContent), [
         "Title",
         "Folder",
-        "Action",
+        "Actions",
       ]);
       const [card, folder] = table.all.find((el) => el.tag === "tbody").children[0].children;
       const link = card.children[0];
@@ -3366,7 +3372,6 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
       assert.ok(link.all.some((el) => el.className === "live-mark"));
       await link.onclick();
       assert.equal(routes.pop(), "#card/" + note.id);
-      await find("Strong priority").onclick();
       assert.ok(!root.all.some((el) => el.textContent?.startsWith("Live cards")));
       const choices = root.all.find((el) => el.className === "choices");
       assert.equal(choices.children.length, 1);
@@ -3379,21 +3384,24 @@ Deno.test("Set live chooses either Contract card and only changes its Live switc
   }
 });
 
-Deno.test("Home counts only unlocked Live cards and clears the table with the library", async () => {
+Deno.test("Home includes pending claims inside a collapsed Locked section", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   globalThis.scrollTo = () => {};
   try {
     const root = new Element("section");
     const data = fixture();
-    for (const note of data.notes) note.live = true;
+    for (const note of data.notes) addPending(data, note.id);
     data.notes[0].title = "Available";
     data.info.lockouts = [{ kind: "note", id: 2, until: Date.now() + 60000 }];
     const count = new Element("span"), list = new Element("div");
     const index = indexLibrary(data);
     renderLiveCards(count, list, index, {});
-    assert.equal(count.textContent, "1");
-    assert.equal(list.all.find((c) => c.tag === "button").textContent, "Available");
+    assert.equal(count.textContent, "2");
+    assert.equal(list.all.find((c) => c.className === "match").textContent, "Available");
+    const locked = list.all.find((c) => c.tag === "details");
+    assert.equal(locked.open, false);
+    assert.ok(locked.all.some((c) => c.textContent === "Claim"));
     contractView(root, {})(index);
     const find = (text) => root.all.find((el) => el.textContent === text);
     await find("Strong priority").onclick();
@@ -3404,8 +3412,10 @@ Deno.test("Home counts only unlocked Live cards and clears the table with the li
     assert.ok(!list.all.some((el) => el.tag === "table"));
     data.info.lockouts.push({ kind: "note", id: 1, until: Date.now() + 60000 });
     renderLiveCards(count, list, indexLibrary(data), {});
-    assert.equal(count.textContent, "0");
-    assert.equal(list.children[0].textContent, "No eligible live cards.");
+    assert.equal(count.textContent, "2");
+    assert.ok(list.all.some((el) => el.textContent === "Locked · 2"));
+    await list.all.find((el) => el.textContent === "Claim").onclick();
+    assert.ok(list.all.some((el) => el.tag === "form"));
   } finally {
     globalThis.document = previous;
     globalThis.scrollTo = scroll;
@@ -3458,7 +3468,7 @@ Deno.test("Home locks a Live card until a 24-hour time and brings it back at exp
     const data = fixture();
     data.notes[0].title = "First";
     data.notes[1].title = "Second";
-    for (const note of data.notes) note.live = true;
+    for (const note of data.notes) addPending(data, note.id);
     let index = indexLibrary(data);
     const count = new Element("span"), list = new Element("div");
     const render = () =>
@@ -3491,10 +3501,12 @@ Deno.test("Home locks a Live card until a 24-hour time and brings it back at exp
     const until = new Date(2026, 6, 1, 23, 59).getTime();
     assert.deepEqual(index.data.info.lockouts, [{ kind: "note", id: 2, setAt: now, until }]);
     assert.ok(!dialog.open);
-    assert.equal(count.textContent, "1");
-    assert.ok(!list.all.some((el) => el.textContent === "Second"));
+    assert.equal(count.textContent, "2");
+    assert.ok(
+      list.all.find((el) => el.tag === "details").all.some((el) => el.textContent === "Second"),
+    );
     assert.deepEqual(index.data.touches, data.touches);
-    assert.ok(index.notes.get(2).live);
+    assert.ok(index.pendingClaims.has(2));
     now = until;
     render();
     assert.equal(count.textContent, "2");
@@ -3518,7 +3530,8 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
       fixtureFolder(4, 1, "xado::Other"),
     );
     const [first, second] = data.notes;
-    first.live = second.live = true;
+    addPending(data, first.id);
+    addPending(data, second.id);
     first.title = "Filtered";
     second.title = "Outside";
     Object.assign(first.schedules[0], { folderId: 4, originalFolderId: 3 });
@@ -3552,9 +3565,11 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
         sources,
       );
       renderLiveCards(count, live, index, {});
-      assert.equal(count.textContent, String(titles.length));
+      assert.equal(count.textContent, "2");
+      const available = live.all.find((el) => el["aria-label"] === "Live cards");
       assert.deepEqual(
-        live.all.filter((c) => c.className === "match").map((b) => b.textContent).sort(),
+        (available?.all ?? []).filter((c) => c.className === "match").map((b) => b.textContent)
+          .sort(),
         titles,
       );
     };
@@ -3572,7 +3587,7 @@ Deno.test("card details and Live cards respect direct and inherited locks throug
       folder.textContent + folder.children.filter((c) => typeof c === "string").join(""),
     ]);
     assert.deepEqual(folders.sort(), [["Filtered", "Child/Inside"], ["Outside", "Other"]]);
-    assert.ok(index.data.notes.every((n) => n.live));
+    assert.ok(index.data.notes.every((n) => index.pendingClaims.has(n.id)));
   } finally {
     Date.now = clock;
     globalThis.document = previous;
@@ -3861,13 +3876,12 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
       },
     };
     const find = (tag) => dialog.all.find((el) => el.tag === tag);
-    const live = () =>
-      dialog.all.find((el) => el.className === "switch" && el.children[0].textContent === "Live")
-        .children[1];
+    const hasLive = () =>
+      dialog.all.some((el) => el.className === "switch" && el.children[0].textContent === "Live");
     const submit = () => find("form").onsubmit({ preventDefault() {} });
     edit(index, actions);
     assert.ok(find("input").autofocus && find("input").required);
-    assert.equal(live().checked, false);
+    assert.ok(!hasLive());
     assert.ok(dialog.all.some((el) => el.tag === "summary" && el.textContent === "More details"));
     const mint = () => dialog.all.find((el) => el.className === "mint-controls").children;
     assert.ok(!find("details").all.includes(mint()[1]));
@@ -3895,7 +3909,6 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     index = changes[0].next;
     edit(index, actions);
     find("input").value = "Capture";
-    live().checked = true;
     await submit();
     assert.equal(changes.length, 2);
     assert.deepEqual(changes[1].needsRefit, true);
@@ -3904,7 +3917,7 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     assert.equal(inbox.cards.length, 1);
     assert.equal(inbox.cards[0].title, "Capture");
     assert.equal(inbox.cards[0].fields.Maction, "");
-    assert.equal(inbox.cards[0].live, true);
+    assert.ok(!("live" in inbox.cards[0]));
     assert.equal(inbox.cards[0].mint, 0);
 
     edit(index, actions);
@@ -3921,10 +3934,9 @@ Deno.test("Home Add saves to a top-level inbox and keeps the destination optiona
     edit(index, actions, index.folders.get(2));
     assert.equal(selectionIn(dialog), "Child");
     edit(index, actions, index.folders.get(inbox.id), inbox.cards[0]);
-    assert.equal(live().checked, true);
-    live().checked = false;
+    assert.ok(!hasLive());
     await submit();
-    assert.equal(changes[3].next.notes.get(inbox.cards[0].id).live, false);
+    assert.equal(changes[3].next.pendingClaims.has(inbox.cards[0].id), false);
     assert.deepEqual(changes[3].needsRefit, false);
   } finally {
     globalThis.document = previous;
@@ -3954,7 +3966,7 @@ Deno.test("direct card edits keep unrelated values and mark Priority stale only 
     original.fields.Domain = "  example.com  ";
     original.fields.Maction = "First step";
     original.fields.Custom = "Preserve";
-    original.live = true;
+    addPending(data, original.id);
     original.recurring = true;
     let index = indexLibrary(data);
     const note = () => index.notes.get(1);
@@ -3988,7 +4000,11 @@ Deno.test("direct card edits keep unrelated values and mark Priority stale only 
     input().value = "Unsaved";
     await dialog.all.find((el) => el.textContent === "Cancel").onclick();
     for (
-      const [name, value, reason] of [["Title", "   ", /title/], ["Tags", "live", /Live switch/]]
+      const [name, value, reason] of [["Title", "   ", /title/], [
+        "Tags",
+        "live",
+        /Live is automatic/,
+      ]]
     ) {
       open(name);
       input().value = value;
@@ -4026,7 +4042,7 @@ Deno.test("direct card edits keep unrelated values and mark Priority stale only 
     await save();
     assert.deepEqual(saves.at(-1), true);
     assert.equal(note().schedules[0].folderId, 5);
-    assert.ok(note().live && note().recurring);
+    assert.ok(index.pendingClaims.has(note().id) && note().recurring);
     assert.deepEqual(note().tags, ["one", "two"]);
     assert.deepEqual(note().touches, original.touches);
   } finally {
@@ -4274,7 +4290,8 @@ Deno.test("Claim lists each touch and processes one selection or the full newest
     const find = (text) => root.all.find((el) => el.textContent === text);
     const field = (tag) => root.all.find((el) => el.tag === tag && el.type !== "checkbox");
     const submit = () => field("form").onsubmit({ preventDefault() {} });
-    const render = claimView(root, {
+    const count = new Element("span");
+    const render = liveCardsView(count, root, {
       save: (from, apply) => {
         assert.equal(from, index);
         if (fail) throw new Error("Try later");
@@ -4283,14 +4300,13 @@ Deno.test("Claim lists each touch and processes one selection or the full newest
       },
     });
     render(index);
-    assert.ok(find("3 pending") && find("Original plan") && !field("form"));
+    assert.equal(count.textContent, "3");
+    assert.ok(find("Original plan") && !field("form"));
     const titles = () =>
       field("tbody").children.map((row) => row.children[0].children[0].textContent);
-    assert.deepEqual(titles(), ["Deleted", "Second", "First"]);
+    assert.deepEqual(titles(), ["Deleted", "Same", "Same"]);
     const secondRow = field("tbody").children[1];
-    const link = find("Second");
-    link.click = link.onclick;
-    secondRow.onclick({ target: secondRow.children[1] });
+    await secondRow.all.find((el) => el.textContent === "Claim").onclick();
     assert.ok(find("Second") && !find("Original plan"));
     assert.ok(!find("Later") && !field("table"));
     assert.equal(field("textarea").value, "");
@@ -4300,9 +4316,10 @@ Deno.test("Claim lists each touch and processes one selection or the full newest
     assert.equal(field("input").value, "0");
     fail = false;
     await submit();
-    assert.deepEqual(titles(), ["Deleted", "First"]);
+    assert.deepEqual(titles(), ["Deleted", "Same"]);
     assert.equal(index.data.touches.at(-1).bounty, 0);
-    assert.ok(find("2 pending"));
+    assert.equal(count.textContent, "2");
+    assert.ok(index.pendingClaims.has(1));
     await find("Claim all").onclick();
     assert.ok(find("Deleted") && find("2 remaining") && !find("First"));
     field("textarea").value = "Draft before Later";
@@ -4310,7 +4327,7 @@ Deno.test("Claim lists each touch and processes one selection or the full newest
     assert.ok(find("2 remaining") && find("First"));
     assert.equal(field("textarea").value, "");
     await find("Back to list").onclick();
-    assert.deepEqual(titles(), ["Deleted", "First"]);
+    assert.deepEqual(titles(), ["Deleted", "Same"]);
     await find("Claim all").onclick();
     assert.equal(field("textarea").value, "Draft before Later");
     await find("100%").onclick();
@@ -4360,7 +4377,8 @@ Deno.test("Claim all skips touches resolved on another device and leaves new arr
     const root = new Element("section");
     const find = (label) => root.all.find((el) => el.textContent === label);
     let index = indexLibrary({ ...fixture(), touches: [event(1), event(2), event(3)] });
-    const render = claimView(root, {
+    const count = new Element("span");
+    const render = liveCardsView(count, root, {
       save: (from, apply) => {
         assert.equal(from, index);
         index = apply();
@@ -4387,7 +4405,8 @@ Deno.test("Claim all skips touches resolved on another device and leaves new arr
     assert.ok(find("Touch 1") && find("1 remaining"));
     setNoBounty(root);
     await submit();
-    assert.ok(find("1 pending") && find("Touch 4") && find("Claim all"));
+    assert.equal(count.textContent, "1");
+    assert.ok(find("Claim") && index.pendingClaims.get(1)[0].title === "Touch 4");
     assert.deepEqual(index.data.touches.map((t) => t.bounty), [undefined, .5, .25, null]);
     assert.ok(!("score" in index.data.touches[0]));
   } finally {
@@ -4416,15 +4435,23 @@ Deno.test("Tree offers Touch now and Claim only to active branch folders", async
       await buttons(2)[0].onclick();
       const pending = index.data.touches.at(-1);
       assert.equal(pending.bounty, null);
-      await buttons(2)[1].onclick();
-      selectTimingMode(dialog, "duration").value = "2h";
+      assert.deepEqual(buttons(2).map((el) => el.textContent), ["Claim"]);
+      await buttons(2)[0].onclick();
+      assert.ok(!dialog.all.some((el) => el.textContent === "Time ago"));
       await dialog.all.find((el) => el.textContent === "50%").onclick();
       await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
       assert.ok(!dialog.open);
       const saved = index.data.touches.at(-1);
       assert.equal(saved.bounty, .5);
       assert.equal(saved.nid, pending.nid);
-      assert.deepEqual(index.folders.get(2).metadata.touches, [pending.at, saved.at]);
+      assert.equal(saved.at, pending.at);
+      assert.deepEqual(index.folders.get(2).metadata.touches, [pending.at]);
+      assert.deepEqual(buttons(2).map((el) => el.textContent), ["Touch now", "Claim"]);
+      await buttons(2)[1].onclick();
+      selectTimingMode(dialog, "duration").value = "2h";
+      await dialog.all.find((el) => el.textContent === "50%").onclick();
+      await dialog.all.find((el) => el.tag === "form").onsubmit({ preventDefault() {} });
+      assert.equal(index.folders.get(2).metadata.touches.length, 2);
       assert.deepEqual(index.data.notes, data.notes);
     }
   } finally {
@@ -4440,7 +4467,6 @@ Deno.test("Claim on a card records one new touch and claim together, or cancels 
   globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
   try {
     const data = withPriorities();
-    data.notes[0].live = true;
     data.notes[0].fields.Notes = "Permanent card notes";
     let index = indexLibrary(data);
     const open = async (label) => {
@@ -4458,14 +4484,14 @@ Deno.test("Claim on a card records one new touch and claim together, or cancels 
     assert.ok(dialog.open);
     cancelled.value = "Discard this";
     await dialog.all.find((el) => el.textContent === "Cancel").onclick();
-    assert.ok(!dialog.open && index.notes.get(1).live);
+    assert.ok(!dialog.open && !index.pendingClaims.has(1));
     assert.equal(index.data.touches.length, 1);
 
     const text = await open("Claim");
     assert.equal(text.value, "");
     text.value = "  First line\nSecond line  ";
     await submit();
-    assert.ok(dialog.open && index.notes.get(1).live);
+    assert.ok(dialog.open && !index.pendingClaims.has(1));
     assert.equal(index.data.touches.length, 1);
     await dialog.all.find((el) => el.textContent === "75%").onclick();
     assert.ok(dialog.all.some((el) => el.textContent === "Points · 0.7500"));
@@ -4478,7 +4504,7 @@ Deno.test("Claim on a card records one new touch and claim together, or cancels 
     assert.equal(event.claimedAt, event.at);
     assert.equal(event.bounty, .75);
     assert.equal(event.score, 1);
-    assert.equal(index.notes.get(1).live, false);
+    assert.equal(index.pendingClaims.has(1), false);
     assert.equal(index.notes.get(1).fields.Notes, "Permanent card notes");
     assert.equal(index.notes.get(1).touches[0], event.at);
 
@@ -4557,7 +4583,7 @@ Deno.test("Contract lists lockouts newest first and counts overlapping cards onc
     data.folders.push(fixtureFolder(3, 2, "xado::Child::Inside"));
     data.notes[0].title = "First";
     data.notes[0].schedules[0].folderId = 3;
-    data.notes[1].live = true;
+    addPending(data, data.notes[1].id);
     data.notes.push({
       ...data.notes[1],
       id: 3,
@@ -4568,7 +4594,7 @@ Deno.test("Contract lists lockouts newest first and counts overlapping cards onc
     const nested = { kind: "folder", id: 3, setAt: now - 5000, until: now + 90000 };
     const direct = { kind: "note", id: 1, until: now + 120000 };
     data.info.lockouts = [parent, direct, nested, { kind: "note", id: 3, until: now }];
-    let index = indexLibrary(data);
+    let index = indexLibrary(withPriorities(data));
     const root = new Element("section");
     const render = contractView(root, {
       save: (_, change) => {
@@ -5040,7 +5066,7 @@ Deno.test("the folder editor renames the Tree entry and the card picker, indepen
     assert.equal(note.fields.Url, "https://example.org/revised");
     assert.equal(note.fields.Domain, "example.org");
     assert.deepEqual(note.tags, ["one", "two"]);
-    assert.ok(note.recurring && note.live);
+    assert.ok(note.recurring && !index.pendingClaims.has(note.id));
     assert.equal(index.tree.root.cards[0], note);
     assert.equal(index.tree.byId.get(2).total, 1);
     assert.equal(index.data.touches[0].title, "Same");

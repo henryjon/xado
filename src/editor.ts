@@ -45,7 +45,6 @@ export interface CardEdit extends Details {
   title: string;
   maction?: string;
   captureDate?: string;
-  live?: boolean;
   folder: number;
 }
 export interface FolderEdit extends Details, FolderLocation {
@@ -72,7 +71,6 @@ function fresh(id: number, folderId: number, title: string): Note {
     title,
     body: "",
     fields: { Title: title, Notes: "", Url: "" },
-    live: false,
     mint: 0,
     tags: [],
     recurring: false,
@@ -134,14 +132,13 @@ export function editCard(index: Index, nid: number | undefined, edit: Partial<Ca
   }
   if (edit.captureDate !== undefined) changed.fields.CaptureDate = edit.captureDate;
   if (!old || edit.maction !== undefined) changed.fields.Maction = edit.maction ?? "";
-  changed.live = edit.live ?? note.live ?? false;
   changed.schedules = editedSchedules(note, moved ? folder : undefined);
   const notes = old ? data.notes.map((n) => n.id === nid ? changed : n) : [...data.notes, changed];
   return indexLibrary({ ...data, info: { ...data.info, count: notes.length }, notes });
 }
 function directTags(tags: string[]) {
   if (tags.some((tag) => /^live$/i.test(tag))) {
-    throw new Error("Use the Live switch on cards instead of the live tag.");
+    throw new Error("Live is automatic while a touch is awaiting a claim.");
   }
   return [...new Set(tags.filter(Boolean))];
 }
@@ -165,14 +162,6 @@ function editNote<T extends Note>(note: T, title: string, edit: Partial<Details>
     recurring: edit.recurring ?? note.recurring,
   };
 }
-export function setLive(index: Index, nid: number, live: boolean) {
-  const note = index.notes.get(nid);
-  if (!note) throw new Error("Card no longer exists.");
-  if (note.live === live) return index;
-  const notes = index.data.notes.map((n) => n.id === nid ? { ...n, live } : n);
-  return indexLibrary({ ...index.data, notes });
-}
-
 export function setFolderMint(index: Index, id: number, mint: Mint) {
   const folder = index.folders.get(id);
   if (!folder || mintOwner(index, folder)?.id !== id) {
@@ -447,6 +436,9 @@ function recordTouch(
   const at = enteredTime ?? now;
   const { index, note } = touchTarget(from, target);
   const nid = note.id;
+  if (index.pendingClaims.has(nid)) {
+    throw new Error("Claim the existing touch before touching this item again.");
+  }
   checkTouchTime(index, note, at, now);
   const id = nid + "/" + at;
   const event: Touch = { id, nid, at, title: itemTitle(index, note), source: "Xado" };
@@ -457,7 +449,7 @@ function recordTouch(
   }
   const text = touchNote?.trim();
   if (text) event.note = text;
-  return saveTouches(index, { ...note, live: false }, [at, ...note.touches], [
+  return saveTouches(index, note, [at, ...note.touches], [
     ...index.data.touches,
     claim ? claimed(event, claim, now) : event,
   ]);
@@ -485,6 +477,8 @@ export function changeTouch(
     times[position] = change.at;
     if (event) {
       const moved = { ...event, at: change.at, id: nid + "/" + change.at };
+      // Moving a pending touch across the original cutoff must not award points.
+      if (needsClaim(event)) moved.bounty = null;
       log = log.map((t) => t === event ? moved : t);
     }
   }

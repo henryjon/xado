@@ -10,13 +10,12 @@ import {
   prepare,
   presetScores,
   requirementStates,
-  unlockedLiveCards,
 } from "./contract.ts";
 import type { Distribution, Selection, Session } from "./contract.ts";
 import { atHome } from "./rules.ts";
 import type { Context, Rule } from "./rules.ts";
 import { claimButton, edit, lockoutButton, touchWithNoteButton } from "./edit-ui.ts";
-import { lock, setLive, touch } from "./editor.ts";
+import { lock, touch } from "./editor.ts";
 import { earnedScore, needsClaim } from "./history.ts";
 import { mintLimitText, mintText } from "./mint-ui.ts";
 import { priorityTable } from "./tables.ts";
@@ -183,33 +182,6 @@ function folderCell(index: Index, source: Folder) {
   return folder;
 }
 
-export function renderLiveCards(
-  count: HTMLElement,
-  list: HTMLElement,
-  index: Index | null,
-  actions: Actions,
-) {
-  const live = index ? unlockedLiveCards(index) : [];
-  count.textContent = String(live.length);
-  if (!index || !live.length) {
-    list.replaceChildren(node("p", "No eligible live cards.", "sub"));
-    return;
-  }
-  const { wrap, body } = cardTable("Live cards", "live-cards", ["Title", "Folder", "Action"]);
-  for (const { note, folder } of live) {
-    const link = button(note.title || "Untitled", () => actions.go("#card/" + note.id), "match");
-    const row = node("tr"), title = node("td");
-    title.append(markTitle(link, index, note));
-    const action = node("td");
-    const lockout = lockoutButton(index, actions, note);
-    lockout.setAttribute("aria-label", "Lockout · " + (note.title || "Untitled"));
-    action.append(lockout);
-    row.append(title, folderCell(index, folder), action);
-    body.append(row);
-  }
-  list.replaceChildren(wrap);
-}
-
 const lockoutDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "short" });
 const lockoutTime = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium", hourCycle: "h23" });
 
@@ -316,7 +288,7 @@ function optionLetter(index: number) {
 }
 
 export function contractView(root: HTMLElement, actions: Actions) {
-  let filters = session();
+  const filters = session();
   let selected = "";
   let lockouts: HTMLDetailsElement | undefined;
   // Keep the eligible choices when edits or filters refresh this draw.
@@ -324,7 +296,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
   let locationStatus = "";
   let choosing = false;
   let completed:
-    | { nid: number; title: string; url: string; copied: boolean; score?: number }
+    | { nid: number; title: string; url: string; copied: boolean; score: number }
     | undefined;
   let current: Index;
   return render;
@@ -338,26 +310,18 @@ export function contractView(root: HTMLElement, actions: Actions) {
     const { settings } = index.data.info;
     if (completed) {
       const { nid, score } = completed;
-      const result = panel(score !== undefined ? "Touch saved" : "Card is live");
+      const result = panel("Touch saved");
       result.append(
         markTitle(node("p", completed.title), index, index.notes.get(nid)),
       );
-      if (score !== undefined) {
-        result.append(scoreLabel(score, "Score at touch"));
-        result.append(node("p", "Open Claim on Home to earn points for this touch.", "sub"));
-      } else result.append(node("p", "No touch recorded", "sub"));
+      result.append(scoreLabel(score, "Score at touch"));
+      result.append(node("p", "Claim this touch under Live cards on Home.", "sub"));
       if (completed.url) {
         const url = node("p");
         url.append(completed.copied ? "URL copied" : webLink(completed.url));
         result.append(url);
       }
       const tools = bar(button("New contract", () => {
-        // A touch continues the session. Set live returns to the preset list.
-        if (score === undefined) {
-          selected = "";
-          locationStatus = "";
-          filters = session();
-        }
         completed = undefined;
         offered = [];
         refresh();
@@ -501,7 +465,7 @@ export function contractView(root: HTMLElement, actions: Actions) {
         const body = itemNotes(note);
         if (body) box.append(node("p", body, "body-text"));
         box.append(choiceRequirements(needs, filters, refresh));
-        const choose = async (action: "touch" | "live", text?: string) => {
+        const choose = async (text?: string) => {
           if (choosing) return;
           choosing = true;
           try {
@@ -511,15 +475,14 @@ export function contractView(root: HTMLElement, actions: Actions) {
               : false;
             const next = await actions.save(
               index,
-              () =>
-                action === "touch" ? touch(index, note.id, text) : setLive(index, note.id, true),
+              () => touch(index, note.id, text),
             );
             completed = {
               nid: note.id,
               title: note.title,
               url,
               copied: await copying,
-              score: action === "touch" ? next.data.touches.at(-1)!.score : undefined,
+              score: next.data.touches.at(-1)!.score!,
             };
             render(current === index ? next : current);
             scrollTo(0, 0);
@@ -527,16 +490,10 @@ export function contractView(root: HTMLElement, actions: Actions) {
             choosing = false;
           }
         };
-        const liveButton = button("Set live", () => choose("live"));
-        liveButton.setAttribute(
-          "aria-label",
-          ["Set live", letter, note.title].filter(Boolean).join(" · "),
-        );
         box.append(
           bar(
-            button(letter ? "Choose " + letter : "Choose", () => choose("touch"), "action primary"),
-            liveButton,
-            touchWithNoteButton(note, (text) => choose("touch", text), letter),
+            button(letter ? "Choose " + letter : "Choose", () => choose(), "action primary"),
+            touchWithNoteButton(note, choose, letter),
           ),
           bar(
             button("Edit", () => edit(index, actions, folder, note)),

@@ -19,7 +19,9 @@ const claimsStart = Date.parse("2026-12-19T00:00:00+01:00");
 
 export function bountyOf(touch: Touch) {
   if (touch.score === undefined) return undefined;
-  return touch.bounty ?? (touch.at < claimsStart ? 1 : null);
+  // Explicitly pending touches stay pending even if their time is corrected.
+  if (touch.bounty !== undefined) return touch.bounty;
+  return touch.at < claimsStart ? 1 : null;
 }
 
 export function earnedScore(touch: Touch) {
@@ -27,8 +29,14 @@ export function earnedScore(touch: Touch) {
   return bounty == null || touch.score === undefined ? undefined : touch.score * bounty;
 }
 
-export function needsClaim(touch: Touch): touch is Touch & { score: number } {
+export type PendingTouch = Touch & { score: number };
+
+export function needsClaim(touch: Touch): touch is PendingTouch {
   return bountyOf(touch) === null;
+}
+
+export function latestPending(index: Index, nid: number) {
+  return index.pendingClaims.get(nid)?.reduce((a, b) => a.at > b.at ? a : b);
 }
 
 export function validBounty(value: number) {
@@ -102,6 +110,8 @@ function participant(p: Participant) {
 
 export function checkHistory(data: HistoryData) {
   const touches = new Map<string, Touch>();
+  // Older libraries can have several outstanding bounties for the same item.
+  const pendingClaims = new Map<number, PendingTouch[]>();
   const comparisons = new Map<string, Comparison>();
   if (!Array.isArray(data.touches) || !Array.isArray(data.comparisons)) {
     throw new Error("Missing history tables.");
@@ -118,6 +128,11 @@ export function checkHistory(data: HistoryData) {
       throw new Error("Invalid or duplicate touch.");
     }
     touches.set(t.id, t);
+    if (needsClaim(t)) {
+      const pending = pendingClaims.get(t.nid);
+      if (pending) pending.push(t);
+      else pendingClaims.set(t.nid, [t]);
+    }
   }
   for (const c of data.comparisons) {
     if (
@@ -138,5 +153,5 @@ export function checkHistory(data: HistoryData) {
     }
     comparisons.set(c.id, c);
   }
-  return { touches, comparisons };
+  return { touches, comparisons, pendingClaims };
 }

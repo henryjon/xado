@@ -97,7 +97,7 @@ export function markTitle<T extends HTMLElement>(target: T, index: Index, item?:
     target.append(mark);
   }
   if (recurring) marker("Recurring", "∞", "recurring-mark");
-  if (!folder && note.live) marker("Live", "", "live-mark");
+  if (index.pendingClaims.has(note.id)) marker("Live", "", "live-mark");
   return target;
 }
 

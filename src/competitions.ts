@@ -293,7 +293,7 @@ export function retainQuestion(from: Index, next: Index) {
     const before = from.notes.get(note.id);
     if (before === note) continue;
     if (
-      !before || note.live !== before.live || note.recurring !== before.recurring ||
+      !before || note.recurring !== before.recurring ||
       home(from, before).id !== home(next, note).id
     ) return false;
   }

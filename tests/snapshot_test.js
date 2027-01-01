@@ -3,7 +3,7 @@ import { syncOnce } from "../dist/sync.js";
 import { indexLibrary } from "../dist/storage.js";
 import { decryptSnapshot, downloadSnapshot, summary } from "../tools/snapshot.ts";
 import { server } from "./server.js";
-import { fixture } from "./fixture.js";
+import { addPending, fixture } from "./fixture.js";
 
 const secret = "fb".repeat(24);
 const initial = { secret, revision: 0, pending: true, checked: 0 };
@@ -12,7 +12,7 @@ Deno.test("manual snapshot is a read-only download, stores ciphertext and report
   using host = await server(secret);
   const data = fixture();
   data.notes[0].title = "Keep this title private";
-  data.notes[1].live = true;
+  addPending(data, data.notes[1].id);
   data.info.lockouts = [{ kind: "note", id: 2, until: Date.now() + 60000 }];
   const sent = await syncOnce(indexLibrary(data), initial, undefined, host.fetch);
   let downloads = 0;

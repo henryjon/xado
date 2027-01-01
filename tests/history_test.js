@@ -199,7 +199,6 @@ Deno.test("touch corrections handle times saved on the card, in the log or both"
   const [both, logged] = data.touches;
   const onlyOnCard = { nid: 1, at: 12345 };
   data.notes[0].touches = [both.at, both.at, onlyOnCard.at];
-  data.notes[0].live = true;
   const before = structuredClone(data);
   const index = indexLibrary(data);
   for (const at of [0, NaN, Date.now() + 86400000, logged.at, onlyOnCard.at]) {
@@ -220,7 +219,7 @@ Deno.test("touch corrections handle times saved on the card, in the log or both"
   assert.throws(() => changeTouch(third, both, { delete: true }), /no longer/);
   const fourth = changeTouch(third, { nid: 1, at: 1234 }, { delete: true });
   assert.deepEqual(times(fourth), [2345]);
-  assert.equal(fourth.notes.get(1).live, true);
+  assert.equal(fourth.pendingClaims.size, 0);
   assert.equal(fourth.notes.get(2), index.notes.get(2));
   assert.equal(fourth.data.comparisons, data.comparisons);
   assert.deepEqual(data, before);

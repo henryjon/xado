@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { indexLibrary, loadLocal, openLibrary, readBackup, writeLocal } from "../dist/storage.js";
-import { addFolder, editFolder, ensureFolder, setLive } from "../dist/editor.js";
+import { addFolder, editFolder, ensureFolder } from "../dist/editor.js";
 import { folderLabel, itemTitle } from "../dist/tree.js";
 import { answer, problem } from "../dist/competitions.js";
 import { prepare } from "../dist/contract.js";
 import { syncOnce } from "../dist/sync.js";
-import { fixture, fixtureFolder } from "./fixture.js";
+import { awaiting, fixture, fixtureFolder } from "./fixture.js";
 import { database } from "./indexed_db.js";
 import { server } from "./server.js";
 
@@ -214,11 +214,11 @@ Deno.test("a title-only edit survives restart, backup and encrypted sync without
     const phone = await syncOnce(null, empty, undefined, host.fetch);
     assert.deepEqual(phone.library.data, cold.library.data);
     const restored = readBackup(JSON.stringify(phone.library.data));
-    const edited = setLive(restored, 1, true);
+    const edited = awaiting(restored, 1);
     await syncOnce(edited, { ...phone.link, pending: true }, undefined, host.fetch);
     const latest = await syncOnce(cold.library, sent.link, undefined, host.fetch);
     assert.equal(latest.link.revision, 3);
-    assert.equal(latest.library.notes.get(1).live, true);
+    assert.equal(latest.library.pendingClaims.has(1), true);
     assert.equal(latest.library.tree.byId.get(id).name, "Original");
     assert.equal(
       itemTitle(latest.library, latest.library.folders.get(id).metadata),

@@ -1,3 +1,5 @@
+import { indexLibrary } from "../dist/storage.js";
+
 export function fixtureFolder(id, parentId, name) {
   return {
     id,
@@ -33,7 +35,6 @@ export function fixture() {
       fields: { Title: "Same", Notes: "<br>" },
       tags: [],
       recurring: false,
-      live: false,
       mint: 0,
       touches: id === 1 ? [86400000] : [],
     })),
@@ -67,4 +68,27 @@ export function withPriorities(data = fixture()) {
     });
   }
   return { ...data, states };
+}
+
+// Seed pending history even for fixtures without fitted Priority.
+export function addPending(data, nid, at = Date.now() - 1000) {
+  const note = data.notes.find((n) => n.id === nid);
+  const event = {
+    id: nid + "/" + at,
+    nid,
+    at,
+    title: note.title,
+    source: "Xado",
+    score: 1,
+    bounty: null,
+  };
+  data.touches.push(event);
+  if (!note.touches.includes(at)) note.touches = [at, ...note.touches].sort((a, b) => b - a);
+  return event;
+}
+
+export function awaiting(index, nid) {
+  const data = structuredClone(index.data);
+  addPending(data, nid);
+  return indexLibrary(data);
 }

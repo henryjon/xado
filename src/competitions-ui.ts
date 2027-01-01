@@ -208,8 +208,10 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
   }
   function rateCard(index: Index, note: Note) {
     root.append(markTitle(node("h2", note.title || "Untitled"), index, note));
-    if (note.live) {
-      root.append(node("p", "Live cards sit out of Rate. Turn off Live on the card to rate it."));
+    if (inactiveUntil(index, note) === Infinity) {
+      root.append(
+        node("p", "Live cards sit out of Rate. Claim the pending touch under Live cards on Home."),
+      );
       return;
     }
     const now = Date.now();

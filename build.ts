@@ -52,6 +52,7 @@ const files = [
   "touches.svg",
   "comparisons.svg",
   "sync.ts",
+  "live-upgrade.ts",
   "captures.ts",
   "manifest.webmanifest",
   "icon-180.png",
