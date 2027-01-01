@@ -117,6 +117,19 @@ export function cardTable(label: string, style: string, columns: string[]) {
   return { wrap, body };
 }
 
+const shortDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "short" });
+const clockTime = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium", hourCycle: "h23" });
+
+export function dateTimeCell(at?: number) {
+  if (at === undefined) return node("td", "Unknown", "sub");
+  const cell = node("td");
+  const time = node("time", shortDate.format(at));
+  time.dateTime = new Date(at).toISOString();
+  time.append(" ", node("span", clockTime.format(at)));
+  cell.append(time);
+  return cell;
+}
+
 export function editLabel(label: string, edit: () => void) {
   const control = node("button", label, "edit-label");
   control.type = "button";

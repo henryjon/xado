@@ -22,6 +22,7 @@ import { priorityTable } from "./tables.ts";
 import { folderLabel, itemNotes, urlField } from "./tree.ts";
 import {
   cardTable,
+  dateTimeCell,
   itemIcon,
   markActivity,
   markTitle,
@@ -182,19 +183,6 @@ function folderCell(index: Index, source: Folder) {
   return folder;
 }
 
-const lockoutDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "short" });
-const lockoutTime = new Intl.DateTimeFormat("en-GB", { timeStyle: "medium", hourCycle: "h23" });
-
-function lockoutDateCell(at?: number) {
-  if (at === undefined) return node("td", "Unknown", "sub");
-  const cell = node("td");
-  const time = node("time", lockoutDate.format(at));
-  time.dateTime = new Date(at).toISOString();
-  time.append(" ", node("span", lockoutTime.format(at)));
-  cell.append(time);
-  return cell;
-}
-
 function temporaryLockouts({ index, locked, now }: Selection, actions: Actions) {
   const count = lockedCardCount(index, now);
   const label = "Temporary lockouts";
@@ -233,8 +221,8 @@ function temporaryLockouts({ index, locked, now }: Selection, actions: Actions) 
     row.append(
       name,
       node("td", String(cards)),
-      lockoutDateCell(setAt),
-      lockoutDateCell(until),
+      dateTimeCell(setAt),
+      dateTimeCell(until),
       action,
     );
     body.append(row);

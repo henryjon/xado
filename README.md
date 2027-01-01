@@ -2,7 +2,7 @@
 
 All home screen actions work offline after installation. Changes save on this device first. **Today’s score** above **Add** shows the total earned since local midnight to four decimal places. It sums the same full-precision values as today’s bar in Statistics.
 
-On Home, open **Live cards** beside the orange dot. The count includes all outstanding claims. Each row shows the title, touch time, saved Score and folder. Tap the title to open the item, **Claim** to settle its bounty or **Lockout** to move it into the collapsed **Locked** section. You can still claim a locked item. It returns to the main list when the last applicable lockout expires if it is still Live.
+On Home, open **Live cards** beside the orange dot. The count includes all outstanding claims. Rows are sorted by touch time, newest first. **Touched** shows the local date and 24-hour time. **Score** shows the saved value before the bounty multiplier. On narrow screens the folder path appears below the title. Tap the title to open the item, **Claim** to settle its bounty or **Lockout** to move it into the collapsed **Locked** section. You can still claim a locked item. It returns to the main list when the last applicable lockout expires if it is still Live.
 
 - **Add** opens a new card with **inbox** selected and the Mint controls visible. Type a title and press Enter or tap **Save**. Choose another folder or expand **More details** to add notes, a URL or other fields. If the top-level **inbox** folder is missing, xado creates it when you save a card there.
 - **Contract** draws tasks from your Priority tournaments.
@@ -41,8 +41,6 @@ Cards with a fitted Priority show their current **Score** to three decimal place
 **Touch now**, **Choose** and **Touch with note** save the Score immediately before the touch. The touch updates Priority and gaps right away. The item becomes **Live** and earns no points until claimed. You must resolve its pending touch before recording another one. In **Tree**, folders with an active **Uniform** or **Recursive** branch also offer **Touch now** and **Claim**. A folder touch uses its outermost branch’s Priority, updates only the folder’s own history and pauses draws and ratings through the branch until claimed.
 
 To claim an **existing touch**, open **Home → Live cards**, expand **Locked** if needed and tap **Claim** in that row. Enter a factor from 0 to 1 or tap a percentage, optionally add a note and tap **Claim**. You can also claim the saved touch on the item itself. This keeps the original time and Score. A lockout remains in effect after you claim. If an older item has several outstanding touches, each has its own row and the item stays Live until the last is settled.
-
-When several touches are pending, **Claim all** starts with the newest and works backwards, including locked items. Each touch gets its own bounty and note. **Later** moves the current touch to the end of the queue. **Back to list** stops the sequence and keeps completed claims. New arrivals wait in the list.
 
 To record a **new touch** and claim it in one step, choose **Claim** on a card or eligible folder without a pending touch, or in Contract. Choose **Now**, **Time ago** for a duration such as `30M` or `2h`, or **Date & time** for a past local time. Choose a bounty, add an optional note and tap **Save touch**. For an earlier touch, a warning explains that xado uses the Score when you save and credits the time you entered. An existing pending touch always uses its saved Score.
 

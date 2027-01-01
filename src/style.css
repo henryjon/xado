@@ -1042,16 +1042,19 @@ dd .mint-controls { max-width: 13rem; }
 .lockout-table :is(th, td):last-child { width: 6rem; text-align: center; }
 .table-view .lockout-table td:last-child { padding-block: .2rem; }
 .lockout-table .action { padding-inline: .6rem; font-size: inherit; }
-.live-cards th:nth-child(2) { width: 30%; }
+.live-cards th:nth-child(2) { width: 21%; }
+.live-cards th:nth-child(3) { width: 11.75rem; }
+.live-cards time { white-space: nowrap; }
+.live-cards :is(th, td):nth-child(4) { width: 5.5rem; text-align: right; }
+.live-cards .card-score { color: var(--ink); font-size: inherit; }
+.live-path { display: none; }
 .live-cards td:nth-child(2) { color: var(--muted); }
 .live-cards :is(th, td):last-child { width: 11rem; text-align: center; }
 .live-cards .action { margin: .18rem; padding-inline: .55rem; font-size: .86rem; }
-.live-cards .sub { display: block; font-size: .82rem; }
-.live-cards td:first-child > :last-child { padding-bottom: .5rem; }
-.live-cards .touch-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 600px) {
-  .live-cards :is(th, td):last-child { width: 5.5rem; }
-  .live-cards .action { width: 100%; margin: .18rem 0; }
+.live-cards .touch-preview { display: block; font-size: .82rem; padding-bottom: .5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 800px) {
+  .live-cards th:nth-child(3) { width: 6.75rem; }
+  .live-cards time span { display: block; }
 }
 .table-view .live-cards td:first-child { padding-block: 0; }
 .live-cards .match { padding-block: .6rem; color: var(--action-text); }
@@ -1076,7 +1079,13 @@ dd .mint-controls { max-width: 13rem; }
   .table-view .preset-table :is(th, td) { padding-inline: .3rem; font-size: .79rem; }
   .preset-table .match { font-size: .88rem; }
   .preset-table .card-score { font-size: .85rem; padding-inline: .3rem; }
-  :is(.live-cards, .recent-touches, .mint-table) :is(th, td) { padding: .6rem .4rem; }
+  :is(.recent-touches, .mint-table) :is(th, td) { padding: .6rem .4rem; }
+  .table-view .live-cards :is(th, td) { padding: .45rem .25rem; font-size: .8rem; }
+  .live-cards time { font-size: inherit; }
+  .live-cards th:nth-child(3) { width: 5.25rem; }
+  .live-cards :is(th, td):nth-child(4) { width: 3.85rem; }
+  .live-cards :is(th, td):last-child { width: 5.2rem; }
+  .live-cards .action { width: 100%; padding-inline: .2rem; margin: .18rem 0; }
   .mint-table :is(th,td):nth-child(2) { display: none; }
   .mint-table :is(th,td):last-child { width: 10.5rem; }
   .mint-path { display: block; color: var(--muted); margin: -.25rem 0 .55rem 1.75rem; }
@@ -1097,8 +1106,12 @@ dd .mint-controls { max-width: 13rem; }
   .requirement-edit strong { grid-column: 1 / -1; }
 }
 
+@media (max-width: 540px) {
+  .live-cards :is(th, td):nth-child(2) { display: none; }
+  .live-path { display: block; color: var(--muted); font-size: .78rem; padding-bottom: .5rem; }
+}
 @media (max-width: 430px) {
-  .table-view:has(> :is(.preset-table, .lockout-table)) { margin-inline: -.55rem; }
+  .table-view:has(> :is(.preset-table, .lockout-table, .live-cards)) { margin-inline: -.55rem; }
 }
 @media (max-width: 375px) {
   .table-view .preset-table :is(th, td) { padding-inline: .16rem; font-size: .75rem; }

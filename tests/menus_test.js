@@ -3363,9 +3363,19 @@ Deno.test("either Contract choice creates a pending touch and its Live row", asy
       assert.deepEqual(table.all.filter((el) => el.tag === "th").map((el) => el.textContent), [
         "Title",
         "Folder",
+        "Touched",
+        "Score",
         "Actions",
       ]);
-      const [card, folder] = table.all.find((el) => el.tag === "tbody").children[0].children;
+      const [card, folder, touched, score] = table.all.find((el) =>
+        el.tag === "tbody"
+      ).children[0].children;
+      const saved = saves.at(-1).data.touches.at(-1);
+      assert.equal(touched.children[0].tag, "time");
+      assert.equal(Date.parse(touched.children[0].dateTime), saved.at);
+      assert.equal(score.children[0].title, String(saved.score));
+      assert.equal(score.children[0].textContent, String(Number(saved.score.toPrecision(4))));
+      assert.ok(!card.all.some((el) => el.tag === "time" || el.className === "card-score"));
       const link = card.children[0];
       assert.equal(link.textContent, title);
       assert.equal(folder.textContent, "Child");
@@ -3402,6 +3412,18 @@ Deno.test("Home includes pending claims inside a collapsed Locked section", asyn
     const locked = list.all.find((c) => c.tag === "details");
     assert.equal(locked.open, false);
     assert.ok(locked.all.some((c) => c.textContent === "Claim"));
+    assert.deepEqual(locked.all.filter((c) => c.tag === "th").map((c) => c.textContent), [
+      "Title",
+      "Folder",
+      "Touched",
+      "Score",
+      "Actions",
+    ]);
+    assert.equal(
+      Date.parse(locked.all.find((c) => c.tag === "time").dateTime),
+      index.pendingClaims.get(2)[0].at,
+    );
+    assert.equal(locked.all.find((c) => c.className === "card-score").textContent, "1");
     contractView(root, {})(index);
     const find = (text) => root.all.find((el) => el.textContent === text);
     await find("Strong priority").onclick();
@@ -4260,7 +4282,7 @@ Deno.test("card page and editor confirm deletion, warn about presets and keep hi
   }
 });
 
-Deno.test("Claim lists each touch and processes one selection or the full newest-first queue", async () => {
+Deno.test("Live cards show touch times newest first and claim only the selected row", async () => {
   const previous = globalThis.document;
   const elements = new Map();
   globalThis.document = {
@@ -4305,8 +4327,14 @@ Deno.test("Claim lists each touch and processes one selection or the full newest
     const titles = () =>
       field("tbody").children.map((row) => row.children[0].children[0].textContent);
     assert.deepEqual(titles(), ["Deleted", "Same", "Same"]);
-    const secondRow = field("tbody").children[1];
-    await secondRow.all.find((el) => el.textContent === "Claim").onclick();
+    assert.ok(!find("Claim all"));
+    assert.deepEqual(
+      field("tbody").children.map((row) => Date.parse(row.children[2].children[0].dateTime)),
+      [at + 2, at + 1, at],
+    );
+    const selectRow = (row) =>
+      field("tbody").children[row].all.find((el) => el.textContent === "Claim").onclick();
+    await selectRow(1);
     assert.ok(find("Second") && !find("Original plan"));
     assert.ok(!find("Later") && !field("table"));
     assert.equal(field("textarea").value, "");
@@ -4320,19 +4348,19 @@ Deno.test("Claim lists each touch and processes one selection or the full newest
     assert.equal(index.data.touches.at(-1).bounty, 0);
     assert.equal(count.textContent, "2");
     assert.ok(index.pendingClaims.has(1));
-    await find("Claim all").onclick();
-    assert.ok(find("Deleted") && find("2 remaining") && !find("First"));
-    field("textarea").value = "Draft before Later";
-    await find("Later").onclick();
-    assert.ok(find("2 remaining") && find("First"));
-    assert.equal(field("textarea").value, "");
+    await selectRow(0);
+    assert.ok(find("Deleted") && !find("First"));
+    field("textarea").value = "Draft before returning to list";
     await find("Back to list").onclick();
     assert.deepEqual(titles(), ["Deleted", "Same"]);
-    await find("Claim all").onclick();
-    assert.equal(field("textarea").value, "Draft before Later");
+    await selectRow(0);
+    assert.equal(field("textarea").value, "Draft before returning to list");
     await find("100%").onclick();
     await submit();
-    assert.ok(find("1 remaining") && find("First") && !find("Deleted") && !find("Later"));
+    assert.deepEqual(titles(), ["Same"]);
+    assert.ok(!field("form"));
+    await selectRow(0);
+    assert.ok(find("First") && !find("Deleted") && !find("Later"));
     assert.equal(field("input").value, "");
     field("input").value = "0.375";
     field("input").oninput();
@@ -4360,7 +4388,7 @@ Deno.test("Claim lists each touch and processes one selection or the full newest
   }
 });
 
-Deno.test("Claim all skips touches resolved on another device and leaves new arrivals in the list", async () => {
+Deno.test("A single claim survives a sync reorder and closes when settled on another device", async () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: (tag) => new Element(tag) };
   try {
@@ -4386,7 +4414,7 @@ Deno.test("Claim all skips touches resolved on another device and leaves new arr
       },
     });
     render(index);
-    await find("Claim all").onclick();
+    await find("Claim").onclick();
     assert.ok(find("Touch 3"));
     await find("25%").onclick();
     index = indexLibrary({
@@ -4399,15 +4427,23 @@ Deno.test("Claim all skips touches resolved on another device and leaves new arr
       ],
     });
     render(index);
-    assert.ok(find("2 remaining") && find("Points · 0.5000"));
+    assert.ok(find("Touch 3") && find("Points · 0.5000"));
     const submit = () => root.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
     await submit();
-    assert.ok(find("Touch 1") && find("1 remaining"));
+    assert.equal(count.textContent, "2");
+    assert.ok(!find("Back to list"));
+    await find("Claim").onclick();
+    assert.ok(find("Touch 4"));
+    index = claimTouch(index, event(4).id, { bounty: 1 });
+    render(index);
+    assert.ok(!find("Back to list") && find("Claim"));
+    await find("Claim").onclick();
+    assert.ok(find("Touch 1"));
     setNoBounty(root);
     await submit();
-    assert.equal(count.textContent, "1");
-    assert.ok(find("Claim") && index.pendingClaims.get(1)[0].title === "Touch 4");
-    assert.deepEqual(index.data.touches.map((t) => t.bounty), [undefined, .5, .25, null]);
+    assert.equal(count.textContent, "0");
+    assert.ok(!find("Claim") && !index.pendingClaims.has(1));
+    assert.deepEqual(index.data.touches.map((t) => t.bounty), [undefined, .5, .25, 1]);
     assert.ok(!("score" in index.data.touches[0]));
   } finally {
     globalThis.document = previous;
