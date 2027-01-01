@@ -1,4 +1,5 @@
 import type { Index } from "./storage.ts";
+import type { FitProgress } from "./model.ts";
 import type { Comparison } from "./history.ts";
 import { indexLibrary } from "./storage.ts";
 import type { RankedTournament, Request, Result, TournamentTotals } from "./competitions.ts";
@@ -18,9 +19,15 @@ export interface Actions {
   go: (route: string) => void;
   save: (
     from: Index,
-    change: () => Index | Promise<Index>,
+    change: (step?: SaveStep) => Index | Promise<Index>,
     invalidatesPriority?: boolean,
-    action?: "Add card" | "Edit card" | "Move cards" | "Delete card" | "Edit folder",
+    action?:
+      | "Add card"
+      | "Edit card"
+      | "Move cards"
+      | "Delete card"
+      | "Edit folder"
+      | "Rate answer",
   ) => Promise<Index>;
 }
 
@@ -35,6 +42,7 @@ export async function fit(
   request: Request,
   signal?: AbortSignal,
   step?: SaveStep,
+  progress?: FitProgress,
 ): Promise<Result> {
   signal?.throwIfAborted();
   const started = performance.now();
@@ -65,8 +73,11 @@ export async function fit(
       worker.onmessage = ({ data }) => {
         if (data?.phase === "fitting" || data?.phase === "choosing") {
           stage = data.phase === "fitting" ? "fitting the model" : "choosing a pair";
-          step?.("Priority fit");
+          step?.(data.phase === "fitting" ? "Priority fit" : "pair search", data.timing);
           waitForStep(60000);
+        } else if (data?.progress) {
+          const { stage, done, total } = data.progress;
+          progress?.(stage, done, total);
         } else if (data?.result) {
           step?.("apply fit", data.timing);
           resolve(data.result);
@@ -76,7 +87,7 @@ export async function fit(
         reject(new Error("The fitting worker could not run. Check Ready offline and reopen xado."));
       };
       waitForStep(10000);
-      worker.postMessage(step ? { ...request, measure: true } : request);
+      worker.postMessage({ ...request, measure: !!step, reportProgress: !!progress });
     });
     if (request.ask) report("pair search complete");
     return result;
@@ -134,12 +145,12 @@ export async function withTotalVariance(index: Index, entry: Comparison, result:
   return { ...entry, totalVariance: { before, after } };
 }
 
-export async function refit(index: Index, step?: SaveStep) {
+export async function refit(index: Index, step?: SaveStep, progress?: FitProgress) {
   step?.("prepare Priority");
   const now = Date.now();
   const input = problem(index, undefined, now);
   step?.("worker start", [`${input.answers.length} comparisons`]);
-  const result = await fit({ input, exclude: [], ask: false }, undefined, step);
+  const result = await fit({ input, exclude: [], ask: false }, undefined, step, progress);
   return applyFit(index, result, undefined, now);
 }
 

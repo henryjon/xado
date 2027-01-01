@@ -141,13 +141,11 @@ function parentPicker(index: Index, folder: Folder) {
 }
 
 function cardDestination(index: Index, selected?: Folder) {
-  const id = selected?.id ??
-    index.tree.root.children.find((child) => child.name.toLowerCase() === "inbox")?.id;
   return folderPicker(index, {
     label: "Folder",
     rootLabel: "No folder",
-    selected: id ?? "inbox",
-    extra: id === undefined ? ["inbox", "inbox"] : undefined,
+    selected: selected?.id,
+    defaultFolder: "inbox",
   });
 }
 
@@ -181,7 +179,7 @@ export function moveCardsDialog(index: Index, actions: Actions, selected: Readon
   const submit = modal(caption, controls, () =>
     actions.save(
       index,
-      () => moveCards(index, ids, Number(destination.value)),
+      () => moveCards(destination.commit(), ids, Number(destination.value)),
       true,
       "Move cards",
     ), caption);
@@ -211,7 +209,6 @@ function folderFields(index: Index, folder?: Folder) {
 
 // Keep the draft choice separate from the checked state shown while inherited.
 function recurringField(
-  index: Index,
   destination: FolderPicker,
   note?: Note,
   folder?: Folder,
@@ -222,6 +219,7 @@ function recurringField(
   const value = () => input && !input.disabled ? input.checked : preference;
   function refresh() {
     preference = value();
+    const index = destination.index;
     const state = recurrenceAt(index, Number(destination.value), preference, folder);
     field.hidden = !state.available;
     input = undefined;
@@ -237,7 +235,7 @@ function recurringField(
 
 // Show the destination's shared value while keeping the private draft intact
 // if the user changes the destination again before saving.
-function mintField(index: Index, destination: FolderPicker, note?: Note) {
+function mintField(destination: FolderPicker, note?: Note) {
   const picker = mintPicker(note?.mint);
   const field = picker.field;
   const origin = node("span", undefined, "sub");
@@ -245,6 +243,7 @@ function mintField(index: Index, destination: FolderPicker, note?: Note) {
   let draft = note?.mint ?? 0;
   function refresh() {
     if (!picker.el.disabled) draft = picker.read();
+    const index = destination.index;
     const folder = index.folders.get(Number(destination.value));
     const owner = folder && mintOwner(index, folder);
     picker.set(owner ? owner.metadata?.mint ?? 0 : draft, !!owner);
@@ -260,13 +259,13 @@ function tagList(text: string) {
 
 const tagCaption = "Tags · separate with spaces";
 
-function tagField(index: Index, destination: FolderPicker, isFolder: boolean, note?: Note) {
+function tagField(destination: FolderPicker, isFolder: boolean, note?: Note) {
   const input = textControl("Tags", note);
   const inherited = node("div");
   const controls = [label(tagCaption, input), inherited];
   if (isFolder) controls.push(node("p", "All cards and subfolders inherit these tags.", "sub"));
   function refresh() {
-    inherited.replaceChildren(tagDisplay(index, Number(destination.value)));
+    inherited.replaceChildren(tagDisplay(destination.index, Number(destination.value)));
   }
   refresh();
   return { controls, refresh, value: () => tagList(input.value) };
@@ -340,11 +339,9 @@ export function edit(
   const url = textControl("URL", note);
   const domain = textControl("Domain", note);
   const destination = isFolder ? parentPicker(index, folder) : cardDestination(index, selected);
-  const tags = tagField(index, destination, isFolder, note);
-  const recurring = recurringField(index, destination, note, isFolder ? folder : undefined);
-  const mint = !isFolder || folder.parameters.oneMint
-    ? mintField(index, destination, note)
-    : undefined;
+  const tags = tagField(destination, isFolder, note);
+  const recurring = recurringField(destination, note, isFolder ? folder : undefined);
+  const mint = !isFolder || folder.parameters.oneMint ? mintField(destination, note) : undefined;
   destination.onchange = () => {
     tags.refresh();
     recurring.refresh();
@@ -406,7 +403,7 @@ export function edit(
         };
         return actions.save(
           index,
-          () => editFolder(index, folder, data),
+          () => editFolder(destination.commit(), folder, data),
           needsRefit,
           "Edit folder",
         );
@@ -419,14 +416,7 @@ export function edit(
       };
       return actions.save(
         index,
-        () => {
-          // Create a missing inbox and its first card in the same local transaction.
-          if (destination.value === "inbox") {
-            const next = addFolder(index, folder, "inbox");
-            return editCard(next, undefined, { ...data, folder: next.data.folders.at(-1)!.id });
-          }
-          return editCard(index, existing?.id, data);
-        },
+        () => editCard(destination.commit(), existing?.id, data),
         needsRefit,
         existing ? "Edit card" : "Add card",
       );
@@ -442,7 +432,7 @@ export function newFolder(index: Index, actions: Actions, parent: Folder) {
     rootLabel: "Top level",
     selected: parent.id,
   });
-  const tags = tagField(index, destination, true);
+  const tags = tagField(destination, true);
   destination.onchange = tags.refresh;
   modal(
     "New folder",
@@ -450,14 +440,16 @@ export function newFolder(index: Index, actions: Actions, parent: Folder) {
     () =>
       actions.save(
         index,
-        () =>
-          addFolder(
-            index,
-            index.folders.get(Number(destination.value))!,
+        () => {
+          const draft = destination.commit();
+          return addFolder(
+            draft,
+            draft.folders.get(Number(destination.value))!,
             name.value,
             title.value,
             tags.value(),
-          ),
+          );
+        },
       ),
     "Create folder",
   );
@@ -715,6 +707,7 @@ export function lockoutButton(index: Index, actions: Actions, item: Note | Folde
     const { card, folder, folders } = lockoutScope(index, item);
     const scope = folderPicker(index, {
       label: "Lockout scope",
+      create: false,
       selected: card ? "note" : folder.id,
       extra: card ? ["note", "Lock this card"] : undefined,
       allowed: (candidate) => folders.has(candidate.id),

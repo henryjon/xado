@@ -155,8 +155,14 @@ export function pair(label: string, value: string | HTMLElement, edit?: () => vo
   return line;
 }
 
-export function tagDisplay(index: Index, parentId: number | null, own: string[] = []) {
-  const list = node("div");
+export function tagDisplay(
+  index: Index,
+  parentId: number | null,
+  own: string[] = [],
+  inline = false,
+) {
+  const container = inline ? "span" : "div";
+  const list = node(container);
   const chip = (tag: string) => node("span", tag, "tag");
   for (const tag of own) list.append(chip(tag));
   const sources = parentId === null ? undefined : index.tree.byId.get(parentId)?.tagSources;
@@ -165,8 +171,14 @@ export function tagDisplay(index: Index, parentId: number | null, own: string[] 
     if (own.includes(tag)) continue;
     let group = groups.get(source);
     if (!group) {
-      group = node("div", undefined, "inherited-tags");
-      group.append(node("div", "Inherited from " + folderLabel(index, source), "sub"));
+      group = node(container, undefined, "inherited-tags");
+      group.append(
+        node(
+          container,
+          "Inherited from " + folderLabel(index, source),
+          inline ? "tag-source" : "sub",
+        ),
+      );
       groups.set(source, group);
       list.append(group);
     }

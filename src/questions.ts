@@ -1,6 +1,6 @@
 import { varianceObjective } from "./variance.ts";
 import { dot, features, mixed, scales } from "./model.ts";
-import type { Curve, Model } from "./model.ts";
+import type { Curve, FitProgress, Model } from "./model.ts";
 
 export type Side = {
   nid: number;
@@ -122,6 +122,7 @@ export function selectQuestion(
   excluded: string[],
   tournament?: string,
   requiredNid?: number,
+  progress?: FitProgress,
 ): Question | null {
   const skip = new Set(excluded);
   type Pair = {
@@ -147,6 +148,10 @@ export function selectQuestion(
       : group.findIndex((c) => c.nid === requiredNid);
     if (required === -1) continue;
     if (group.length < 2) continue;
+    const n = group.length;
+    const total = required === undefined ? n * (n - 1) / 2 : n - 1;
+    let checked = 0;
+    progress?.("pairs", 0, total);
     const objective = varianceObjective(model, group);
     const choices = group.map((c) => ages(c).map((d) => context(c, d, model, objective)));
     for (const [i, j] of pairs(group.length, required)) {
@@ -170,6 +175,7 @@ export function selectQuestion(
         pool.sort((x, y) => y.score - x.score);
         if (pool.length > 48) pool.length = 48;
       }
+      progress?.("pairs", ++checked, total);
     }
   }
   let best: Pair | undefined;

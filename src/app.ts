@@ -63,7 +63,13 @@ import { contractView, priorityTablePage } from "./contract-ui.ts";
 import { latestPending } from "./history.ts";
 import { liveCardsView } from "./claim-ui.ts";
 import { nextUnlockAt, scorePreview } from "./contract.ts";
-import { competitionsView, rateBadge, ratePage, rateShortcut } from "./competitions-ui.ts";
+import {
+  competitionsView,
+  rateBadge,
+  ratePage,
+  rateProgress,
+  rateShortcut,
+} from "./competitions-ui.ts";
 import { deferPriority, savedPriority } from "./competitions.ts";
 import { statisticsView, todayScoreLabel } from "./statistics.ts";
 import {
@@ -569,7 +575,7 @@ const actions: Actions = { go: openPage, save: saveEdit };
 
 async function commit(
   from: Index,
-  change: () => Index | Promise<Index>,
+  change: (step?: SaveStep) => Index | Promise<Index>,
   invalidatesPriority = false,
   step?: SaveStep,
 ): Promise<Index> {
@@ -588,7 +594,7 @@ async function commit(
   updateControls();
   try {
     step?.("update library");
-    let next = await change();
+    let next = await change(step);
     if (invalidatesPriority) next = deferPriority(next);
     const link = local.link && { ...local.link, pending: true };
     step?.("IndexedDB wait");
@@ -812,13 +818,13 @@ function rateWorkspace(root: HTMLElement, nid?: number): WorkspaceRenderer {
       return render(index);
     }
     pending = index;
-    const status = node("p", "Fitting Priority…");
-    status.setAttribute("role", "status");
-    root.replaceChildren(node("h1", "Rate"), status);
-    void timedSave("Rate", (step) => commit(index, () => refit(index, step), false, step))
+    const { status, meter, update } = rateProgress("Fitting Priority…");
+    root.replaceChildren(node("h1", "Rate"), status, meter);
+    void timedSave("Rate", (step) => commit(index, () => refit(index, step, update), false, step))
       .catch((error) => {
         if (pending !== index) return;
         pending = undefined;
+        meter.hidden = true;
         status.textContent = message(error);
         root.append(button("Retry", () => open(index)));
       });

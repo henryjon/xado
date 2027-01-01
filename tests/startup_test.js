@@ -389,6 +389,17 @@ async function deferredCardSaves(get) {
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.ok(find("Tournament uncertainty"));
     assert.equal(starts, 1);
+    await find("Start highest").onclick();
+    const rating = find("Draw").onclick();
+    assert.ok(get("workspace").all.some((el) => el.className === "rate-progress"));
+    await rating;
+    assert.match(
+      log(),
+      /Rate answer · saved in .*Priority fit .*optimise .*factor .*project .*pair search .*IndexedDB wait .*redraw/,
+    );
+    assert.ok(!log().includes("Edited private title"));
+    assert.equal((await loadLocal(db)).library.comparisons.size, original.comparisons.size + 1);
+    assert.equal(starts, 3);
   } finally {
     globalThis.Worker = Worker;
     db.close();

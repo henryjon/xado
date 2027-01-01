@@ -1,3 +1,4 @@
+import type { FitProgress } from "./model.ts";
 import type { Actions } from "./actions.ts";
 import {
   bar,
@@ -32,7 +33,7 @@ import { modelTable } from "./tables.ts";
 import { varianceChart } from "./rate-chart.ts";
 import type { Index, Note } from "./storage.ts";
 import { folderLabel, itemNotes, itemTitle, tournamentLabel } from "./tree.ts";
-import { markTitle, node, timestamp } from "./ui.ts";
+import { markTitle, node, tagDisplay, timestamp } from "./ui.ts";
 
 export function ratePage(route: string) {
   const match = /^#competitions(?:\/([1-9]\d*))?$/.exec(route);
@@ -184,10 +185,40 @@ function priorityDetails(index: Index, go: Actions["go"], onRefit: () => Promise
   return charts;
 }
 
+// The optimiser and disk writes have no known duration. For the bounded
+// calculations the meter reports actual work within the named stage.
+export function rateProgress(initial: string) {
+  const status = node("p");
+  status.setAttribute("role", "status");
+  const meter = node("progress", undefined, "rate-progress");
+  function show(text: string, done = 0, total = 0) {
+    if (status.textContent !== text) {
+      status.textContent = text;
+      meter.setAttribute("aria-label", text);
+    }
+    if (total) {
+      meter.max = total;
+      meter.value = done;
+    } else meter.removeAttribute("value");
+  }
+  show(initial);
+  const update: FitProgress = (stage, done, total) => {
+    if (stage === "pairs" && done === total) return show("Refining the next question…");
+    const label = {
+      factor: "Estimating Priority uncertainty…",
+      project: "Calculating item variances…",
+      pairs: "Searching for the next pair…",
+    }[stage];
+    show(label, done, total);
+  };
+  return { status, meter, show, update };
+}
+
 export function competitionsView(root: HTMLElement, actions: Actions, requiredNid?: number) {
   const chart = varianceChart();
   let tournamentId = 0, roundComplete = false, count = 0, excluded: string[] = [];
-  let feedback = "", progress = "", error = "";
+  let feedback = "", error = "";
+  let progress: ReturnType<typeof rateProgress> | undefined;
   let question: Question | null = null;
   let variance: { total: number; change?: number } | undefined;
   let current: Index;
@@ -262,15 +293,15 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     }
     root.append(priorityDetails(index, actions.go, async () => {
       saving = true;
-      progress = "Refitting tournaments…";
+      const loading = progress = rateProgress("Refitting tournaments…");
       error = "";
       render(index);
       try {
-        await actions.save(index, () => refit(index));
+        await actions.save(index, () => refit(index, undefined, loading.update));
       } catch (e) {
         error = message(e);
       } finally {
-        progress = "";
+        progress = undefined;
         saving = false;
         await render(current);
       }
@@ -303,8 +334,10 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     pendingPair = new AbortController();
     const tournament = index.folders.get(tournamentId)!.name;
     roundComplete = false;
-    progress = "Fitting Priority and choosing a pair in " +
-      tournamentLabel(index, tournament) + "…";
+    const loading = progress = rateProgress(
+      "Fitting Priority in " +
+        tournamentLabel(index, tournament) + "…",
+    );
     error = "";
     question = null;
     variance = undefined;
@@ -312,13 +345,18 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     try {
       if (skip) excluded = [...excluded, skip.key];
       const now = Date.now();
-      const result = await fit({
-        tournament,
-        requiredNid,
-        input: problem(index, undefined, now),
-        exclude: excluded,
-        ask: true,
-      }, pendingPair.signal);
+      const result = await fit(
+        {
+          tournament,
+          requiredNid,
+          input: problem(index, undefined, now),
+          exclude: excluded,
+          ask: true,
+        },
+        pendingPair.signal,
+        undefined,
+        loading.update,
+      );
       if (token !== generation) return;
       // Starting Rate from a card can bypass both the badge and tournament list.
       tournamentCache(index, now).summaries ??= Promise.resolve(result.summaries);
@@ -328,7 +366,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     }
     if (token === generation) {
       pendingPair = undefined;
-      progress = "";
+      progress = undefined;
       render(index);
     }
   }
@@ -339,23 +377,40 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     const ignore = [...excluded, q.key];
     const more = (count + 1) % ratingsPerRound(index) !== 0;
     saving = true;
-    progress = "Saving answer and refitting Priority…";
+    const loading = progress = rateProgress("Waiting to save your answer…");
     error = "";
     render(index);
     try {
       let result: Result;
-      const next = await actions.save(index, async () => {
-        result = await fit({
-          tournament,
-          requiredNid,
-          input: problem(index, entry, entry.at),
-          exclude: ignore,
-          ask: more,
-          previous: q,
-        });
-        const logged = await withTotalVariance(index, entry, result);
-        return applyFit(index, result, logged);
-      });
+      const next = await actions.save(
+        index,
+        async (step) => {
+          loading.show("Refitting Priority…");
+          const input = problem(index, entry, entry.at);
+          step?.("worker start", [`${input.answers.length} comparisons`]);
+          result = await fit(
+            {
+              tournament,
+              requiredNid,
+              input,
+              exclude: ignore,
+              ask: more,
+              previous: q,
+            },
+            undefined,
+            step,
+            loading.update,
+          );
+          loading.show("Updating variance history…");
+          step?.("variance history");
+          const logged = await withTotalVariance(index, entry, result);
+          loading.show("Saving answer on this device…");
+          step?.("apply answer");
+          return applyFit(index, result, logged);
+        },
+        false,
+        "Rate answer",
+      );
       roundComplete = !more;
       current = next;
       showFit(result!, tournament, entry.at);
@@ -366,7 +421,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       error = message(e);
       if (current !== index) question = null;
     } finally {
-      progress = "";
+      progress = undefined;
       saving = false;
       render(current);
     }
@@ -378,7 +433,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     roundComplete = false;
     excluded = [];
     feedback = "";
-    progress = "";
+    progress = undefined;
     error = "";
     question = null;
     variance = undefined;
@@ -425,9 +480,7 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
     root.replaceChildren(heading);
     if (error) root.append(node("p", error, "notice"));
     if (progress) {
-      const status = node("p", progress);
-      status.setAttribute("role", "status");
-      root.append(status);
+      root.append(progress.status, progress.meter);
       if (!saving) {
         root.append(button("Stop", () => end(index)));
       }
@@ -495,6 +548,16 @@ export function competitionsView(root: HTMLElement, actions: Actions, requiredNi
       copy.append(markTitle(node("strong", title, "rate-title"), index, note));
       const maction = note.fields.Maction?.trim();
       if (maction) copy.append(node("span", maction, "rate-maction"));
+      const tags = tagDisplay(
+        index,
+        participantFolder ? participantFolder.parentId : folder.id,
+        note.tags,
+        true,
+      );
+      if (tags.children.length) {
+        tags.className = "rate-tags";
+        copy.append(tags);
+      }
       const body = itemNotes(note);
       if (body) copy.append(node("span", body, "body-text"));
       card.append(copy);

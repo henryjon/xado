@@ -169,9 +169,9 @@ Every fit weights each unarchived comparison by `2^(-age in days / half-life in 
 
 For recurring Priority entries, Rate evaluates uncertainty at the actual time since the entry’s last touch, using the same seven-day estimate as Contract for an untouched entry. Other ratings use their constant value. Rate recomputes these variances from the cached covariance matrices when you revisit the list, so touch ages can change without another model fit.
 
-Recurring participants show the hypothetical days since touch above the title. Each item shows its **Maction** below the title when filled in. Tap the item with higher Priority or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
+Recurring participants show the hypothetical days since touch above the title. Each item shows its **Maction** below the title when filled in, followed by its tags. Inherited tags show which folder supplied them. Each tag appears once. Tap the item with higher Priority or tap **Draw** between them for a tie. On a keyboard, press **A** or **B** to choose that item, or **Space** for a draw. **Edit** opens that item without recording a vote. **Comparisons** records which participant rated higher. **Skip** excludes the question for this session without recording an answer.
 
-After every answer a local worker refits Priority across tournaments using the comparison history. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters → Rate**. Tap **Continue** for another round. When you started from Home, **End session** returns to the updated tournament list.
+After every answer a local worker refits Priority across tournaments using the comparison history. The progress bar tracks the current step, including uncertainty estimation, item variances and the search for the next pair. It restarts for each step. The answer and fitted parameters are committed together. A failed fit leaves the library unchanged. Open **Last answer saved** to check score changes, fitted probabilities and uncertainty at the same touch ages. Rate pauses at the round length set in **Settings → Parameters → Rate**. Tap **Continue** for another round. When you started from Home, **End session** returns to the updated tournament list.
 
 Open **Priority table and model fit** for ranks, means and standard deviations at touch age zero. Tap a row to open the card or folder. **Refit tournaments** refits Priority without adding comparisons. The model uses tournament constraints, five decay scales, sharing rules and a draw parameter.
 
@@ -183,7 +183,9 @@ Under **Priority**, the current estimate shows a smaller **± 1 SD** when the fi
 
 Use **New card** in **Tree** or **Browse**. Open **Edit card** from a card, or **Edit** during Contract or Rate, to change the title, Maction, notes, URL, domain, tags, Recurring or destination folder. **Touch now** logs a touch directly.
 
-The folder picker uses the same hierarchy as **Tree**. In **New folder** or **Edit folder**, choose **Parent folder** to set its location. When moving a folder, its own branch is hidden from the choices. In **Lockout**, choose the card itself or one of its parent folders.
+The folder picker uses the same hierarchy as **Tree**. Choose **+ New folder** at the top or tap **+** beside any folder to create a subfolder. Enter its name and choose **Create folder** to select it. You can repeat this to create a nested path. Saving the card, move, folder or requirement also saves the new folders it uses. Cancelling discards them.
+
+In **New folder** or **Edit folder**, choose **Parent folder** to set its location. When moving a folder, its own branch is hidden from the choices. In **Lockout**, choose the card itself or one of its parent folders.
 
 An amber dot beside a title marks a **Live** card. A card can show both the dot and the green **∞** for **Recurring**. Live status comes from synced touch history. In a requirement, enter `live` under **Any tag** to match items awaiting a claim.
 
@@ -334,6 +336,8 @@ The log keeps the latest entries on the device and omits titles, notes, URLs, ta
 Keep xado installed and leave website data intact. Open the installed app online so it can check for an update. Each release has its own JavaScript directory. The offline installer checks the downloaded scripts against the release before switching over. The updater runs independently of the card library.
 
 If startup fails or takes over 15 seconds, expand **Diagnostics** and use **Copy log**. Then try **Reload xado**. After a successful start, the same log is in **Data & sync → Diagnostics**. It includes the release, launch steps, offline file checks and the most recent saved issue. The log stays on the device and excludes card contents and sync keys.
+
+If an answer takes a while to save, look for **Rate answer** in **Data & sync → Diagnostics**. The log separates time spent waiting for sync, fitting Priority, searching for the next pair and saving locally. The last answer of a round skips the pair search.
 
 If Rate gets stuck choosing a pair, **Stop** cancels the calculation. Select the tournament again to retry. If the worker never starts, Rate offers a retry after 10 seconds. Model fitting and pair selection each have a separate 60-second timeout. The log shows where the calculation stopped and how long it ran. If the problem recurs, use **Data & sync → Diagnostics → Copy log** before restarting xado.
 

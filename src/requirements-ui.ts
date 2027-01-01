@@ -38,10 +38,10 @@ import {
 import type { Actions } from "./actions.ts";
 import { cardTable, markActivity, markTitle, node } from "./ui.ts";
 
-function save(index: Index, actions: Actions, changes: Partial<Settings>) {
+function save(index: Index, actions: Actions, changes: Partial<Settings>, draft = index) {
   const info = index.data.info;
   const settings = { ...info.settings!, ...changes };
-  return actions.save(index, () => indexLibrary({ ...index.data, info: { ...info, settings } }));
+  return actions.save(index, () => indexLibrary({ ...draft.data, info: { ...info, settings } }));
 }
 function update<T>(items: T[], previous: T | undefined, next: T) {
   return previous ? items.map((v) => v === previous ? next : v) : [...items, next];
@@ -56,8 +56,8 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
   folders.placeholder = "inbox\nwork/projects";
   const picker = folderPicker(index, { label: "Add folder to rule", rootLabel: "All folders" });
   picker.onchange = () => {
-    const folder = index.folders.get(Number(picker.value))!;
-    const path = ruleFolderPath(index, folder.name);
+    const folder = picker.index.folders.get(Number(picker.value))!;
+    const path = ruleFolderPath(picker.index, folder.name);
     const paths = folders.value.split("\n").map((s) => s.trim()).filter(Boolean);
     if (!paths.includes(path)) folders.value = [...paths, path].join("\n");
   };
@@ -91,7 +91,7 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
         available: replace(p.available),
         unavailable: replace(p.unavailable),
       })),
-    });
+    }, next ? picker.commit(next.folders) : index);
   }
   modal(
     rule ? "Edit requirement" : "New requirement",
@@ -102,7 +102,7 @@ function editRule(index: Index, actions: Actions, rule?: Rule) {
         description: description.value.trim(),
         tags: tags.value.trim().split(/\s+/).filter(Boolean),
         folders: folders.value.split("\n").map((x) => x.trim()).filter(Boolean)
-          .map((path) => parseRuleFolderPath(index, path)),
+          .map((path) => parseRuleFolderPath(picker.index, path)),
         outside: outside.el.checked,
         detector: detector.value as Rule["detector"],
         implies: other.filter((t) => t.el.checked).map((t) => t.name),

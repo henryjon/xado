@@ -1,5 +1,5 @@
 import { fitModel, labels, scales } from "./model.ts";
-import type { FitCheckpoint } from "./model.ts";
+import type { FitCheckpoint, FitProgress } from "./model.ts";
 import { afterAnswer, selectQuestion } from "./questions.ts";
 import type { Request, Result } from "./competitions.ts";
 
@@ -7,8 +7,9 @@ export function runFit(
   { input, exclude, ask, previous, tournament, requiredNid }: Request,
   beforeSelection?: () => void,
   checkpoint?: FitCheckpoint,
+  progress?: FitProgress,
 ): Result {
-  const model = fitModel(input, checkpoint);
+  const model = fitModel(input, checkpoint, progress);
   const { draw, count, loss, gradient } = model;
   const fits = model.curves.filter((c) => c.tournament).map((c) => {
     const covariance = Object.fromEntries(
@@ -40,6 +41,6 @@ export function runFit(
     loss,
     gradient,
     updated,
-    question: ask ? selectQuestion(model, exclude, tournament, requiredNid) : null,
+    question: ask ? selectQuestion(model, exclude, tournament, requiredNid, progress) : null,
   };
 }

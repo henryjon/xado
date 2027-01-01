@@ -156,7 +156,13 @@ function groups(players: Player[], key: (p: Player) => string) {
 }
 export type FitCheckpoint = (step: "optimise" | "factor" | "project", count: number) => void;
 
-export function fitModel(input: Problem, checkpoint?: FitCheckpoint) {
+export type FitProgress = (
+  phase: "factor" | "project" | "pairs",
+  done: number,
+  total: number,
+) => void;
+
+export function fitModel(input: Problem, checkpoint?: FitCheckpoint, progress?: FitProgress) {
   const { players, answers } = input;
   const n = players.length;
   const pos = new Map(players.map((p, i) => [p.nid, i]));
@@ -316,6 +322,7 @@ export function fitModel(input: Problem, checkpoint?: FitCheckpoint) {
   const free = start.map((_, i) => i).filter((i) => !fixed.has(i));
   const L: Vector[] = [];
   const column = new Float64Array(size), tmp = new Float64Array(size);
+  progress?.("factor", 0, free.length);
   for (let i = 0; i < free.length; i++) {
     column[free[i]] = 1;
     evaluate(column, tmp, true);
@@ -329,6 +336,7 @@ export function fitModel(input: Problem, checkpoint?: FitCheckpoint) {
     }
     if (!(row[i] > 0)) throw new Error("Could not estimate model uncertainty.");
     L.push(row);
+    progress?.("factor", i + 1, free.length);
   }
   checkpoint?.("factor", free.length);
   // For H=LL', dot(L^-1 a, L^-1 b) = a' H^-1 b. Keep only the
@@ -342,18 +350,32 @@ export function fitModel(input: Problem, checkpoint?: FitCheckpoint) {
       backward(tmp);
     }
     const z = new Float64Array(free.length);
-    for (let i = 0; i < free.length; i++) {
+    // L is lower triangular. Until the first nonzero input, the solution
+    // is exactly zero too. Most individual weights start late in this vector.
+    let first = 0;
+    while (first < free.length && tmp[free[first]] === 0) first++;
+    for (let i = first; i < free.length; i++) {
       const row = L[i];
       let v = tmp[free[i]];
-      for (let j = 0; j < i; j++) v -= row[j] * z[j];
+      for (let j = first; j < i; j++) v -= row[j] * z[j];
       z[i] = v / row[i];
     }
     return z;
   }
   const drawVector = whiten(-1);
+  const total = means.reduce(
+    (sum, values, i) => sum + (players[i].tournament ? values.length : 0),
+    0,
+  );
+  let projected = 0;
+  progress?.("project", 0, total);
   const curves = players.map((p, i) => {
     const vectors = p.tournament ? means[i].map((_, k) => whiten(6 * i + k)) : [];
     const cov = vectors.map((v) => vectors.map((w) => dot(v, w)));
+    if (vectors.length) {
+      projected += vectors.length;
+      progress?.("project", projected, total);
+    }
     return { ...p, mean: means[i], vectors, cov, last: latest[i] };
   });
   checkpoint?.("project", curves.length);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { competitionsView, rateBadge, ratePage, rateShortcut } from "../dist/competitions-ui.js";
-import { answer } from "../dist/competitions.js";
-import { setFitLog, tournamentRankings, withTotalVariance } from "../dist/actions.js";
+import { answer, problem } from "../dist/competitions.js";
+import { fit, setFitLog, tournamentRankings, withTotalVariance } from "../dist/actions.js";
 import { renderActivity } from "../dist/activity.js";
 import { itemScore } from "../dist/contract.js";
 import { mintDetails, mintPage, mintRateView } from "../dist/mint-ui.js";
@@ -153,6 +153,16 @@ function chooseFolder(dialog, id, ...ancestors) {
   }
   picker.all.find((el) => el.className === "folder-choice" && el.value === String(id)).onclick();
   assert.equal(picker.open, false);
+}
+
+async function createInPicker(dialog, parent, name) {
+  const picker = openFolders(dialog);
+  const caption = parent ? "New folder in " + parent : "New folder at top level";
+  await picker.all.find((el) => el["aria-label"] === caption).onclick();
+  const editor = picker.all.find((el) => el.className === "folder-create");
+  editor.all.find((el) => el.tag === "input").value = name;
+  await editor.all.find((el) => el.textContent === "Create folder").onclick();
+  return editor;
 }
 
 Deno.test("card shows ± 1 SD at the source's touch age and updates both values together", () => {
@@ -2314,6 +2324,67 @@ Deno.test("Rate refreshes cached rankings and card rounds at lockout expiry", as
   }
 });
 
+Deno.test("Rate shows direct and inherited tags once for both cards and competing folders", async () => {
+  const { document, scrollTo } = globalThis;
+  globalThis.document = { createElement: (tag) => new Element(tag) };
+  globalThis.scrollTo = () => {};
+  try {
+    const data = fixture();
+    const nested = fixtureFolder(3, 2, "xado::Child::Group");
+    nested.parameters.branch = "one";
+    data.folders.push(nested);
+    data.folders[1].metadata = {
+      ...structuredClone(data.notes[1]),
+      id: 20,
+      tags: ["Parent", "Shared"],
+    };
+    data.notes[1].schedules[0].folderId = 3;
+    nested.metadata = { ...structuredClone(data.notes[1]), id: 21, tags: ["Folder"] };
+    data.notes[0].tags = ["Card", "Shared"];
+    const root = new Element("section");
+    await competitionsView(root, {}, 1)(indexLibrary(data));
+    const groups = root.all.filter((el) => el.className === "rate-tags");
+    assert.equal(groups.length, 2);
+    const tags = groups.map((group) => {
+      assert.equal(
+        group.all.find((el) => el.className === "tag-source").textContent,
+        "Inherited from Child",
+      );
+      return group.all.filter((el) => el.className === "tag").map((el) => el.textContent).sort();
+    });
+    assert.deepEqual(tags.sort(), [["Card", "Parent", "Shared"], ["Folder", "Parent", "Shared"]]);
+  } finally {
+    Object.assign(globalThis, { document, scrollTo });
+  }
+});
+
+Deno.test("Rate worker reports bounded progress and separate timings for fitting and pair search", async () => {
+  const data = fixture();
+  for (let id = 3; id <= 18; id++) data.notes.push({ ...structuredClone(data.notes[1]), id });
+  data.info.count = data.notes.length;
+  const input = problem(indexLibrary(data));
+  for (const requiredNid of [undefined, 1]) {
+    const events = { factor: [], project: [], pairs: [] }, steps = [];
+    const result = await fit(
+      { input, tournament: "xado", exclude: [], ask: true, requiredNid },
+      undefined,
+      (stage, timing) => steps.push([stage, timing]),
+      (stage, done, total) => events[stage].push([done, total]),
+    );
+    assert.ok(result.question);
+    assert.deepEqual(steps.map(([stage]) => stage), ["Priority fit", "pair search", "apply fit"]);
+    assert.match(steps[1][1].join(" "), /optimise .*factor .*project/);
+    for (const reports of Object.values(events)) {
+      assert.ok(reports.length >= 2 && reports.length <= 41);
+      const total = reports[0][1];
+      assert.deepEqual(reports[0], [0, total]);
+      assert.deepEqual(reports.at(-1), [total, total]);
+      assert.ok(reports.every(([done, n], i) => n === total && (!i || done > reports[i - 1][0])));
+    }
+    assert.equal(events.pairs[0][1], requiredNid ? 17 : 18 * 17 / 2);
+  }
+});
+
 Deno.test("Rate from a card keeps it in every comparison across refits, skips and round breaks", async () => {
   const previous = globalThis.document, scroll = globalThis.scrollTo;
   globalThis.document = { createElement: (tag) => new Element(tag) };
@@ -2510,8 +2581,14 @@ Deno.test("Rate can stop, leave or retry a stalled pair search without losing or
     const choosing = find("Retry").onclick();
     jobs[3].phase("fitting");
     jobs[3].phase("choosing");
+    const meter = () => root.all.find((el) => el.tag === "progress");
+    jobs[3].onmessage({ data: { progress: { stage: "pairs", done: 1, total: 2 } } });
+    assert.ok(find("Searching for the next pair…"));
+    assert.equal(meter().value, 1);
+    assert.equal(meter().max, 2);
     expire(60000);
     await choosing;
+    assert.ok(!meter());
     assert.ok(jobs[3].stopped && find("Timed out while choosing a pair. Try again."));
     assert.match(log.at(-1).line, /timed out while choosing a pair/);
     assert.equal(timers.size, 0);
@@ -2522,8 +2599,14 @@ Deno.test("Rate can stop, leave or retry a stalled pair search without losing or
     globalThis.Worker = SilentWorker;
     const stalledSave = find("Draw").onclick();
     jobs[4].phase("fitting");
+    assert.ok(find("Refitting Priority…") && meter());
+    jobs[4].onmessage({ data: { progress: { stage: "factor", done: 5, total: 20 } } });
+    assert.ok(find("Estimating Priority uncertainty…"));
+    assert.equal(meter().max, 20);
+    assert.equal(meter().value, 5);
     expire(60000);
     await stalledSave;
+    assert.ok(!meter());
     assert.ok(jobs[4].stopped && find("Timed out while fitting the model. Try again."));
     assert.ok(find("Draw"));
     assert.equal(index.data.comparisons.length, 0);
@@ -4154,11 +4237,18 @@ Deno.test("adding a folder from the tree keeps typed requirement paths and skips
     chooseFolder(dialog, 3, "Child");
     chooseFolder(dialog, 2);
     assert.equal(paths.value, "Child/Inside\n/\nChild");
+    await createInPicker(dialog, "Child", "Discarded");
+    await createInPicker(dialog, "Child", "New");
+    assert.equal(paths.value, "Child/Inside\n/\nChild\nChild/Discarded\nChild/New");
+    paths.value = paths.value.replace("Child/Discarded\n", "");
     await dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    assert.equal(index.data.folders.length, 4);
+    assert.equal(index.data.folders.at(-1).name, "xado::Child::New");
     assert.deepEqual(index.data.info.settings.rules.at(-1).folders, [
       "xado::Child::Inside",
       "xado",
       "xado::Child",
+      "xado::Child::New",
     ]);
   } finally {
     globalThis.document = previous;
@@ -4752,6 +4842,78 @@ Deno.test("Contract immediately replaces only the locked choice and keeps the lo
   }
 });
 
+Deno.test("picker creates nested destinations atomically, previews inheritance and discards unused folders", async () => {
+  const previous = globalThis.document;
+  const dialog = new Element("dialog");
+  dialog.showModal = () => dialog.open = true;
+  dialog.close = () => dialog.open = false;
+  globalThis.document = { createElement: (tag) => new Element(tag), getElementById: () => dialog };
+  try {
+    const data = fixture();
+    data.folders[1].metadata = {
+      ...structuredClone(data.notes[1]),
+      id: 20,
+      tags: ["Tools"],
+      mint: 15,
+    };
+    Object.assign(data.folders[1].parameters, { allRecurring: true, oneMint: true });
+    let index = indexLibrary(data), saves = 0;
+    const actions = {
+      save(from, apply) {
+        assert.equal(from, index);
+        saves++;
+        return index = apply();
+      },
+    };
+    const submit = () => dialog.all.find((el) => el.onsubmit).onsubmit({ preventDefault() {} });
+    edit(index, actions);
+    await createInPicker(dialog, "", "Cancelled");
+    await dialog.all.find((el) => el.textContent === "Cancel").onclick();
+    assert.equal(saves, 0);
+    assert.equal(index.folders.size, 2);
+
+    edit(index, actions);
+    const title = dialog.all.find((el) => el.textContent === "Title").children[0];
+    title.value = "First task";
+    const invalid = await createInPicker(dialog, "", "child");
+    assert.ok(!invalid.hidden && invalid.all.find((el) => el.role === "alert").textContent);
+    await invalid.all.find((el) => el.textContent === "Cancel").onclick();
+    await createInPicker(dialog, "", "Unused");
+    await createInPicker(dialog, "Child", "Projects");
+    await createInPicker(dialog, "Child/Projects", "Plans");
+    assert.equal(selectionIn(dialog), "Child/Projects/Plans");
+    assert.ok(dialog.all.some((el) => el.textContent === "Tools"));
+    assert.ok(dialog.all.some((el) => el.textContent === "Inherited from Child · All recurring"));
+    assert.equal(saves, 0);
+    await submit();
+    assert.equal(saves, 1);
+    assert.equal(index.folders.size, 4);
+    const added = index.data.notes.find((n) => n.title === "First task");
+    assert.equal(
+      index.folders.get(added.schedules[0].folderId).name,
+      "xado::Child::Projects::Plans",
+    );
+
+    moveCardsDialog(index, actions, new Set([1, 2]));
+    await createInPicker(dialog, "", "Together");
+    await submit();
+    assert.equal(saves, 2);
+    assert.equal(index.tree.root.children.find((f) => f.name === "Together").cards.length, 2);
+
+    edit(index, actions, index.folders.get(2), undefined, true);
+    assert.ok(!openFolders(dialog).all.some((el) => el["aria-label"] === "New folder in Child"));
+    await createInPicker(dialog, "", "Parent");
+    await submit();
+    assert.equal(saves, 3);
+    assert.equal(
+      index.folders.get(added.schedules[0].folderId).name,
+      "xado::Parent::Child::Projects::Plans",
+    );
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 Deno.test("a mixed selection requires a destination and saves one change with a deferred refit", async () => {
   const previous = globalThis.document;
   const dialog = new Element("dialog");
@@ -4816,6 +4978,7 @@ Deno.test("card destinations and lock scopes omit the root and keep nested folde
     const actions = cardActions(index, {}, index.notes.get(2));
     await actions.children.find((b) => b.textContent === "Lockout").onclick();
     const scope = openFolders(dialog);
+    assert.ok(!scope.all.some((el) => el.className === "folder-add"));
     assert.deepEqual(folderChoices(scope), [["note", "Lock this card"], ["2", "Child"]]);
     scope.all.find((el) => el["aria-label"] === "Expand Child").onclick();
     assert.deepEqual(folderChoices(scope), [["note", "Lock this card"], ["2", "Child"], [
